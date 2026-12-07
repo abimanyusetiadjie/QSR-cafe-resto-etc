@@ -1,0 +1,50 @@
+# Local Development Infrastructure Only (PostgreSQL 17 + Redis 8)
+# Go API, Worker, Print Agent, dan Next.js berjalan native di Windows agar cepat & hemat RAM.
+#
+# Cara menjalankan:
+#   docker compose -f deploy/docker-compose.dev.yml up -d
+# Cara melihat status:
+#   docker compose -f deploy/docker-compose.dev.yml ps
+# Cara menghentikan:
+#   docker compose -f deploy/docker-compose.dev.yml down
+
+name: qsr-o2o-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: qsr-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qsr_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qsr_dev_password_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-qsr_o2o}
+      TZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5439}:5432"
+    volumes:
+      - qsr_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qsr_dev} -d ${POSTGRES_DB:-qsr_o2o}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    container_name: qsr-redis-dev
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - qsr_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  qsr_pg_data:
+  qsr_redis_data:

@@ -1,0 +1,86 @@
+# Panduan Menjalankan Lokal & Skenario Demo
+
+Dokumen ini berisi seluruh perintah lokal, daftar URL & kredensial akun demo, serta 5 skenario demo prosedural yang dapat langsung dipraktikkan.
+
+---
+
+## 1. Menjalankan Server Lokal (PowerShell Windows)
+
+### Langkah 0 — Nyalakan PostgreSQL 17 & Redis 8
+```powershell
+docker compose -f deploy/docker-compose.dev.yml up -d
+```
+Cek container aktif: `qsr-postgres-dev` (port **`5439`**) dan `qsr-redis-dev` (port **`6379`**).
+
+### Langkah 1 — Jalankan 3 Terminal Inti
+Buka 3 tab/jendela terminal di root workspace (`c:\Users\abima\.gemini\antigravity\scratch\QSR cafe resto`):
+
+| Terminal | Fungsi | Perintah | Alamat |
+| :--- | :--- | :--- | :--- |
+| **Terminal 1** | Backend Go REST API + WebSocket | `cd apps/api; go run ./cmd/server` | `http://localhost:8080` |
+| **Terminal 2** | Background Worker Asynq | `cd apps/api; go run ./cmd/worker` | *(background queue)* |
+| **Terminal 3** | Frontend Next.js 15 PWA | `cd apps/web; npm run dev` | `http://localhost:3000` |
+| **Terminal 4** *(Opsional)* | Local Print Agent (Dry-Run) | `cd apps/print-agent; $env:PRINT_AGENT_WS_URL="ws://localhost:8080/ws/print-agent"; $env:PRINT_AGENT_KEY="pa_dev_kedai_nusantara_001"; $env:PRINT_AGENT_DRY_RUN="true"; go run ./cmd/agent` | *(ESC/POS stdout)* |
+
+> **Tips Penting:** Jangan menjalankan `npm run build` bersamaan saat Terminal 3 (`npm run dev`) sedang menyala, karena akan menimpa folder `.next`. Jika itu terjadi, tekan `Ctrl+C` lalu jalankan ulang `npm run dev`.
+
+---
+
+## 2. Daftar Outlet Demo & Kredensial Staf
+
+Seluruh akun staf demo menggunakan:
+- **Password:** `password123`
+- **Manager Void PIN (6 digit):** `123456`
+
+| Outlet | Mode | URL Pelanggan (Disarankan Mobile `390×844`) | Akun Staf Demo |
+| :--- | :--- | :--- | :--- |
+| **Kedai Mie Nusantara** | `QSR_PAY_FIRST` | `http://localhost:3000/o/kedai-nusantara?table_token=qr-kedai-m01` | `owner@kedainusantara.id`, `manager@kedainusantara.id`, `kasir@kedainusantara.id`, `dapur@kedainusantara.id` |
+| **Kopi Senja Roastery** | `CAFE_ORDER_AHEAD` | `http://localhost:3000/o/kopi-senja/pickup` | `manager-kopi@kedainusantara.id`, `kasir-kopi@kedainusantara.id`, `barista@kedainusantara.id` |
+| **Saung Nusantara** | `RESTO_OPEN_BILL` | `http://localhost:3000/o/saung-nusantara?table_token=qr-saung-s01` | `manager-saung@kedainusantara.id`, `kasir-saung@kedainusantara.id`, `dapur-saung@kedainusantara.id` |
+| **Pasarmaya Food Court** | `FOODCOURT_MULTI_TENANT` | `http://localhost:3000/o/pasarmaya-foodcourt?table_token=qr-fc-01` | `owner-fc@kedainusantara.id`, `manager-fc@kedainusantara.id`, `kasir-fc@kedainusantara.id`, `dapur-fc@kedainusantara.id` |
+
+### URL Portal Operasional
+- **Beranda Demo:** `http://localhost:3000/`
+- **Login Staf:** `http://localhost:3000/login`
+- **POS Kasir:** `http://localhost:3000/pos`
+- **Kitchen Display (KDS):** `http://localhost:3000/kds`
+- **TV Antrean Publik:** `http://localhost:3000/kds/queue/kedai-nusantara` (ganti slug untuk outlet lain)
+- **Back-Office Admin:** `http://localhost:3000/admin`
+
+---
+
+## 3. Skenario Demo Prosedural (End-to-End)
+
+### Skenario 1 — QSR Pay-First & Sinkronisasi Real-Time 3 Tab
+1. Buka 3 tab berdampingan:
+   - **Tab 1 (Mobile DevTools `390×844`):** `http://localhost:3000/o/kedai-nusantara?table_token=qr-kedai-m01`
+   - **Tab 2 (KDS Dapur):** Login di `/login` sebagai `dapur@kedainusantara.id` → otomatis masuk `/kds`.
+   - **Tab 3 (TV Antrean):** `http://localhost:3000/kds/queue/kedai-nusantara`.
+2. Di **Tab 1**, ketuk *Mie Hompimpa Gurih*, pilih Level Pedas & chip catatan dapur, ketuk **Tambah**, tambahkan juga 1 minuman dari carousel favorit, lalu ketuk bar **Lihat Keranjang** → **Lanjut Bayar QRIS**.
+3. Pada halaman pelacakan pesanan, klik **Simulasikan Bayar QRIS Lunas (Dev Mode)**.
+4. Perhatikan: **Tab 1** langsung menampilkan nomor antrean (`#001`) + progres stasiun dapur, **Tab 2 (KDS)** langsung memunculkan tiket baru per stasiun, dan **Tab 3 (TV Antrean)** memunculkan nomor di kolom *Sedang Disiapkan*.
+5. Di **Tab 2**, klik **Mulai Masak** lalu **Siap Diambil** — lihat **Tab 1** dan **Tab 3** berubah instan secara real-time.
+
+### Skenario 2 — Cafe Order-Ahead & Poin Loyalti WhatsApp
+1. Buka `http://localhost:3000/o/kopi-senja/pickup` pada tampilan mobile.
+2. Pilih *Es Kopi Susu Gula Aren* (pilih susu & gula) + *French Butter Croissant*.
+3. Di Checkout Sheet, pilih **Waktu Ambil `+15 mnt`**, isi Nama dan nomor WhatsApp (misal `081234567890`), lalu bayar (simulasi dev).
+4. Kembali ke menu `/o/kopi-senja/pickup`, ketuk tombol **Poin WA** di kanan atas, masukkan nomor WA yang sama → lihat saldo poin bertambah otomatis (1 poin per Rp1.000) lengkap dengan riwayat ledger.
+
+### Skenario 3 — Resto Open Bill, Reorder, Split/Merge & Void PIN
+1. Buka `http://localhost:3000/o/saung-nusantara?table_token=qr-saung-s01`.
+2. Pesan *Gurame Bakar Madu* & *Nasi Liwet* → klik **Kirim Pesanan ke Dapur** (tanpa QRIS di awal karena mode `OPEN_BILL`).
+3. Login di `/pos` sebagai `kasir-saung@kedainusantara.id`, buka Shift Kasir (`Buka Shift`), lalu masuk tab **Meja & Open Bill**.
+4. Uji fitur: **Pindah Meja**, **Gabung Meja**, **Pisah Bill (Split)**, **Void Order** (masukkan PIN Manager `123456`), dan **Lunasi Tagihan**.
+5. Tutup Shift untuk melihat rekap kas aktual vs ekspektasi.
+
+### Skenario 4 — Food Court Multi-Tenant (3 Booth, 1x Bayar QRIS & Bagi Hasil)
+1. Buka `http://localhost:3000/o/pasarmaya-foodcourt?table_token=qr-fc-01`.
+2. Filter/pilih menu lintas 3 booth (*Bakmi Tiong Sim*, *Sate Taichan*, *Teh Tarik Pojok*) ke dalam **1 keranjang yang sama**, lalu selesaikan 1x pembayaran QRIS.
+3. Login `/admin` sebagai `owner-fc@kedainusantara.id`, buka tab **Food Court & Bagi Hasil**: lihat pembagian omzet kotor, potongan komisi per booth (`15%`, `18%`, `12%`), dan hak bersih tenant, lalu coba tombol **Tandai Sudah Dicairkan (Settle)**.
+
+### Skenario 5 — POS Offline IndexedDB (Simulasi Internet Putus)
+1. Login `/pos` sebagai `kasir@kedainusantara.id` dan pastikan Shift aktif.
+2. Di Chrome DevTools → tab **Network**, aktifkan mode **Offline**.
+3. Buat transaksi **Tunai (Cash)** di POS — pesanan tetap tersimpan aman di antrean lokal IndexedDB (`Antrean Offline`).
+4. Matikan mode **Offline** (kembali Online) → antrean otomatis tersinkronisasi ke server backend tanpa duplikasi.

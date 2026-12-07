@@ -1,0 +1,173 @@
+package analytics
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+
+	"qsr-o2o/api/internal/db"
+)
+
+// PaymentMethodStat aggregates paid amount per payment method strictly in int64.
+type PaymentMethodStat struct {
+	Method         string `json:"method"`
+	TxCount        int64  `json:"tx_count"`
+	TotalAmountIDR int64  `json:"total_amount_idr"`
+}
+
+// TopProductStat aggregates top selling menu items strictly in int64.
+type TopProductStat struct {
+	ProductID       uuid.UUID `json:"product_id"`
+	ProductName     string    `json:"product_name"`
+	TotalQty        int64     `json:"total_qty"`
+	TotalRevenueIDR int64     `json:"total_revenue_idr"`
+}
+
+// DailyTrendPoint represents a single day's revenue bucket in outlet local timezone.
+type DailyTrendPoint struct {
+	SaleDate      string `json:"sale_date"`
+	OrderCount    int64  `json:"order_count"`
+	GrossSalesIDR int64  `json:"gross_sales_idr"`
+}
+
+// SalesReportResponse is returned by GET /api/v1/outlets/:outlet_id/admin/reports/sales.
+type SalesReportResponse struct {
+	From                  time.Time           `json:"from"`
+	To                    time.Time           `json:"to"`
+	TotalOrders           int64               `json:"total_orders"`
+	PaidOrders            int64               `json:"paid_orders"`
+	GrossSalesIDR         int64               `json:"gross_sales_idr"`
+	SubtotalSalesIDR      int64               `json:"subtotal_sales_idr"`
+	TotalDiscountIDR      int64               `json:"total_discount_idr"`
+	TotalServiceChargeIDR int64               `json:"total_service_charge_idr"`
+	TotalTaxPB1IDR        int64               `json:"total_tax_pb1_idr"`
+	AverageOrderValueIDR  int64               `json:"average_order_value_idr"`
+	VoidCount             int64               `json:"void_count"`
+	VoidAmountIDR         int64               `json:"void_amount_idr"`
+	PaymentMethods        []PaymentMethodStat `json:"payment_methods"`
+	TopProducts           []TopProductStat    `json:"top_products"`
+	DailyTrend            []DailyTrendPoint   `json:"daily_trend"`
+}
+
+// Service computes Back-Office Admin sales analytics strictly in int64 IDR.
+type Service struct {
+	queries db.Querier
+	log     *slog.Logger
+}
+
+// NewService constructs an analytics Service.
+func NewService(queries db.Querier, log *slog.Logger) *Service {
+	return &Service{queries: queries, log: log}
+}
+
+// GetSalesReport aggregates outlet sales, payment methods, top products, voids, and daily trend.
+func (s *Service) GetSalesReport(ctx context.Context, outletID uuid.UUID, from, to time.Time) (*SalesReportResponse, error) {
+	outletRow, err := s.queries.GetOutletByID(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: lookup outlet: %w", err)
+	}
+	tz := outletRow.Timezone
+	if tz == "" {
+		tz = "Asia/Jakarta"
+	}
+
+	overview, err := s.queries.GetSalesOverviewByOutlet(ctx, db.GetSalesOverviewByOutletParams{
+		OutletID: outletID,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: overview: %w", err)
+	}
+
+	voidSummary, err := s.queries.GetVoidSummaryByOutlet(ctx, db.GetVoidSummaryByOutletParams{
+		OutletID: outletID,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: void summary: %w", err)
+	}
+
+	methods, err := s.queries.ListPaymentMethodBreakdownByOutlet(ctx, db.ListPaymentMethodBreakdownByOutletParams{
+		OutletID: outletID,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: payment methods: %w", err)
+	}
+
+	topRows, err := s.queries.ListTopProductsByOutlet(ctx, db.ListTopProductsByOutletParams{
+		OutletID: outletID,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: top products: %w", err)
+	}
+
+	trendRows, err := s.queries.ListDailySalesTrendByOutlet(ctx, db.ListDailySalesTrendByOutletParams{
+		OutletID: outletID,
+		Tz:       tz,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: daily trend: %w", err)
+	}
+
+	var aovIDR int64
+	if overview.PaidOrders > 0 {
+		aovIDR = overview.GrossSalesIdr / overview.PaidOrders
+	}
+
+	methodStats := make([]PaymentMethodStat, 0, len(methods))
+	for _, m := range methods {
+		methodStats = append(methodStats, PaymentMethodStat{
+			Method:         m.Method,
+			TxCount:        m.TxCount,
+			TotalAmountIDR: m.TotalAmountIdr,
+		})
+	}
+
+	topStats := make([]TopProductStat, 0, len(topRows))
+	for _, tp := range topRows {
+		topStats = append(topStats, TopProductStat{
+			ProductID:       tp.ProductID,
+			ProductName:     tp.ProductName,
+			TotalQty:        tp.TotalQty,
+			TotalRevenueIDR: tp.TotalRevenueIdr,
+		})
+	}
+
+	trendStats := make([]DailyTrendPoint, 0, len(trendRows))
+	for _, tr := range trendRows {
+		trendStats = append(trendStats, DailyTrendPoint{
+			SaleDate:      tr.SaleDate,
+			OrderCount:    tr.OrderCount,
+			GrossSalesIDR: tr.GrossSalesIdr,
+		})
+	}
+
+	return &SalesReportResponse{
+		From:                  from,
+		To:                    to,
+		TotalOrders:           overview.TotalOrders,
+		PaidOrders:            overview.PaidOrders,
+		GrossSalesIDR:         overview.GrossSalesIdr,
+		SubtotalSalesIDR:      overview.SubtotalSalesIdr,
+		TotalDiscountIDR:      overview.TotalDiscountIdr,
+		TotalServiceChargeIDR: overview.TotalServiceChargeIdr,
+		TotalTaxPB1IDR:        overview.TotalTaxPb1Idr,
+		AverageOrderValueIDR:  aovIDR,
+		VoidCount:             voidSummary.VoidCount,
+		VoidAmountIDR:         voidSummary.VoidAmountIdr,
+		PaymentMethods:        methodStats,
+		TopProducts:           topStats,
+		DailyTrend:            trendStats,
+	}, nil
+}

@@ -1,0 +1,360 @@
+package outlet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"qsr-o2o/api/internal/config"
+	"qsr-o2o/api/internal/db"
+	"qsr-o2o/api/internal/pkg/response"
+)
+
+// PublicOutletInfo exposes safe outlet metadata to guest customers.
+type PublicOutletInfo struct {
+	ID              uuid.UUID `json:"id"`
+	Name            string    `json:"name"`
+	Slug            string    `json:"slug"`
+	Timezone        string    `json:"timezone"`
+	Address         string    `json:"address"`
+	Phone           string    `json:"phone"`
+	BrandPrimaryHex string    `json:"brand_primary_hex"`
+	LogoURL         string    `json:"logo_url"`
+}
+
+// PublicTableInfo describes the resolved dining table from a QR token.
+type PublicTableInfo struct {
+	ID           uuid.UUID  `json:"id"`
+	Code         string     `json:"code"`
+	Label        string     `json:"label"`
+	Area         string     `json:"area"`
+	SessionID    *uuid.UUID `json:"session_id,omitempty"`
+	SessionToken string     `json:"session_token,omitempty"`
+}
+
+// PublicBootstrapResponse is returned by GET /api/v1/public/outlets/:slug/bootstrap.
+type PublicBootstrapResponse struct {
+	Outlet   PublicOutletInfo `json:"outlet"`
+	Settings SettingsConfig   `json:"settings"`
+	Table    *PublicTableInfo `json:"table,omitempty"`
+}
+
+// PaymentConfigSummary is returned to admins without exposing decrypted secrets.
+type PaymentConfigSummary struct {
+	Provider           string `json:"provider"`
+	IsProduction       bool   `json:"is_production"`
+	IsActive           bool   `json:"is_active"`
+	HasServerKey       bool   `json:"has_server_key"`
+	ServerKeyLast4     string `json:"server_key_last4,omitempty"`
+	HasWebhookToken    bool   `json:"has_webhook_token"`
+	QRISAcquirer       string `json:"qris_acquirer"`
+}
+
+// UpsertPaymentConfigInput captures BYO Payment Gateway credentials from Admin.
+type UpsertPaymentConfigInput struct {
+	Provider     string `json:"provider" validate:"required,oneof=MIDTRANS XENDIT"`
+	IsProduction bool   `json:"is_production"`
+	IsActive     bool   `json:"is_active"`
+	ServerKey    string `json:"server_key" validate:"required,min=8"`
+	ClientKey    string `json:"client_key"`
+	WebhookToken string `json:"webhook_token"`
+	QRISAcquirer string `json:"qris_acquirer"`
+}
+
+// Service manages outlets, settings, stations, tables, and payment credentials.
+type Service struct {
+	queries db.Querier
+	crypto  *config.Crypto
+}
+
+// NewService creates an outlet Service.
+func NewService(queries db.Querier, crypto *config.Crypto) *Service {
+	return &Service{queries: queries, crypto: crypto}
+}
+
+// GetPublicBootstrap resolves an outlet by slug along with validated settings and optional QR table.
+func (s *Service) GetPublicBootstrap(ctx context.Context, slug, tableToken, sessionToken string) (*PublicBootstrapResponse, error) {
+	o, err := s.queries.GetOutletBySlug(ctx, strings.TrimSpace(slug))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Outlet tidak ditemukan.", nil, err)
+		}
+		return nil, fmt.Errorf("outlet.GetPublicBootstrap: lookup outlet: %w", err)
+	}
+
+	settingsCfg, err := s.GetSettings(ctx, o.ID)
+	if err != nil {
+		return nil, fmt.Errorf("outlet.GetPublicBootstrap: load settings: %w", err)
+	}
+
+	res := &PublicBootstrapResponse{
+		Outlet: PublicOutletInfo{
+			ID:              o.ID,
+			Name:            o.Name,
+			Slug:            o.Slug,
+			Timezone:        o.Timezone,
+			Address:         o.Address,
+			Phone:           o.Phone,
+			BrandPrimaryHex: o.BrandPrimaryHex,
+			LogoURL:         o.LogoUrl,
+		},
+		Settings: settingsCfg,
+	}
+
+	if sessionToken != "" {
+		sess, err := s.queries.GetActiveTableSessionByToken(ctx, db.GetActiveTableSessionByTokenParams{
+			OutletID:     o.ID,
+			SessionToken: sessionToken,
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("outlet.GetPublicBootstrap: lookup table session: %w", err)
+		}
+		if err == nil {
+			tbl, tblErr := s.queries.GetDiningTableByID(ctx, db.GetDiningTableByIDParams{
+				OutletID: o.ID,
+				ID:       sess.TableID,
+			})
+			if tblErr == nil {
+				sessID := sess.ID
+				res.Table = &PublicTableInfo{
+					ID:           tbl.ID,
+					Code:         tbl.Code,
+					Label:        tbl.Label,
+					Area:         tbl.Area,
+					SessionID:    &sessID,
+					SessionToken: sess.SessionToken,
+				}
+			}
+		}
+	} else if tableToken != "" {
+		tbl, err := s.queries.GetDiningTableByStaticToken(ctx, db.GetDiningTableByStaticTokenParams{
+			OutletID:      o.ID,
+			StaticQrToken: tableToken,
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("outlet.GetPublicBootstrap: lookup table token: %w", err)
+		}
+		if err == nil {
+			res.Table = &PublicTableInfo{
+				ID:    tbl.ID,
+				Code:  tbl.Code,
+				Label: tbl.Label,
+				Area:  tbl.Area,
+			}
+		}
+	}
+
+	return res, nil
+}
+
+// GetSettings loads and parses outlet_settings.config for an outlet.
+func (s *Service) GetSettings(ctx context.Context, outletID uuid.UUID) (SettingsConfig, error) {
+	row, err := s.queries.GetOutletSettings(ctx, outletID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return DefaultQSRConfig(), nil
+		}
+		return SettingsConfig{}, fmt.Errorf("outlet.GetSettings: query: %w", err)
+	}
+	return ParseSettingsConfig(row.Config)
+}
+
+// UpdateSettings validates and stores outlet_settings.config.
+func (s *Service) UpdateSettings(ctx context.Context, outletID uuid.UUID, cfg SettingsConfig) (SettingsConfig, error) {
+	if err := cfg.Validate(); err != nil {
+		return SettingsConfig{}, err
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return SettingsConfig{}, fmt.Errorf("outlet.UpdateSettings: marshal: %w", err)
+	}
+	if _, err := s.queries.UpsertOutletSettings(ctx, db.UpsertOutletSettingsParams{
+		OutletID: outletID,
+		Config:   raw,
+	}); err != nil {
+		return SettingsConfig{}, fmt.Errorf("outlet.UpdateSettings: upsert: %w", err)
+	}
+	return cfg, nil
+}
+
+// CreateTableInput creates a new dining table in Admin.
+type CreateTableInput struct {
+	Code     string `json:"code" validate:"required,min=1,max=20"`
+	Label    string `json:"label" validate:"required,min=1,max=50"`
+	Area     string `json:"area" validate:"max=50"`
+	Capacity int32  `json:"capacity" validate:"gte=1,lte=40"`
+}
+
+// CreateStationInput creates a new kitchen station in Admin.
+type CreateStationInput struct {
+	VendorID  *uuid.UUID `json:"vendor_id"`
+	Name      string     `json:"name" validate:"required,min=2,max=80"`
+	Code      string     `json:"code" validate:"required,min=2,max=24"`
+	SortOrder int32      `json:"sort_order"`
+}
+
+// ListPaymentConfigs returns masked payment gateway configuration summaries (never exposes plaintext secrets).
+func (s *Service) ListPaymentConfigs(ctx context.Context, outletID uuid.UUID) ([]PaymentConfigSummary, error) {
+	rows, err := s.queries.ListOutletPaymentConfigsByOutlet(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("outlet.ListPaymentConfigs: %w", err)
+	}
+	out := make([]PaymentConfigSummary, 0, len(rows))
+	for _, row := range rows {
+		last4 := ""
+		if row.EncryptedServerKey != "" && s.crypto != nil {
+			if plain, decErr := s.crypto.Decrypt(row.EncryptedServerKey); decErr == nil && len(plain) >= 4 {
+				last4 = plain[len(plain)-4:]
+			}
+		}
+		out = append(out, PaymentConfigSummary{
+			Provider:        row.Provider,
+			IsProduction:    row.IsProduction,
+			IsActive:        row.IsActive,
+			HasServerKey:    row.EncryptedServerKey != "",
+			ServerKeyLast4:  last4,
+			HasWebhookToken: row.EncryptedWebhookToken != "",
+			QRISAcquirer:    row.QrisAcquirer,
+		})
+	}
+	return out, nil
+}
+
+// UpsertPaymentConfig encrypts BYO Payment Gateway credentials with AES-256-GCM before storage.
+func (s *Service) UpsertPaymentConfig(ctx context.Context, outletID uuid.UUID, in UpsertPaymentConfigInput) (*PaymentConfigSummary, error) {
+	encServer, err := s.crypto.Encrypt(strings.TrimSpace(in.ServerKey))
+	if err != nil {
+		return nil, fmt.Errorf("outlet.UpsertPaymentConfig: encrypt server key: %w", err)
+	}
+	encClient, err := s.crypto.Encrypt(strings.TrimSpace(in.ClientKey))
+	if err != nil {
+		return nil, fmt.Errorf("outlet.UpsertPaymentConfig: encrypt client key: %w", err)
+	}
+	encWebhook, err := s.crypto.Encrypt(strings.TrimSpace(in.WebhookToken))
+	if err != nil {
+		return nil, fmt.Errorf("outlet.UpsertPaymentConfig: encrypt webhook token: %w", err)
+	}
+	acquirer := strings.TrimSpace(in.QRISAcquirer)
+	if acquirer == "" {
+		acquirer = "gopay"
+	}
+
+	row, err := s.queries.UpsertOutletPaymentConfig(ctx, db.UpsertOutletPaymentConfigParams{
+		OutletID:              outletID,
+		Provider:              in.Provider,
+		IsProduction:          in.IsProduction,
+		IsActive:              in.IsActive,
+		EncryptedServerKey:    encServer,
+		EncryptedClientKey:    encClient,
+		EncryptedWebhookToken: encWebhook,
+		QrisAcquirer:          acquirer,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("outlet.UpsertPaymentConfig: upsert: %w", err)
+	}
+
+	last4 := ""
+	trimmedKey := strings.TrimSpace(in.ServerKey)
+	if len(trimmedKey) >= 4 {
+		last4 = trimmedKey[len(trimmedKey)-4:]
+	}
+
+	return &PaymentConfigSummary{
+		Provider:        row.Provider,
+		IsProduction:    row.IsProduction,
+		IsActive:        row.IsActive,
+		HasServerKey:    row.EncryptedServerKey != "",
+		ServerKeyLast4:  last4,
+		HasWebhookToken: row.EncryptedWebhookToken != "",
+		QRISAcquirer:    row.QrisAcquirer,
+	}, nil
+}
+
+// GetOutletBootstrapByID returns outlet metadata and settings for authenticated POS terminals.
+func (s *Service) GetOutletBootstrapByID(ctx context.Context, outletID uuid.UUID) (*PublicBootstrapResponse, error) {
+	o, err := s.queries.GetOutletByID(ctx, outletID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Outlet tidak ditemukan.", nil, err)
+		}
+		return nil, fmt.Errorf("outlet.GetOutletBootstrapByID: lookup outlet: %w", err)
+	}
+	settingsCfg, err := s.GetSettings(ctx, o.ID)
+	if err != nil {
+		return nil, fmt.Errorf("outlet.GetOutletBootstrapByID: load settings: %w", err)
+	}
+	return &PublicBootstrapResponse{
+		Outlet: PublicOutletInfo{
+			ID:              o.ID,
+			Name:            o.Name,
+			Slug:            o.Slug,
+			Timezone:        o.Timezone,
+			Address:         o.Address,
+			Phone:           o.Phone,
+			BrandPrimaryHex: o.BrandPrimaryHex,
+			LogoURL:         o.LogoUrl,
+		},
+		Settings: settingsCfg,
+	}, nil
+}
+
+// ListStations lists active kitchen stations for an outlet.
+func (s *Service) ListStations(ctx context.Context, outletID uuid.UUID) ([]db.KitchenStation, error) {
+	rows, err := s.queries.ListKitchenStationsByOutlet(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("outlet.ListStations: %w", err)
+	}
+	return rows, nil
+}
+
+// ListTables lists active dining tables for an outlet.
+func (s *Service) ListTables(ctx context.Context, outletID uuid.UUID) ([]db.DiningTable, error) {
+	rows, err := s.queries.ListDiningTablesByOutlet(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("outlet.ListTables: %w", err)
+	}
+	return rows, nil
+}
+
+// CreateTable creates a new dining table with a unique static QR token.
+func (s *Service) CreateTable(ctx context.Context, outletID uuid.UUID, in CreateTableInput) (db.DiningTable, error) {
+	area := strings.TrimSpace(in.Area)
+	if area == "" {
+		area = "MAIN"
+	}
+	codeClean := strings.ToUpper(strings.TrimSpace(in.Code))
+	qrToken := fmt.Sprintf("qr-%s-%s", outletID.String()[:8], strings.ToLower(codeClean))
+	row, err := s.queries.CreateDiningTable(ctx, db.CreateDiningTableParams{
+		OutletID:      outletID,
+		Code:          codeClean,
+		Label:         strings.TrimSpace(in.Label),
+		Area:          area,
+		Capacity:      in.Capacity,
+		StaticQrToken: qrToken,
+	})
+	if err != nil {
+		return db.DiningTable{}, fmt.Errorf("outlet.CreateTable: %w", err)
+	}
+	return row, nil
+}
+
+// CreateStation creates a new kitchen station (optionally linked to a Food Court vendor).
+func (s *Service) CreateStation(ctx context.Context, outletID uuid.UUID, in CreateStationInput) (db.KitchenStation, error) {
+	row, err := s.queries.CreateKitchenStation(ctx, db.CreateKitchenStationParams{
+		OutletID:  outletID,
+		VendorID:  in.VendorID,
+		Name:      strings.TrimSpace(in.Name),
+		Code:      strings.ToUpper(strings.TrimSpace(in.Code)),
+		SortOrder: in.SortOrder,
+	})
+	if err != nil {
+		return db.KitchenStation{}, fmt.Errorf("outlet.CreateStation: %w", err)
+	}
+	return row, nil
+}

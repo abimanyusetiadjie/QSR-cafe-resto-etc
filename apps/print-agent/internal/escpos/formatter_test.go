@@ -1,0 +1,120 @@
+package escpos
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWordWrapAndPaperWidths(t *testing.T) {
+	if ColumnsForPaperWidth(58) != 32 {
+		t.Fatalf("expected 58mm -> 32 cols")
+	}
+	if ColumnsForPaperWidth(80) != 48 {
+		t.Fatalf("expected 80mm -> 48 cols")
+	}
+
+	wrapped := WordWrap("Mie Hompimpa Gurih Pedas Nampol Level 6 Ekstra Pangsit", 32)
+	if len(wrapped) < 2 {
+		t.Fatalf("expected wrapped lines >= 2, got %v", wrapped)
+	}
+	for _, line := range wrapped {
+		if len(line) > 32 {
+			t.Fatalf("line exceeded 32 chars (%d): %q", len(line), line)
+		}
+	}
+}
+
+func TestFormatIDR(t *testing.T) {
+	cases := map[int64]string{
+		0:       "Rp0",
+		500:     "Rp500",
+		14500:   "Rp14.500",
+		1250000: "Rp1.250.000",
+		-100:    "-Rp100",
+	}
+	for in, want := range cases {
+		if got := FormatIDR(in); got != want {
+			t.Fatalf("FormatIDR(%d) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFormatDocument_Receipt58And80mm(t *testing.T) {
+	doc := Document{
+		OutletName:       "Kedai Mie Nusantara — Kemang",
+		OutletAddress:    "Jl. Kemang Raya No. 88, Jakarta Selatan",
+		OrderNumber:      "ORD-20261206-0001-ABCD",
+		QueueNumber:      1,
+		TableLabel:       "Meja M-01",
+		CustomerName:     "Raka",
+		Items: []LineItem{
+			{
+				Name:      "Mie Hompimpa Gurih",
+				Quantity:  2,
+				LineTotal: 34000,
+				Modifiers: []string{"Level 3 (Pedas Nampol)", "Ekstra Pangsit Goreng (2 pcs)"},
+				Notes:     "Tanpa daun bawang, saus dipisah",
+			},
+		},
+		SubtotalIDR:      34000,
+		ServiceChargeIDR: 1700,
+		TaxPB1IDR:        3570,
+		RoundingIDR:      30,
+		GrandTotalIDR:    39300,
+		PaymentMethod:    "QRIS",
+		FooterText:       "Terima kasih telah berkunjung!",
+		CreatedAt:        time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC),
+	}
+
+	for _, width := range []int16{58, 80} {
+		cols := ColumnsForPaperWidth(width)
+		raw, preview := FormatDocument("RECEIPT", width, doc)
+
+		if !bytes.HasPrefix(raw, CmdInit) {
+			t.Fatalf("width %dmm: missing ESC @ init sequence", width)
+		}
+		if !bytes.HasSuffix(raw, CmdFeedAndCut) {
+			t.Fatalf("width %dmm: missing GS V auto-cut sequence", width)
+		}
+		for _, line := range strings.Split(strings.TrimRight(preview, "\n"), "\n") {
+			if len(line) > cols {
+				t.Fatalf("width %dmm (%d cols): line overflowed (%d chars): %q", width, cols, len(line), line)
+			}
+		}
+		if !strings.Contains(preview, "Rp39.300") {
+			t.Fatalf("width %dmm: missing formatted grand total in preview:\n%s", width, preview)
+		}
+	}
+}
+
+func TestFormatDocument_KitchenTicketHighlightsModifiers(t *testing.T) {
+	doc := Document{
+		OutletName:  "Kedai Mie Nusantara",
+		StationName: "Dapur Utama (Mie)",
+		OrderNumber: "ORD-20261206-0002-BEEF",
+		QueueNumber: 2,
+		TableLabel:  "Meja M-04",
+		Items: []LineItem{
+			{
+				Name:      "Mie Gaco Manis Pedas",
+				Quantity:  1,
+				Modifiers: []string{"Level 6 (Ekstra Pedas)"},
+				Notes:     "Alergi kacang",
+			},
+		},
+		CreatedAt: time.Now(),
+	}
+
+	raw, preview := FormatDocument("KITCHEN_TICKET", 58, doc)
+	if !bytes.HasPrefix(raw, CmdInit) || !bytes.HasSuffix(raw, CmdFeedAndCut) {
+		t.Fatalf("kitchen ticket missing ESC/POS init or auto-cut")
+	}
+	if !strings.Contains(preview, "LEVEL 6 (EKSTRA PEDAS)") {
+		t.Fatalf("expected uppercase modifier highlight in kitchen ticket:\n%s", preview)
+	}
+	if !strings.Contains(preview, "[CATATAN] Alergi kacang") {
+		t.Fatalf("expected highlighted note in kitchen ticket:\n%s", preview)
+	}
+}

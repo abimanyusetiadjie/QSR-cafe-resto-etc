@@ -1,0 +1,545 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
+import {
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  QrCode,
+  WifiOff,
+  X,
+} from "lucide-react";
+import {
+  ApiClientError,
+  createPOSOrder,
+  payPOSOrder,
+  simulateDevPay,
+} from "@/lib/api";
+import { formatIDR } from "@/lib/format";
+import {
+  enqueueOfflineCashOrder,
+  type OfflineCashOrderRecord,
+} from "@/lib/offline-db";
+import type { OrderDetail } from "@/lib/schemas";
+import type { POSCartItem } from "./types";
+
+type PaymentMethod = "CASH" | "QRIS_DYNAMIC" | "EDC" | "TRANSFER";
+
+interface POSPaymentModalProps {
+  outletId: string;
+  outletSlug: string;
+  accessToken: string;
+  isOnline: boolean;
+  /** When set, settles this existing order instead of creating a new one from cart. */
+  existingOrder?: OrderDetail | null;
+  /** Used when existingOrder is absent (NEW_CART flow). */
+  cartItems?: POSCartItem[];
+  orderChannel?: "POS_DINE_IN" | "POS_TAKEAWAY" | "POS_PICKUP";
+  tableId?: string | null;
+  tableSessionId?: string | null;
+  customerName?: string;
+  customerPhone?: string;
+  totalDueIDR: number;
+  onSuccess: (result: {
+    order?: OrderDetail;
+    offlineRecord?: OfflineCashOrderRecord;
+  }) => void;
+  onClose: () => void;
+}
+
+export function POSPaymentModal({
+  outletId,
+  outletSlug,
+  accessToken,
+  isOnline,
+  existingOrder,
+  cartItems = [],
+  orderChannel = "POS_TAKEAWAY",
+  tableId,
+  tableSessionId,
+  customerName = "",
+  customerPhone = "",
+  totalDueIDR,
+  onSuccess,
+  onClose,
+}: POSPaymentModalProps) {
+  const [method, setMethod] = useState<PaymentMethod>("CASH");
+  const [payAmountInput, setPayAmountInput] = useState(String(totalDueIDR));
+  const [cashReceivedInput, setCashReceivedInput] = useState(
+    String(totalDueIDR)
+  );
+  const [manualRef, setManualRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [qrisOrder, setQrisOrder] = useState<OrderDetail | null>(null);
+  const [qrisDataUrl, setQrisDataUrl] = useState<string>("");
+  const [settledOrder, setSettledOrder] = useState<OrderDetail | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const raw = qrisOrder?.payment?.qris_string || qrisOrder?.order_number || "";
+    if (!raw) {
+      setQrisDataUrl("");
+      return;
+    }
+    QRCode.toDataURL(raw, {
+      width: 240,
+      margin: 2,
+      color: { dark: "#0F172A", light: "#FFFFFF" },
+    })
+      .then((url) => {
+        if (active) setQrisDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrisDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrisOrder]);
+  const [idemKey] = useState(() =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `pos-pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
+
+  const amountToPay = useMemo(() => {
+    if (!existingOrder) return totalDueIDR;
+    const parsed = Number.parseInt(payAmountInput.replace(/\D/g, ""), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return totalDueIDR;
+    return Math.min(parsed, totalDueIDR);
+  }, [existingOrder, payAmountInput, totalDueIDR]);
+
+  const cashReceived = useMemo(() => {
+    const parsed = Number.parseInt(cashReceivedInput.replace(/\D/g, ""), 10);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }, [cashReceivedInput]);
+
+  const cashChange = Math.max(0, cashReceived - amountToPay);
+  const cashInsufficient = method === "CASH" && cashReceived < amountToPay;
+
+  const quickCashOptions = useMemo(() => {
+    const set = new Set<number>([amountToPay]);
+    for (const denom of [20000, 50000, 100000, 200000]) {
+      if (denom >= amountToPay) set.add(denom);
+    }
+    const next50 = Math.ceil(amountToPay / 50000) * 50000;
+    if (next50 > amountToPay) set.add(next50);
+    return Array.from(set)
+      .sort((a, b) => a - b)
+      .slice(0, 5);
+  }, [amountToPay]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (cashInsufficient) {
+      setErrorMsg("Uang tunai yang diterima kurang dari total tagihan.");
+      return;
+    }
+
+    // Offline Cash Fallback via Dexie IndexedDB (NEW_CART only)
+    if (!isOnline) {
+      if (existingOrder) {
+        setErrorMsg(
+          "Pelunasan Open Bill membutuhkan koneksi jaringan agar sinkron dengan server."
+        );
+        return;
+      }
+      if (method !== "CASH") {
+        setErrorMsg(
+          "Saat OFFLINE MODE, hanya pembayaran TUNAI yang didukung (tersimpan di IndexedDB)."
+        );
+        return;
+      }
+      setBusy(true);
+      try {
+        const offlineRecord: OfflineCashOrderRecord = {
+          offline_client_id: idemKey,
+          outlet_id: outletId,
+          order_channel: orderChannel,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          cash_received_idr: cashReceived,
+          estimated_total_idr: amountToPay,
+          items_summary: cartItems
+            .map((it) => `${it.quantity}x ${it.product.name}`)
+            .join(", "),
+          items: cartItems.map((it) => ({
+            product_id: it.product.id,
+            quantity: it.quantity,
+            modifier_ids: it.selectedModifiers.map((m) => m.id),
+            notes: it.notes,
+          })),
+          created_at_client: new Date().toISOString(),
+          status: "PENDING",
+        };
+        await enqueueOfflineCashOrder(offlineRecord);
+        onSuccess({ offlineRecord });
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Gagal menyimpan transaksi offline."
+        );
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    setBusy(true);
+    try {
+      let result: OrderDetail;
+      if (existingOrder) {
+        result = await payPOSOrder(
+          outletId,
+          existingOrder.id,
+          accessToken,
+          {
+            method,
+            amount_idr: amountToPay,
+            cash_received_idr: method === "CASH" ? cashReceived : 0,
+            manual_ref_number: manualRef.trim(),
+          },
+          idemKey
+        );
+      } else {
+        result = await createPOSOrder(
+          outletId,
+          accessToken,
+          {
+            order_channel: orderChannel,
+            action: "PAY_NOW",
+            table_id: tableId ?? null,
+            table_session_id: tableSessionId ?? null,
+            customer_name: customerName.trim(),
+            customer_phone: customerPhone.trim(),
+            payment_method: method,
+            cash_received_idr: method === "CASH" ? cashReceived : 0,
+            manual_ref_number: manualRef.trim(),
+            items: cartItems.map((it) => ({
+              product_id: it.product.id,
+              quantity: it.quantity,
+              modifier_ids: it.selectedModifiers.map((m) => m.id),
+              notes: it.notes,
+            })),
+          },
+          idemKey
+        );
+      }
+
+      if (method === "QRIS_DYNAMIC" && result.payment_status !== "PAID") {
+        setQrisOrder(result);
+      } else {
+        setSettledOrder(result);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal memproses pembayaran. Cek jaringan lalu coba lagi."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSimulateQrisPaid = async () => {
+    if (!qrisOrder) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const paid = await simulateDevPay(outletSlug, qrisOrder.order_number);
+      setQrisOrder(null);
+      setSettledOrder(paid);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Simulasi pembayaran QRIS gagal."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              {existingOrder
+                ? `Pelunasan ${existingOrder.order_number}`
+                : "Pembayaran Kasir POS"}
+            </p>
+            <h2 className="mt-0.5 font-mono text-2xl font-extrabold tabular-nums text-zinc-900">
+              {formatIDR(amountToPay)}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (settledOrder) {
+                onSuccess({ order: settledOrder });
+              } else {
+                onClose();
+              }
+            }}
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+            aria-label="Tutup"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {errorMsg ? (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+              {errorMsg}
+            </div>
+          ) : null}
+
+          {settledOrder ? (
+            <div className="space-y-5 py-4 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-8 w-8" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                  Pembayaran Berhasil
+                </p>
+                <h3 className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-zinc-900">
+                  Antrean #{String(settledOrder.queue_number).padStart(3, "0")}
+                </h3>
+                <p className="mt-1 font-mono text-sm text-zinc-600">
+                  {settledOrder.order_number}
+                </p>
+              </div>
+              {method === "CASH" ? (
+                <div className="mx-auto max-w-xs rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+                  <p className="text-xs font-medium text-zinc-500">Kembalian</p>
+                  <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-zinc-900">
+                    {formatIDR(cashChange)}
+                  </p>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => onSuccess({ order: settledOrder })}
+                className="min-h-12 w-full rounded-lg bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-800"
+              >
+                Transaksi Berikutnya
+              </button>
+            </div>
+          ) : qrisOrder ? (
+            <div className="space-y-4 text-center">
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Scan QRIS Pelanggan
+                </p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-zinc-900">
+                  {formatIDR(qrisOrder.payment?.amount_idr ?? amountToPay)}
+                </p>
+                <div className="mx-auto my-4 inline-flex rounded-xl border border-zinc-200 bg-white p-4">
+                  {qrisDataUrl ? (
+                    <img
+                      src={qrisDataUrl}
+                      alt="QRIS Dinamis"
+                      className="h-52 w-52"
+                    />
+                  ) : (
+                    <div className="flex h-52 w-52 items-center justify-center text-xs text-zinc-500">
+                      Membuat QRIS...
+                    </div>
+                  )}
+                </div>
+                <p className="font-mono text-xs text-zinc-600">
+                  {qrisOrder.order_number}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleSimulateQrisPaid}
+                  className="min-h-12 flex-1 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:bg-emerald-300"
+                >
+                  {busy ? "Memproses..." : "Simulasi Lunas QRIS (Dev)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSuccess({ order: qrisOrder })}
+                  className="min-h-12 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
+                >
+                  Tutup (Menunggu Bayar)
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {!isOnline ? (
+                <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950">
+                  <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                  <div>
+                    <p className="font-bold">Mode Offline Aktif (IndexedDB)</p>
+                    <p className="mt-0.5 text-xs text-amber-900">
+                      Pembayaran tunai disimpan lokal dan akan otomatis
+                      disinkronkan ke server saat koneksi internet kembali.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Payment Method Tabs */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(
+                  [
+                    { id: "CASH", label: "Tunai", icon: Banknote },
+                    { id: "QRIS_DYNAMIC", label: "QRIS", icon: QrCode },
+                    { id: "EDC", label: "EDC Kartu", icon: CreditCard },
+                    { id: "TRANSFER", label: "Transfer", icon: Landmark },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const disabled = !isOnline && item.id !== "CASH";
+                  const active = method === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setMethod(item.id)}
+                      className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-semibold transition ${
+                        disabled
+                          ? "cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-400"
+                          : active
+                            ? "border-zinc-900 bg-zinc-900 text-white"
+                            : "border-zinc-200 bg-white text-zinc-800 hover:border-zinc-400"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {existingOrder ? (
+                <div>
+                  <label
+                    htmlFor="pay-amount-input"
+                    className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                  >
+                    Nominal Bayar (Sisa {formatIDR(totalDueIDR)})
+                  </label>
+                  <input
+                    id="pay-amount-input"
+                    type="text"
+                    inputMode="numeric"
+                    value={payAmountInput}
+                    onChange={(e) => {
+                      setPayAmountInput(e.target.value);
+                      if (method === "CASH") {
+                        setCashReceivedInput(e.target.value);
+                      }
+                    }}
+                    className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-lg font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+              ) : null}
+
+              {method === "CASH" ? (
+                <div className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="cash-received-input"
+                      className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                    >
+                      Uang Tunai Diterima (IDR)
+                    </label>
+                    <input
+                      id="cash-received-input"
+                      type="text"
+                      inputMode="numeric"
+                      value={cashReceivedInput}
+                      onChange={(e) => setCashReceivedInput(e.target.value)}
+                      className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-xl font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {quickCashOptions.map((nom, idx) => (
+                      <button
+                        key={nom}
+                        type="button"
+                        onClick={() => setCashReceivedInput(String(nom))}
+                        className="min-h-11 rounded-lg border border-zinc-300 bg-zinc-50 px-3 font-mono text-xs font-semibold tabular-nums text-zinc-900 hover:border-zinc-900"
+                      >
+                        {idx === 0 ? `Uang Pas (${formatIDR(nom)})` : formatIDR(nom)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
+                    <span className="text-sm font-medium text-zinc-600">
+                      Kembalian
+                    </span>
+                    <span
+                      className={`font-mono text-2xl font-extrabold tabular-nums ${
+                        cashInsufficient ? "text-red-600" : "text-emerald-700"
+                      }`}
+                    >
+                      {cashInsufficient
+                        ? `Kurang ${formatIDR(amountToPay - cashReceived)}`
+                        : formatIDR(cashChange)}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
+              {method === "EDC" || method === "TRANSFER" ? (
+                <div>
+                  <label
+                    htmlFor="manual-ref-input"
+                    className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                  >
+                    Nomor Referensi / Approval Code (Opsional)
+                  </label>
+                  <input
+                    id="manual-ref-input"
+                    type="text"
+                    value={manualRef}
+                    onChange={(e) => setManualRef(e.target.value)}
+                    placeholder="Contoh: EDC-BCA-882910"
+                    className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={busy || cashInsufficient}
+                className="min-h-12 w-full rounded-lg bg-zinc-900 px-5 text-base font-semibold text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+              >
+                {busy
+                  ? "Memproses..."
+                  : !isOnline
+                    ? `Simpan Tunai Offline • ${formatIDR(amountToPay)}`
+                    : method === "QRIS_DYNAMIC"
+                      ? `Buat QRIS Dinamis • ${formatIDR(amountToPay)}`
+                      : `Konfirmasi Bayar • ${formatIDR(amountToPay)}`}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

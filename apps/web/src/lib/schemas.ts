@@ -1,0 +1,618 @@
+import { z } from "zod";
+
+export const outletSettingsSchema = z.object({
+  operation_mode: z.enum([
+    "QSR_PAY_FIRST",
+    "CAFE_ORDER_AHEAD",
+    "RESTO_OPEN_BILL",
+    "FOODCOURT_MULTI_TENANT",
+  ]),
+  billing_mode: z.enum(["PAY_FIRST", "OPEN_BILL"]),
+  table_session_mode: z.enum(["STATIC_QR", "DYNAMIC_SESSION_QR"]),
+  allow_order_ahead_pickup: z.boolean(),
+  require_customer_whatsapp: z.boolean(),
+  tax_pb1_bps: z.number().int(),
+  service_charge_bps: z.number().int(),
+  tax_inclusive: z.boolean(),
+  rounding_unit: z.number().int(),
+  qris_expiry_minutes: z.number().int(),
+  ayce_rules: z
+    .object({
+      enabled: z.boolean(),
+      session_duration_minutes: z.number().int(),
+      cooldown_minutes: z.number().int(),
+      max_items_per_batch: z.number().int(),
+    })
+    .optional(),
+  foodcourt_rules: z
+    .object({
+      enabled: z.boolean(),
+      default_commission_bps: z.number().int(),
+    })
+    .optional(),
+  kds_thresholds: z.object({
+    warning_minutes: z.number().int(),
+    critical_minutes: z.number().int(),
+  }),
+  receipt_footer_text: z.string(),
+});
+
+export const publicOutletInfoSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  timezone: z.string(),
+  address: z.string(),
+  phone: z.string(),
+  brand_primary_hex: z.string(),
+  logo_url: z.string(),
+});
+
+export const publicTableInfoSchema = z.object({
+  id: z.string().uuid(),
+  code: z.string(),
+  label: z.string(),
+  area: z.string(),
+  session_id: z.string().uuid().optional(),
+  session_token: z.string().optional(),
+});
+
+export const publicBootstrapSchema = z.object({
+  outlet: publicOutletInfoSchema,
+  settings: outletSettingsSchema,
+  table: publicTableInfoSchema.optional(),
+});
+
+export const modifierItemSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  price_delta_idr: z.number().int(),
+  is_available: z.boolean(),
+  sort_order: z.number().int(),
+});
+
+export const modifierGroupSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  selection_type: z.enum(["SINGLE", "MULTI"]),
+  min_select: z.number().int(),
+  max_select: z.number().int(),
+  is_required: z.boolean(),
+  sort_order: z.number().int(),
+  modifiers: z.array(modifierItemSchema),
+});
+
+export const productViewSchema = z.object({
+  id: z.string().uuid(),
+  category_id: z.string().uuid(),
+  station_id: z.string().uuid().nullable().optional(),
+  vendor_id: z.string().uuid().nullable().optional(),
+  sku: z.string(),
+  name: z.string(),
+  description: z.string(),
+  image_webp_url: z.string(),
+  price_idr: z.number().int(),
+  track_stock: z.boolean(),
+  daily_stock: z.number().int(),
+  is_available: z.boolean(),
+  is_upsell_recommended: z.boolean(),
+  sort_order: z.number().int(),
+  modifier_groups: z.array(modifierGroupSchema),
+});
+
+export const categoryViewSchema = z.object({
+  id: z.string().uuid(),
+  vendor_id: z.string().uuid().nullable().optional(),
+  name: z.string(),
+  sort_order: z.number().int(),
+});
+
+export const publicVendorSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  commission_bps: z.number().int(),
+});
+
+export const publicCatalogSchema = z.object({
+  outlet_id: z.string().uuid(),
+  vendors: z.array(publicVendorSchema).default([]),
+  categories: z.array(categoryViewSchema),
+  products: z.array(productViewSchema),
+  upsell_products: z.array(productViewSchema),
+  generated_at: z.string(),
+});
+
+export const orderItemModifierSchema = z.object({
+  id: z.string().uuid(),
+  modifier_id: z.string().uuid(),
+  modifier_group_name: z.string(),
+  modifier_name: z.string(),
+  price_delta_idr: z.number().int(),
+});
+
+export const orderItemViewSchema = z.object({
+  id: z.string().uuid(),
+  product_id: z.string().uuid(),
+  product_name: z.string(),
+  unit_price_idr: z.number().int(),
+  modifier_total_idr: z.number().int(),
+  quantity: z.number().int(),
+  line_total_idr: z.number().int(),
+  notes: z.string(),
+  status: z.string(),
+  modifiers: z.array(orderItemModifierSchema),
+});
+
+export const paymentViewSchema = z.object({
+  id: z.string().uuid(),
+  method: z.string(),
+  provider: z.string(),
+  status: z.string(),
+  amount_idr: z.number().int(),
+  external_reference_id: z.string(),
+  qris_string: z.string().optional(),
+  qris_expires_at: z.string().nullable().optional(),
+  paid_at: z.string().nullable().optional(),
+});
+
+export const kitchenTicketViewSchema = z.object({
+  id: z.string().uuid(),
+  station_id: z.string().uuid(),
+  station_name: z.string(),
+  station_code: z.string(),
+  status: z.string(),
+  sequence_id: z.number().int(),
+  queued_at: z.string(),
+  ready_at: z.string().nullable().optional(),
+});
+
+export const orderDetailSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  order_number: z.string(),
+  queue_number: z.number().int(),
+  order_channel: z.string(),
+  billing_mode: z.string(),
+  status: z.string(),
+  payment_status: z.string(),
+  table_label: z.string().optional(),
+  customer_name: z.string().optional(),
+  customer_phone: z.string().optional(),
+  pickup_eta_at: z.string().nullable().optional(),
+  subtotal_idr: z.number().int(),
+  discount_idr: z.number().int(),
+  service_charge_idr: z.number().int(),
+  tax_pb1_idr: z.number().int(),
+  rounding_idr: z.number().int(),
+  grand_total_idr: z.number().int(),
+  paid_total_idr: z.number().int(),
+  created_at: z.string(),
+  paid_at: z.string().nullable().optional(),
+  items: z.array(orderItemViewSchema),
+  payment: paymentViewSchema.nullable().optional(),
+  kitchen_tickets: z.array(kitchenTicketViewSchema),
+});
+
+export const checkoutFormSchema = z.object({
+  customerName: z.string().trim().max(100, "Nama maksimal 100 karakter"),
+  customerPhone: z.string().trim().max(25, "Nomor WhatsApp terlalu panjang"),
+});
+
+export const apiErrorEnvelopeSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.record(z.string(), z.unknown()).optional(),
+  }),
+});
+
+export const userProfileSchema = z.object({
+  id: z.string().uuid(),
+  tenant_id: z.string().uuid().nullable().optional(),
+  outlet_id: z.string().uuid().nullable().optional(),
+  assigned_station_id: z.string().uuid().nullable().optional(),
+  full_name: z.string(),
+  email: z.string().email(),
+  role: z.enum(["superadmin", "owner", "manager", "cashier", "kitchen"]),
+});
+
+export const tokenPairSchema = z.object({
+  access_token: z.string(),
+  refresh_token: z.string(),
+  expires_in_sec: z.number().int(),
+  user: userProfileSchema,
+});
+
+export const kitchenStationSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  vendor_id: z.string().uuid().nullable().optional(),
+  name: z.string(),
+  code: z.string(),
+  sort_order: z.number().int(),
+  is_active: z.boolean(),
+});
+
+export const kdsTicketModifierSchema = z.object({
+  group_name: z.string(),
+  name: z.string(),
+});
+
+export const kdsTicketItemSchema = z.object({
+  order_item_id: z.string().uuid(),
+  product_id: z.string().uuid(),
+  product_name: z.string(),
+  quantity: z.number().int(),
+  notes: z.string(),
+  status: z.string(),
+  modifiers: z.array(kdsTicketModifierSchema),
+});
+
+export const kdsTicketCardSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  order_id: z.string().uuid(),
+  order_number: z.string(),
+  order_channel: z.string(),
+  customer_name: z.string(),
+  station_id: z.string().uuid(),
+  station_name: z.string(),
+  station_code: z.string(),
+  batch_no: z.number().int(),
+  queue_number: z.number().int(),
+  table_label: z.string(),
+  status: z.enum(["QUEUED", "COOKING", "READY", "SERVED", "CANCELLED"]),
+  sequence_id: z.number().int(),
+  queued_at: z.string(),
+  cooking_started_at: z.string().nullable().optional(),
+  ready_at: z.string().nullable().optional(),
+  items: z.array(kdsTicketItemSchema),
+});
+
+export const kdsBoardResponseSchema = z.object({
+  outlet_id: z.string().uuid(),
+  latest_sequence_id: z.number().int(),
+  print_agent_online: z.boolean(),
+  thresholds: z.object({
+    warning_minutes: z.number().int(),
+    critical_minutes: z.number().int(),
+  }),
+  stations: z.array(kitchenStationSchema),
+  tickets: z.array(kdsTicketCardSchema),
+});
+
+export const queueDisplayEntrySchema = z.object({
+  order_number: z.string(),
+  queue_number: z.number().int(),
+  table_label: z.string().optional(),
+  customer_name: z.string().optional(),
+  order_channel: z.string(),
+  updated_at: z.string(),
+});
+
+export const queueDisplayResponseSchema = z.object({
+  outlet_id: z.string().uuid(),
+  outlet_name: z.string(),
+  outlet_slug: z.string(),
+  latest_sequence_id: z.number().int(),
+  preparing: z.array(queueDisplayEntrySchema),
+  ready: z.array(queueDisplayEntrySchema),
+});
+
+export const shiftCashMovementSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  shift_id: z.string().uuid(),
+  movement_type: z.enum(["CASH_IN", "CASH_OUT"]),
+  amount_idr: z.number().int(),
+  reason: z.string(),
+  created_by_user_id: z.string().uuid(),
+  created_at: z.string(),
+});
+
+export const shiftSummarySchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  cashier_user_id: z.string().uuid(),
+  status: z.enum(["OPEN", "CLOSED"]),
+  opening_cash_idr: z.number().int(),
+  cash_sales_idr: z.number().int(),
+  cash_in_idr: z.number().int(),
+  cash_out_idr: z.number().int(),
+  expected_cash_idr: z.number().int(),
+  actual_cash_idr: z.number().int().nullable().optional(),
+  variance_cash_idr: z.number().int().nullable().optional(),
+  notes: z.string(),
+  opened_at: z.string(),
+  closed_at: z.string().nullable().optional(),
+  movements: z.array(shiftCashMovementSchema),
+});
+
+export const diningTableSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  code: z.string(),
+  label: z.string(),
+  area: z.string(),
+  capacity: z.number().int(),
+  static_qr_token: z.string(),
+  is_active: z.boolean(),
+});
+
+export const tableSessionSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  table_id: z.string().uuid(),
+  session_token: z.string(),
+  pin_code: z.string(),
+  status: z.enum(["OPEN", "MERGED", "CLOSED"]),
+  merged_into_session_id: z.string().uuid().nullable().optional(),
+  guest_count: z.number().int(),
+  opened_by_user_id: z.string().uuid().nullable().optional(),
+  opened_at: z.string(),
+  closed_at: z.string().nullable().optional(),
+  expires_at: z.string().nullable().optional(),
+});
+
+export const posTableViewSchema = z.object({
+  table: diningTableSchema,
+  status: z.enum(["AVAILABLE", "OCCUPIED"]),
+  active_session: tableSessionSchema.nullable().optional(),
+  active_orders: z.array(orderDetailSchema),
+  total_due_idr: z.number().int(),
+});
+
+export const splitPOSOrderResultSchema = z.object({
+  parent_order: orderDetailSchema,
+  child_order: orderDetailSchema,
+});
+
+export const syncOfflineOrderEntrySchema = z.object({
+  offline_client_id: z.string(),
+  already_synced: z.boolean(),
+  order: orderDetailSchema.nullable().optional(),
+  error: z.string().optional(),
+});
+
+export const reprintResultSchema = z.object({
+  queued: z.boolean(),
+});
+
+export const pointLedgerSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  customer_id: z.string().uuid(),
+  order_id: z.string().uuid().nullable().optional(),
+  delta_points: z.number().int(),
+  reason: z.string(),
+  created_at: z.string(),
+});
+
+export const publicLoyaltySchema = z.object({
+  found: z.boolean(),
+  phone_e164: z.string(),
+  name: z.string(),
+  points_balance: z.number().int(),
+  recent_ledgers: z.array(pointLedgerSchema),
+});
+
+// =========================================================================
+// Phase 4: Food Court Multi-Tenant & Back-Office Admin Analytics Schemas
+// =========================================================================
+
+export const foodcourtVendorSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  commission_bps: z.number().int(),
+  bank_account_info: z.record(z.string(), z.unknown()).optional(),
+  is_active: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const vendorLedgerSummarySchema = z.object({
+  vendor_id: z.string().uuid(),
+  vendor_name: z.string(),
+  vendor_slug: z.string(),
+  commission_bps: z.number().int(),
+  tx_count: z.number().int(),
+  total_gross_idr: z.number().int(),
+  total_commission_idr: z.number().int(),
+  total_net_vendor_idr: z.number().int(),
+  unsettled_net_idr: z.number().int(),
+  settled_net_idr: z.number().int(),
+});
+
+export const ledgerEntrySchema = z.object({
+  id: z.string().uuid(),
+  vendor_id: z.string().uuid(),
+  vendor_name: z.string(),
+  vendor_slug: z.string(),
+  order_id: z.string().uuid(),
+  order_number: z.string(),
+  payment_id: z.string().uuid(),
+  gross_amount_idr: z.number().int(),
+  commission_bps: z.number().int(),
+  commission_idr: z.number().int(),
+  net_vendor_idr: z.number().int(),
+  settlement_status: z.enum(["UNSETTLED", "SETTLED"]),
+  settled_at: z.string().nullable().optional(),
+  created_at: z.string(),
+});
+
+export const foodcourtLedgerReportSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  total_gross_idr: z.number().int(),
+  total_commission_idr: z.number().int(),
+  total_net_vendor_idr: z.number().int(),
+  total_unsettled_idr: z.number().int(),
+  total_settled_idr: z.number().int(),
+  vendors: z.array(vendorLedgerSummarySchema),
+  entries: z.array(ledgerEntrySchema),
+});
+
+export const settleLedgerResultSchema = z.object({
+  vendor_id: z.string().uuid(),
+  settled_count: z.number().int(),
+});
+
+export const salesReportSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  total_orders: z.number().int(),
+  paid_orders: z.number().int(),
+  gross_sales_idr: z.number().int(),
+  subtotal_sales_idr: z.number().int(),
+  total_discount_idr: z.number().int(),
+  total_service_charge_idr: z.number().int(),
+  total_tax_pb1_idr: z.number().int(),
+  average_order_value_idr: z.number().int(),
+  void_count: z.number().int(),
+  void_amount_idr: z.number().int(),
+  payment_methods: z.array(
+    z.object({
+      method: z.string(),
+      tx_count: z.number().int(),
+      total_amount_idr: z.number().int(),
+    })
+  ),
+  top_products: z.array(
+    z.object({
+      product_id: z.string().uuid(),
+      product_name: z.string(),
+      total_qty: z.number().int(),
+      total_revenue_idr: z.number().int(),
+    })
+  ),
+  daily_trend: z.array(
+    z.object({
+      sale_date: z.string(),
+      order_count: z.number().int(),
+      gross_sales_idr: z.number().int(),
+    })
+  ),
+});
+
+export const paymentConfigSummarySchema = z.object({
+  provider: z.string(),
+  is_production: z.boolean(),
+  is_active: z.boolean(),
+  has_server_key: z.boolean(),
+  server_key_last4: z.string().optional(),
+  has_webhook_token: z.boolean(),
+  qris_acquirer: z.string(),
+});
+
+export const wahaConfigSummarySchema = z.object({
+  is_enabled: z.boolean(),
+  api_url: z.string(),
+  session_name: z.string(),
+  has_api_key: z.boolean(),
+});
+
+export const shiftReportRowSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  cashier_user_id: z.string().uuid(),
+  status: z.string(),
+  opening_cash_idr: z.number().int(),
+  expected_cash_idr: z.number().int(),
+  actual_cash_idr: z.number().int().nullable().optional(),
+  variance_cash_idr: z.number().int().nullable().optional(),
+  notes: z.string(),
+  opened_at: z.string(),
+  closed_at: z.string().nullable().optional(),
+  cashier_name: z.string(),
+  cashier_email: z.string(),
+});
+
+export const voidAuditRowSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  order_id: z.string().uuid(),
+  order_item_id: z.string().uuid().nullable().optional(),
+  action_type: z.string(),
+  amount_idr: z.number().int(),
+  reason: z.string(),
+  requested_by_user_id: z.string().uuid(),
+  authorized_by_manager_id: z.string().uuid(),
+  created_at: z.string(),
+  requested_by_name: z.string(),
+  authorized_by_name: z.string(),
+  order_number: z.string(),
+});
+
+export const printAgentSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  name: z.string(),
+  status: z.string(),
+  app_version: z.string(),
+  last_heartbeat_at: z.string().nullable().optional(),
+  created_at: z.string(),
+});
+
+export const createPrintAgentResultSchema = z.object({
+  agent: printAgentSchema,
+  agent_key: z.string(),
+});
+
+export const printerSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  print_agent_id: z.string().uuid().nullable().optional(),
+  station_id: z.string().uuid().nullable().optional(),
+  name: z.string(),
+  role: z.string(),
+  connection_type: z.string(),
+  connection_target: z.string(),
+  paper_width_mm: z.number().int(),
+  copies: z.number().int(),
+  is_active: z.boolean(),
+});
+
+export type PublicVendor = z.infer<typeof publicVendorSchema>;
+export type FoodcourtVendor = z.infer<typeof foodcourtVendorSchema>;
+export type VendorLedgerSummary = z.infer<typeof vendorLedgerSummarySchema>;
+export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
+export type FoodcourtLedgerReport = z.infer<typeof foodcourtLedgerReportSchema>;
+export type SettleLedgerResult = z.infer<typeof settleLedgerResultSchema>;
+export type SalesReport = z.infer<typeof salesReportSchema>;
+export type PaymentConfigSummary = z.infer<typeof paymentConfigSummarySchema>;
+export type WahaConfigSummary = z.infer<typeof wahaConfigSummarySchema>;
+export type ShiftReportRow = z.infer<typeof shiftReportRowSchema>;
+export type VoidAuditRow = z.infer<typeof voidAuditRowSchema>;
+export type PrintAgentView = z.infer<typeof printAgentSchema>;
+export type CreatePrintAgentResult = z.infer<typeof createPrintAgentResultSchema>;
+export type PrinterView = z.infer<typeof printerSchema>;
+
+export type OutletSettings = z.infer<typeof outletSettingsSchema>;
+export type PublicOutletInfo = z.infer<typeof publicOutletInfoSchema>;
+export type PublicTableInfo = z.infer<typeof publicTableInfoSchema>;
+export type PublicBootstrap = z.infer<typeof publicBootstrapSchema>;
+export type ModifierItem = z.infer<typeof modifierItemSchema>;
+export type ModifierGroup = z.infer<typeof modifierGroupSchema>;
+export type ProductView = z.infer<typeof productViewSchema>;
+export type CategoryView = z.infer<typeof categoryViewSchema>;
+export type PublicCatalog = z.infer<typeof publicCatalogSchema>;
+export type OrderDetail = z.infer<typeof orderDetailSchema>;
+export type KitchenTicketView = z.infer<typeof kitchenTicketViewSchema>;
+export type UserProfile = z.infer<typeof userProfileSchema>;
+export type TokenPair = z.infer<typeof tokenPairSchema>;
+export type KitchenStation = z.infer<typeof kitchenStationSchema>;
+export type KDSTicketCard = z.infer<typeof kdsTicketCardSchema>;
+export type KDSBoardResponse = z.infer<typeof kdsBoardResponseSchema>;
+export type QueueDisplayEntry = z.infer<typeof queueDisplayEntrySchema>;
+export type QueueDisplayResponse = z.infer<typeof queueDisplayResponseSchema>;
+export type ShiftCashMovement = z.infer<typeof shiftCashMovementSchema>;
+export type ShiftSummary = z.infer<typeof shiftSummarySchema>;
+export type DiningTable = z.infer<typeof diningTableSchema>;
+export type TableSession = z.infer<typeof tableSessionSchema>;
+export type POSTableView = z.infer<typeof posTableViewSchema>;
+export type SplitPOSOrderResult = z.infer<typeof splitPOSOrderResultSchema>;
+export type SyncOfflineOrderEntry = z.infer<typeof syncOfflineOrderEntrySchema>;
+export type PublicLoyalty = z.infer<typeof publicLoyaltySchema>;

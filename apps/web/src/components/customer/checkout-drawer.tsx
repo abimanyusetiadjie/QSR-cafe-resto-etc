@@ -1,0 +1,637 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Clock,
+  CreditCard,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+  User,
+  Utensils,
+  X,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { ApiClientError, createPublicOrder } from "@/lib/api";
+import { calculateEstimatedTotals, formatIDR } from "@/lib/format";
+import { resolveProductImage } from "@/lib/menu-visuals";
+import {
+  checkoutFormSchema,
+  type ProductView,
+  type PublicBootstrap,
+} from "@/lib/schemas";
+import {
+  loadGuestProfile,
+  saveGuestProfile,
+  saveLastActiveOrder,
+  useCartStore,
+} from "@/stores/cart-store";
+
+interface CheckoutDrawerProps {
+  bootstrap: PublicBootstrap;
+  orderChannel: "QR_DINE_IN" | "QR_PICKUP";
+  tableToken?: string;
+  sessionToken?: string;
+  upsellProducts: ProductView[];
+  onClose: () => void;
+  onPickUpsell: (product: ProductView) => void;
+}
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function formatEstimatedTime(offsetMinutes: number): string {
+  const target = new Date(Date.now() + Math.max(5, offsetMinutes) * 60_000);
+  return target.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function CheckoutDrawer({
+  bootstrap,
+  orderChannel,
+  tableToken,
+  sessionToken,
+  upsellProducts,
+  onClose,
+  onPickUpsell,
+}: CheckoutDrawerProps) {
+  const router = useRouter();
+  const items = useCartStore((s) => s.items);
+  const updateQuantity = useCartStore((s) => s.updateQuantity);
+  const removeItem = useCartStore((s) => s.removeItem);
+  const clearCart = useCartStore((s) => s.clearCart);
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [pickupEtaMinutes, setPickupEtaMinutes] = useState<number>(
+    orderChannel === "QR_PICKUP" &&
+      bootstrap.settings.operation_mode === "CAFE_ORDER_AHEAD"
+      ? 15
+      : 0
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const saved = loadGuestProfile();
+    if (saved.name) setCustomerName(saved.name);
+    if (saved.phone) setCustomerPhone(saved.phone);
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  // Stable Idempotency-Key per cart snapshot so accidental double-taps cannot double-charge.
+  const cartSignature = useMemo(
+    () =>
+      items
+        .map((i) => `${i.lineKey}:${i.quantity}`)
+        .sort()
+        .join(";"),
+    [items]
+  );
+  const idemRef = useRef<{ sig: string; key: string }>({
+    sig: "",
+    key: "",
+  });
+
+  const totalItemCount = useMemo(
+    () => items.reduce((sum, it) => sum + it.quantity, 0),
+    [items]
+  );
+
+  const subtotalIDR = useMemo(
+    () =>
+      items.reduce(
+        (sum, item) =>
+          sum + (item.unitPriceIDR + item.modifierTotalIDR) * item.quantity,
+        0
+      ),
+    [items]
+  );
+
+  const totals = useMemo(
+    () =>
+      calculateEstimatedTotals({
+        subtotalIDR,
+        serviceChargeBPS: bootstrap.settings.service_charge_bps,
+        taxPB1BPS: bootstrap.settings.tax_pb1_bps,
+        taxInclusive: bootstrap.settings.tax_inclusive,
+        roundingUnit: bootstrap.settings.rounding_unit,
+      }),
+    [bootstrap.settings, subtotalIDR]
+  );
+
+  const inCartProductIds = useMemo(
+    () => new Set(items.map((i) => i.productId)),
+    [items]
+  );
+  const visibleUpsells = useMemo(
+    () => upsellProducts.filter((p) => !inCartProductIds.has(p.id)).slice(0, 4),
+    [inCartProductIds, upsellProducts]
+  );
+
+  async function handleCheckoutSubmit() {
+    if (items.length === 0 || submitting) return;
+    setErrorMessage(null);
+
+    const parsedForm = checkoutFormSchema.safeParse({
+      customerName,
+      customerPhone,
+    });
+    if (!parsedForm.success) {
+      setErrorMessage(parsedForm.error.issues[0]?.message ?? "Input tidak valid.");
+      return;
+    }
+
+    if (
+      bootstrap.settings.require_customer_whatsapp &&
+      parsedForm.data.customerPhone.trim().length === 0
+    ) {
+      setErrorMessage(
+        "Nomor WhatsApp wajib diisi untuk menerima struk digital & notifikasi pesanan siap."
+      );
+      return;
+    }
+
+    saveGuestProfile({
+      name: parsedForm.data.customerName,
+      phone: parsedForm.data.customerPhone,
+    });
+
+    const fullSig = `${cartSignature}|${parsedForm.data.customerName}|${parsedForm.data.customerPhone}|${orderChannel}|${pickupEtaMinutes}`;
+    if (idemRef.current.sig !== fullSig || !idemRef.current.key) {
+      idemRef.current = { sig: fullSig, key: generateIdempotencyKey() };
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await createPublicOrder(
+        bootstrap.outlet.slug,
+        {
+          order_channel: orderChannel,
+          table_token: tableToken,
+          session_token: sessionToken,
+          customer_name: parsedForm.data.customerName || undefined,
+          customer_phone: parsedForm.data.customerPhone || undefined,
+          pickup_eta_minutes:
+            orderChannel === "QR_PICKUP" ? pickupEtaMinutes : 0,
+          items: items.map((it) => ({
+            product_id: it.productId,
+            quantity: it.quantity,
+            modifier_ids: it.modifiers.map((m) => m.id),
+            notes: it.notes,
+          })),
+        },
+        idemRef.current.key
+      );
+
+      saveLastActiveOrder(bootstrap.outlet.slug, created.order_number);
+      clearCart();
+      router.push(
+        `/o/${encodeURIComponent(bootstrap.outlet.slug)}/orders/${encodeURIComponent(created.order_number)}`
+      );
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        if (
+          err.code === "OUT_OF_STOCK" ||
+          err.code === "IDEMPOTENCY_PAYLOAD_MISMATCH"
+        ) {
+          idemRef.current = { sig: "", key: "" };
+        }
+      } else {
+        setErrorMessage(
+          "Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba lagi."
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-text-primary/50 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="checkout-drawer-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="animate-sheet-up flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl sm:rounded-3xl">
+        {/* Mobile Drag Handle */}
+        <div className="flex justify-center bg-surface pt-3 pb-1 sm:hidden">
+          <div className="h-1.5 w-11 rounded-full bg-border-subtle" />
+        </div>
+
+        {/* Sticky Sheet Header */}
+        <div className="flex items-center justify-between border-b border-border-subtle bg-surface px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary text-white">
+              <ShoppingBag className="h-5 w-5" />
+            </span>
+            <div>
+              <h2
+                id="checkout-drawer-title"
+                className="text-base font-bold text-text-primary sm:text-lg"
+              >
+                Keranjang Pesanan
+              </h2>
+              <p className="text-xs text-text-secondary">
+                {totalItemCount} item &middot; {bootstrap.outlet.name}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup keranjang"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border-subtle bg-canvas text-text-primary hover:bg-border-subtle/50"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+          {/* Dining Mode & Billing Banner */}
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-brand-accent">
+                <Utensils className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-text-primary">
+                  {bootstrap.table ? bootstrap.table.label : "Ambil Sendiri (Pick-up)"}
+                </p>
+                <p className="text-[11px] text-text-secondary">
+                  {bootstrap.settings.billing_mode === "PAY_FIRST"
+                    ? "Bayar QRIS di awal, langsung diproses dapur"
+                    : "Open Bill — pesan dulu, bayar di kasir nanti"}
+                </p>
+              </div>
+            </div>
+            <Badge
+              tone={
+                bootstrap.settings.billing_mode === "PAY_FIRST"
+                  ? "accent"
+                  : "warning"
+              }
+            >
+              {bootstrap.settings.billing_mode === "PAY_FIRST"
+                ? "QRIS"
+                : "Open Bill"}
+            </Badge>
+          </div>
+
+          {items.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-10 text-center">
+              <ShoppingBag className="mx-auto h-9 w-9 text-text-secondary/50" />
+              <p className="mt-2.5 text-sm font-bold text-text-primary">
+                Keranjang masih kosong
+              </p>
+              <p className="mt-1 text-xs text-text-secondary">
+                Pilih menu favorit Anda terlebih dahulu.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-primary px-5 text-xs font-bold text-white"
+              >
+                Kembali ke Menu
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Cart Items List */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                    Daftar Pesanan
+                  </h3>
+                  {items.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => clearCart()}
+                      className="text-xs font-semibold text-status-danger hover:underline"
+                    >
+                      Kosongkan
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface">
+                  {items.map((item) => (
+                    <div
+                      key={item.lineKey}
+                      className="flex items-start gap-3 p-3.5"
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.productName}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-border-subtle bg-canvas object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold leading-snug text-text-primary">
+                          {item.productName}
+                        </p>
+                        {item.modifiers.length > 0 ? (
+                          <p className="mt-0.5 text-xs leading-snug text-text-secondary">
+                            {item.modifiers.map((m) => m.name).join(" • ")}
+                          </p>
+                        ) : null}
+                        {item.notes ? (
+                          <p className="mt-1 inline-block rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                            Catatan: {item.notes}
+                          </p>
+                        ) : null}
+
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <p className="font-mono text-sm font-bold text-text-primary tabular-nums">
+                            {formatIDR(
+                              (item.unitPriceIDR + item.modifierTotalIDR) *
+                                item.quantity
+                            )}
+                          </p>
+
+                          <div className="flex items-center rounded-full border border-border-subtle bg-canvas p-0.5">
+                            <button
+                              type="button"
+                              aria-label="Kurangi item"
+                              onClick={() => updateQuantity(item.lineKey, -1)}
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-text-primary transition hover:bg-surface active:scale-90"
+                            >
+                              {item.quantity === 1 ? (
+                                <Trash2 className="h-3.5 w-3.5 text-status-danger" />
+                              ) : (
+                                <Minus className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <span className="min-w-6 text-center font-mono text-xs font-bold text-text-primary tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Tambah item"
+                              onClick={() => updateQuantity(item.lineKey, 1)}
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-text-primary transition hover:bg-surface active:scale-90"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Hapus baris"
+                              onClick={() => removeItem(item.lineKey)}
+                              className="sr-only"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Horizontal Swipeable Upsell Strip */}
+              {visibleUpsells.length > 0 ? (
+                <section className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="h-4 w-4 text-brand-accent" />
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                        Sekalian Tambah Ini?
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-semibold text-brand-accent">
+                      Rekomendasi
+                    </span>
+                  </div>
+
+                  <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto pb-1">
+                    {visibleUpsells.map((up) => (
+                      <div
+                        key={up.id}
+                        className="flex w-48 shrink-0 snap-start items-center gap-2.5 rounded-2xl border border-border-subtle bg-surface p-2.5"
+                      >
+                        <img
+                          src={resolveProductImage(up)}
+                          alt={up.name}
+                          className="h-12 w-12 shrink-0 rounded-xl bg-canvas object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-text-primary">
+                            {up.name}
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs font-semibold text-text-secondary tabular-nums">
+                            {formatIDR(up.price_idr)}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => onPickUpsell(up)}
+                            className="mt-1.5 inline-flex min-h-8 items-center rounded-full bg-orange-50 px-2.5 text-[11px] font-bold text-brand-accent transition hover:bg-brand-accent hover:text-white"
+                          >
+                            + Tambah
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {/* Pickup ETA Selector */}
+              {orderChannel === "QR_PICKUP" ? (
+                <section className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="h-4 w-4 text-brand-accent" />
+                      <h3 className="text-sm font-bold text-text-primary">
+                        Waktu Ambil (Pick-up)
+                      </h3>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-brand-accent tabular-nums">
+                      ~{formatEstimatedTime(pickupEtaMinutes)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[
+                      { mins: 0, label: "Segera" },
+                      { mins: 15, label: "+15 mnt" },
+                      { mins: 30, label: "+30 mnt" },
+                      { mins: 45, label: "+45 mnt" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.mins}
+                        type="button"
+                        onClick={() => setPickupEtaMinutes(opt.mins)}
+                        className={`min-h-11 rounded-xl border text-xs font-bold transition ${
+                          pickupEtaMinutes === opt.mins
+                            ? "border-brand-primary bg-brand-primary text-white shadow-xs"
+                            : "border-border-subtle bg-canvas text-text-primary hover:border-text-secondary"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {/* Guest Info Card */}
+              <section className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-primary">
+                    <User className="h-4 w-4 text-text-secondary" />
+                    <span>Data Pemesan</span>
+                  </h3>
+                  <Badge tone="neutral">Tanpa Login</Badge>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="guest-name"
+                      className="mb-1 block text-xs font-semibold text-text-secondary"
+                    >
+                      Nama Pemesan (Opsional)
+                    </label>
+                    <input
+                      id="guest-name"
+                      type="text"
+                      autoComplete="name"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Contoh: Raka"
+                      className="min-h-12 w-full rounded-xl border border-border-subtle bg-canvas px-3.5 text-sm text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="guest-phone"
+                      className="mb-1 block text-xs font-semibold text-text-secondary"
+                    >
+                      WhatsApp{" "}
+                      {bootstrap.settings.require_customer_whatsapp
+                        ? "(Wajib)"
+                        : "(Opsional)"}
+                    </label>
+                    <input
+                      id="guest-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="0812xxxxxxxx"
+                      className="min-h-12 w-full rounded-xl border border-border-subtle bg-canvas px-3.5 text-sm text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] leading-relaxed text-text-secondary">
+                  Nomor WhatsApp dipakai untuk kirim struk digital, notifikasi pesanan siap, dan otomatis kumpulkan poin loyalitas.
+                </p>
+              </section>
+
+              {/* Editorial Receipt Summary */}
+              <section className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4 text-sm">
+                <div className="flex items-center gap-1.5 pb-1">
+                  <CreditCard className="h-4 w-4 text-text-secondary" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                    Rincian Pembayaran
+                  </h3>
+                </div>
+                <div className="flex justify-between text-text-secondary">
+                  <span>Subtotal ({totalItemCount} item)</span>
+                  <span className="font-mono tabular-nums">
+                    {formatIDR(totals.subtotalIDR)}
+                  </span>
+                </div>
+                {totals.serviceChargeIDR > 0 ? (
+                  <div className="flex justify-between text-text-secondary">
+                    <span>
+                      Service ({(bootstrap.settings.service_charge_bps / 100).toFixed(0)}%)
+                      {bootstrap.settings.tax_inclusive ? " (incl.)" : ""}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {formatIDR(totals.serviceChargeIDR)}
+                    </span>
+                  </div>
+                ) : null}
+                {totals.taxPB1IDR > 0 ? (
+                  <div className="flex justify-between text-text-secondary">
+                    <span>
+                      PB1 ({(bootstrap.settings.tax_pb1_bps / 100).toFixed(0)}%)
+                      {bootstrap.settings.tax_inclusive ? " (incl.)" : ""}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {formatIDR(totals.taxPB1IDR)}
+                    </span>
+                  </div>
+                ) : null}
+                {totals.roundingIDR !== 0 ? (
+                  <div className="flex justify-between text-text-secondary">
+                    <span>Pembulatan</span>
+                    <span className="font-mono tabular-nums">
+                      {totals.roundingIDR > 0 ? "+" : ""}
+                      {formatIDR(totals.roundingIDR)}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="flex justify-between border-t border-dashed border-border-subtle pt-2.5 text-base font-bold text-text-primary">
+                  <span>Total Bayar</span>
+                  <span className="font-mono text-lg tabular-nums">
+                    {formatIDR(totals.grandTotalIDR)}
+                  </span>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+
+        {/* Sticky Footer CTA with Safe Area */}
+        <div className="border-t border-border-subtle bg-surface px-4 pt-3 pb-safe sm:px-5">
+          {errorMessage ? (
+            <div className="mb-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-status-danger">
+              {errorMessage}
+            </div>
+          ) : null}
+          <button
+            type="button"
+            disabled={items.length === 0 || submitting}
+            onClick={() => void handleCheckoutSubmit()}
+            className="flex min-h-13 w-full items-center justify-between rounded-2xl bg-brand-primary px-5 py-3.5 text-sm font-bold text-white shadow-md transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <span>
+              {submitting
+                ? "Membuat Pesanan..."
+                : bootstrap.settings.billing_mode === "PAY_FIRST"
+                  ? "Lanjut Bayar QRIS"
+                  : "Kirim Pesanan ke Dapur"}
+            </span>
+            <span className="font-mono text-base font-bold tabular-nums">
+              {formatIDR(totals.grandTotalIDR)}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

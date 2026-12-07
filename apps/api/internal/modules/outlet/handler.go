@@ -1,0 +1,192 @@
+package outlet
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"qsr-o2o/api/internal/middleware"
+	"qsr-o2o/api/internal/pkg/response"
+	"qsr-o2o/api/internal/pkg/validator"
+)
+
+// Handler exposes HTTP endpoints for outlet bootstrap and admin configuration.
+type Handler struct {
+	svc *Service
+	log *slog.Logger
+}
+
+// NewHandler creates an outlet Handler.
+func NewHandler(svc *Service, log *slog.Logger) *Handler {
+	return &Handler{svc: svc, log: log}
+}
+
+// PublicBootstrap handles GET /api/v1/public/outlets/:slug/bootstrap.
+func (h *Handler) PublicBootstrap(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	tableToken := r.URL.Query().Get("table_token")
+	sessionToken := r.URL.Query().Get("session_token")
+
+	res, err := h.svc.GetPublicBootstrap(r.Context(), slug, tableToken, sessionToken)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
+// POSBootstrap handles GET /api/v1/outlets/:outlet_id/pos/bootstrap.
+func (h *Handler) POSBootstrap(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	res, err := h.svc.GetOutletBootstrapByID(r.Context(), outletID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
+// GetSettings handles GET /api/v1/outlets/:outlet_id/admin/settings.
+func (h *Handler) GetSettings(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	cfg, err := h.svc.GetSettings(r.Context(), outletID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, cfg)
+}
+
+// UpdateSettings handles PUT /api/v1/outlets/:outlet_id/admin/settings.
+func (h *Handler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	req, err := validator.DecodeAndValidate[SettingsConfig](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	updated, err := h.svc.UpdateSettings(r.Context(), outletID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, updated)
+}
+
+// ListPaymentConfigs handles GET /api/v1/outlets/:outlet_id/admin/payment-configs.
+func (h *Handler) ListPaymentConfigs(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	configs, err := h.svc.ListPaymentConfigs(r.Context(), outletID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, configs)
+}
+
+// UpsertPaymentConfig handles PUT /api/v1/outlets/:outlet_id/admin/payment-configs.
+func (h *Handler) UpsertPaymentConfig(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	req, err := validator.DecodeAndValidate[UpsertPaymentConfigInput](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	summary, err := h.svc.UpsertPaymentConfig(r.Context(), outletID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, summary)
+}
+
+// ListStations handles GET /api/v1/outlets/:outlet_id/admin/stations.
+func (h *Handler) ListStations(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	stations, err := h.svc.ListStations(r.Context(), outletID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, stations)
+}
+
+// ListTables handles GET /api/v1/outlets/:outlet_id/admin/tables.
+func (h *Handler) ListTables(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	tables, err := h.svc.ListTables(r.Context(), outletID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, tables)
+}
+
+// CreateTable handles POST /api/v1/outlets/:outlet_id/admin/tables.
+func (h *Handler) CreateTable(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	req, err := validator.DecodeAndValidate[CreateTableInput](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	created, err := h.svc.CreateTable(r.Context(), outletID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusCreated, created)
+}
+
+// CreateStation handles POST /api/v1/outlets/:outlet_id/admin/stations.
+func (h *Handler) CreateStation(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	req, err := validator.DecodeAndValidate[CreateStationInput](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	created, err := h.svc.CreateStation(r.Context(), outletID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusCreated, created)
+}
