@@ -11,6 +11,37 @@ import (
 	"github.com/google/uuid"
 )
 
+const decrementCustomerPointsAtomic = `-- name: DecrementCustomerPointsAtomic :one
+UPDATE customers
+SET
+    points_balance = points_balance - $1::bigint,
+    updated_at = NOW()
+WHERE id = $2::uuid
+  AND points_balance >= $1::bigint
+RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at
+`
+
+type DecrementCustomerPointsAtomicParams struct {
+	Points     int64     `json:"points"`
+	CustomerID uuid.UUID `json:"customer_id"`
+}
+
+func (q *Queries) DecrementCustomerPointsAtomic(ctx context.Context, arg DecrementCustomerPointsAtomicParams) (Customer, error) {
+	row := q.db.QueryRow(ctx, decrementCustomerPointsAtomic, arg.Points, arg.CustomerID)
+	var i Customer
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.PhoneE164,
+		&i.Name,
+		&i.PointsBalance,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getCustomerByTenantAndPhone = `-- name: GetCustomerByTenantAndPhone :one
 SELECT id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at FROM customers
 WHERE tenant_id = $1 AND phone_e164 = $2

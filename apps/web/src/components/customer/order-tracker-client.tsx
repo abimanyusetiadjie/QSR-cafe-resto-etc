@@ -14,9 +14,11 @@ import {
   Download,
   Flame,
   PlusCircle,
+  Printer,
   QrCode,
   Receipt,
   RefreshCw,
+  Share2,
   Wifi,
   WifiOff,
   XCircle,
@@ -271,6 +273,32 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
     }
   }
 
+  function handleShareWhatsAppReceipt() {
+    const itemLines = order.items
+      .map((it) => `- ${it.quantity}x ${it.product_name} (${formatIDR(it.line_total_idr)})`)
+      .join("\n");
+    const discountLine =
+      order.discount_idr > 0
+        ? `\nDiskon${order.voucher_code ? ` (${order.voucher_code})` : ""}: -${formatIDR(order.discount_idr)}`
+        : "";
+    const text = [
+      `Struk Pesanan #${order.order_number}`,
+      `Antrean: #${String(order.queue_number).padStart(3, "0")}`,
+      order.table_label ? `Meja: ${order.table_label}` : "Channel: Ambil Sendiri",
+      "",
+      itemLines,
+      "",
+      `Subtotal: ${formatIDR(order.subtotal_idr)}${discountLine}`,
+      `Total: ${formatIDR(order.grand_total_idr)}`,
+      `Status Pembayaran: ${order.payment_status === "PAID" ? "LUNAS" : order.billing_mode === "OPEN_BILL" ? "OPEN BILL" : "MENUNGGU BAYAR"}`,
+    ].join("\n");
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
   const liveHeadline =
     order.status === "COMPLETED"
       ? "Pesanan Selesai Disajikan"
@@ -285,7 +313,7 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
   return (
     <div className="min-h-dvh bg-canvas pb-28 text-text-primary">
       {/* Sticky Minimal Mobile Header */}
-      <header className="sticky top-0 z-20 border-b border-border-subtle bg-surface/95 backdrop-blur-xs">
+      <header className="no-print sticky top-0 z-20 border-b border-border-subtle bg-surface/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-3">
           <Link
             href={`/o/${encodeURIComponent(slug)}`}
@@ -578,6 +606,7 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
                 fullWidth
                 disabled={refreshing}
                 onClick={() => void refreshOrder()}
+                className="no-print"
               >
                 <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
                 <span>Segarkan Status Dapur</span>
@@ -633,6 +662,20 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
                 {formatIDR(order.subtotal_idr)}
               </span>
             </div>
+            {order.discount_idr > 0 ? (
+              <div className="flex justify-between font-semibold text-status-success">
+                <span>
+                  Diskon
+                  {order.voucher_code ? ` (${order.voucher_code})` : ""}
+                  {order.loyalty_points_redeemed && order.loyalty_points_redeemed > 0
+                    ? ` + ${order.loyalty_points_redeemed} Poin WA`
+                    : ""}
+                </span>
+                <span className="font-mono tabular-nums">
+                  -{formatIDR(order.discount_idr)}
+                </span>
+              </div>
+            ) : null}
             {order.service_charge_idr > 0 ? (
               <div className="flex justify-between text-text-secondary">
                 <span>Service Charge</span>
@@ -664,12 +707,32 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
               </span>
             </div>
           </div>
+
+          {/* E-Receipt Print / PDF & WhatsApp Share Actions */}
+          <div className="no-print mt-4 grid grid-cols-2 gap-2.5 border-t border-border-subtle pt-4">
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={() => window.print()}
+            >
+              <Printer className="h-4 w-4" />
+              <span>Cetak / PDF</span>
+            </Button>
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={handleShareWhatsAppReceipt}
+            >
+              <Share2 className="h-4 w-4" />
+              <span>Bagikan WA</span>
+            </Button>
+          </div>
         </section>
       </main>
 
       {/* Bottom Sticky Reorder / Add More CTA when not waiting for QRIS */}
       {!isAwaitingPayment && order.status !== "EXPIRED" && order.status !== "CANCELLED" ? (
-        <div className="bottom-safe-float fixed inset-x-3.5 z-30 mx-auto max-w-xl">
+        <div className="no-print bottom-safe-float fixed inset-x-3.5 z-30 mx-auto max-w-xl">
           <Link
             href={`/o/${encodeURIComponent(slug)}`}
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand-primary px-5 py-3.5 text-sm font-bold text-white shadow-xl shadow-slate-900/15 transition hover:opacity-95 active:scale-[0.99]"

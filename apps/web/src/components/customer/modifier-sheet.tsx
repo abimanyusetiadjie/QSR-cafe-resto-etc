@@ -10,6 +10,10 @@ import type { ModifierGroup, ModifierItem, ProductView } from "@/lib/schemas";
 interface ModifierSheetProps {
   product: ProductView;
   vendorName?: string;
+  initialModifierIds?: string[];
+  initialQuantity?: number;
+  initialNotes?: string;
+  confirmLabel?: string;
   onClose: () => void;
   onConfirm: (modifiers: ModifierItem[], quantity: number, notes: string) => void;
 }
@@ -21,9 +25,26 @@ const QUICK_NOTE_CHIPS = [
   "Sedikit es",
 ];
 
-function getInitialSelection(groups: ModifierGroup[]): Record<string, string[]> {
+function getInitialSelection(
+  groups: ModifierGroup[],
+  presetIds?: string[]
+): Record<string, string[]> {
+  const presetSet = new Set(presetIds ?? []);
   const initial: Record<string, string[]> = {};
   for (const g of groups) {
+    if (presetSet.size > 0) {
+      const matched = g.modifiers
+        .filter((m) => m.is_available && presetSet.has(m.id))
+        .map((m) => m.id);
+      if (matched.length > 0) {
+        const firstMatched = matched[0];
+        initial[g.id] =
+          g.selection_type === "SINGLE" && firstMatched
+            ? [firstMatched]
+            : matched.slice(0, g.max_select);
+        continue;
+      }
+    }
     if (g.selection_type === "SINGLE" && (g.is_required || g.min_select >= 1)) {
       const firstAvail = g.modifiers.find((m) => m.is_available);
       initial[g.id] = firstAvail ? [firstAvail.id] : [];
@@ -37,14 +58,18 @@ function getInitialSelection(groups: ModifierGroup[]): Record<string, string[]> 
 export function ModifierSheet({
   product,
   vendorName,
+  initialModifierIds,
+  initialQuantity,
+  initialNotes,
+  confirmLabel,
   onClose,
   onConfirm,
 }: ModifierSheetProps) {
   const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string[]>>(() =>
-    getInitialSelection(product.modifier_groups)
+    getInitialSelection(product.modifier_groups, initialModifierIds)
   );
-  const [quantity, setQuantity] = useState<number>(1);
-  const [notes, setNotes] = useState<string>("");
+  const [quantity, setQuantity] = useState<number>(initialQuantity ?? 1);
+  const [notes, setNotes] = useState<string>(initialNotes ?? "");
 
   const imageUrl = useMemo(() => resolveProductImage(product), [product]);
 
@@ -399,7 +424,7 @@ export function ModifierSheet({
               onClick={() => onConfirm(selectedModifiers, quantity, notes)}
               className="flex min-h-12 flex-1 items-center justify-between gap-2 rounded-2xl bg-brand-primary px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <span>{isSoldOut ? "Stok Habis" : "Tambah"}</span>
+              <span>{isSoldOut ? "Stok Habis" : confirmLabel ?? "Tambah"}</span>
               {!isSoldOut ? (
                 <span className="font-mono text-sm font-bold tabular-nums">
                   {formatIDR(totalIDR)}

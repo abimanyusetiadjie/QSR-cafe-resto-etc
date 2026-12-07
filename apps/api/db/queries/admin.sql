@@ -12,15 +12,66 @@ SET
     sku = $6,
     name = $7,
     description = $8,
+    image_webp_url = CASE WHEN sqlc.arg(image_webp_url)::text <> '' THEN sqlc.arg(image_webp_url)::text ELSE image_webp_url END,
     price_idr = $9,
-    track_stock = $10,
-    daily_stock = $11,
-    is_available = $12,
-    is_upsell_recommended = $13,
-    sort_order = $14,
+    cost_idr = $10,
+    track_stock = $11,
+    daily_stock = $12,
+    is_available = $13,
+    is_upsell_recommended = $14,
+    sort_order = $15,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING *;
+
+-- name: ListStaffByOutlet :many
+SELECT
+    id,
+    tenant_id,
+    outlet_id,
+    assigned_station_id,
+    vendor_id,
+    full_name,
+    email,
+    role,
+    is_active,
+    (manager_pin_hash IS NOT NULL AND manager_pin_hash <> '')::boolean AS has_manager_pin,
+    created_at,
+    updated_at
+FROM users
+WHERE outlet_id = $1
+ORDER BY role ASC, full_name ASC;
+
+-- name: GetStaffByIDAndOutlet :one
+SELECT * FROM users
+WHERE outlet_id = $1 AND id = $2
+LIMIT 1;
+
+-- name: UpdateStaffAccount :one
+UPDATE users
+SET
+    full_name = $3,
+    role = $4,
+    assigned_station_id = $5,
+    vendor_id = $6,
+    is_active = $7,
+    password_hash = CASE WHEN sqlc.arg(new_password_hash)::text <> '' THEN sqlc.arg(new_password_hash)::text ELSE password_hash END,
+    manager_pin_hash = CASE WHEN sqlc.arg(new_manager_pin_hash)::text <> '' THEN sqlc.arg(new_manager_pin_hash)::text ELSE manager_pin_hash END,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING
+    id,
+    tenant_id,
+    outlet_id,
+    assigned_station_id,
+    vendor_id,
+    full_name,
+    email,
+    role,
+    is_active,
+    (manager_pin_hash IS NOT NULL AND manager_pin_hash <> '')::boolean AS has_manager_pin,
+    created_at,
+    updated_at;
 
 -- name: SoftDeleteProduct :execrows
 UPDATE products
@@ -97,3 +148,52 @@ WHERE outlet_id = sqlc.arg(outlet_id)
   AND created_at <= sqlc.arg(to_ts)::timestamptz
 GROUP BY sale_date
 ORDER BY sale_date ASC;
+
+-- name: GetCOGSOverviewByOutlet :one
+SELECT
+    COALESCE(SUM(oi.quantity::bigint * COALESCE(p.cost_idr, 0)), 0)::bigint AS total_cogs_idr
+FROM order_items oi
+INNER JOIN orders o ON o.id = oi.order_id
+INNER JOIN products p ON p.id = oi.product_id
+WHERE oi.outlet_id = sqlc.arg(outlet_id)
+  AND oi.status = 'ACTIVE'
+  AND o.payment_status = 'PAID'
+  AND o.status NOT IN ('CANCELLED', 'EXPIRED')
+  AND o.created_at >= sqlc.arg(from_ts)::timestamptz
+  AND o.created_at <= sqlc.arg(to_ts)::timestamptz;
+
+-- name: ListTenantOutletsSummary :many
+SELECT
+    o.id,
+    o.name,
+    o.slug,
+    COALESCE(os.config->>'operation_mode', 'QSR_PAY_FIRST')::text AS operation_mode,
+    COUNT(ord.id) FILTER (
+        WHERE ord.payment_status = 'PAID'
+          AND ord.status NOT IN ('CANCELLED', 'EXPIRED')
+          AND ord.created_at >= sqlc.arg(from_ts)::timestamptz
+          AND ord.created_at <= sqlc.arg(to_ts)::timestamptz
+    )::bigint AS paid_orders,
+    COALESCE(SUM(ord.grand_total_idr) FILTER (
+        WHERE ord.payment_status = 'PAID'
+          AND ord.status NOT IN ('CANCELLED', 'EXPIRED')
+          AND ord.created_at >= sqlc.arg(from_ts)::timestamptz
+          AND ord.created_at <= sqlc.arg(to_ts)::timestamptz
+    ), 0)::bigint AS gross_sales_idr
+FROM outlets o
+LEFT JOIN outlet_settings os ON os.outlet_id = o.id
+LEFT JOIN orders ord ON ord.outlet_id = o.id
+WHERE o.tenant_id = sqlc.arg(tenant_id)
+  AND o.is_active = TRUE
+GROUP BY o.id, os.config
+ORDER BY o.created_at ASC;
+
+-- name: DeleteDiningTableByOutlet :execrows
+UPDATE dining_tables
+SET is_active = FALSE, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE;
+
+-- name: DeletePrinterByOutlet :execrows
+UPDATE printers
+SET is_active = FALSE, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE;

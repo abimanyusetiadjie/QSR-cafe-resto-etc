@@ -1,0 +1,40 @@
+{$API_DOMAIN_NAME:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Protect Prometheus /metrics from public internet scraping (scrape internally via api:8080/metrics).
+	@metrics {
+		path /metrics
+	}
+	respond @metrics "Forbidden" 403
+
+	# Clean JSON root status for uptime monitoring.
+	@root {
+		path /
+	}
+	handle @root {
+		header Content-Type "application/json"
+		respond `{"service":"qsr-o2o-api","status":"ok"}` 200
+	}
+
+	@backend {
+		path /api/* /ws/* /uploads/* /healthz /readyz
+	}
+
+	handle @backend {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	respond "Not Found" 404
+}

@@ -5,7 +5,9 @@ import {
   ChefHat,
   MonitorPlay,
   Receipt,
+  Shield,
   Smartphone,
+  Store,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -72,6 +74,20 @@ const STAFF_PORTALS = [
     subtitle: "Layar nomor antrean siap ambil (/kds/queue)",
     Icon: MonitorPlay,
     accentClass: "bg-green-50 text-status-success",
+  },
+  {
+    href: "/vendor",
+    title: "Portal Tenant Food Court",
+    subtitle: "Omzet booth, potongan komisi, status cair & stok terisolasi",
+    Icon: Store,
+    accentClass: "bg-amber-50 text-amber-800",
+  },
+  {
+    href: "/superadmin",
+    title: "Portal Superadmin SaaS",
+    subtitle: "Onboarding tenant baru, provisioning outlet & GMV platform",
+    Icon: Shield,
+    accentClass: "bg-slate-900 text-white",
   },
 ];
 

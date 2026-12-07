@@ -28,6 +28,7 @@ import (
 	"qsr-o2o/api/internal/modules/outlet"
 	"qsr-o2o/api/internal/modules/payment"
 	"qsr-o2o/api/internal/modules/printing"
+	"qsr-o2o/api/internal/modules/promo"
 	"qsr-o2o/api/internal/pkg/money"
 	"qsr-o2o/api/internal/pkg/response"
 	"qsr-o2o/api/internal/pkg/validator"
@@ -50,6 +51,8 @@ type CreatePublicOrderInput struct {
 	CustomerName     string              `json:"customer_name" validate:"max=100"`
 	CustomerPhone    string              `json:"customer_phone" validate:"max=25"`
 	PickupETAMinutes int                 `json:"pickup_eta_minutes" validate:"gte=0,lte=240"`
+	VoucherCode      string              `json:"voucher_code" validate:"max=40"`
+	RedeemPoints     int64               `json:"redeem_points" validate:"gte=0,lte=1000000"`
 	Items            []CheckoutItemInput `json:"items" validate:"required,min=1,max=50,dive"`
 }
 
@@ -115,9 +118,12 @@ type OrderDetailView struct {
 	CustomerName     string              `json:"customer_name,omitempty"`
 	CustomerPhone    string              `json:"customer_phone,omitempty"`
 	PickupETAAt      *time.Time          `json:"pickup_eta_at,omitempty"`
-	SubtotalIDR      int64               `json:"subtotal_idr"`
-	DiscountIDR      int64               `json:"discount_idr"`
-	ServiceChargeIDR int64               `json:"service_charge_idr"`
+	SubtotalIDR           int64               `json:"subtotal_idr"`
+	DiscountIDR           int64               `json:"discount_idr"`
+	VoucherCode           string              `json:"voucher_code,omitempty"`
+	LoyaltyPointsRedeemed int32               `json:"loyalty_points_redeemed,omitempty"`
+	LoyaltyDiscountIDR    int64               `json:"loyalty_discount_idr,omitempty"`
+	ServiceChargeIDR      int64               `json:"service_charge_idr"`
 	TaxPB1IDR        int64               `json:"tax_pb1_idr"`
 	RoundingIDR      int64               `json:"rounding_idr"`
 	GrandTotalIDR    int64               `json:"grand_total_idr"`
@@ -140,6 +146,7 @@ type CheckoutOutcome struct {
 // PaymentCreator abstracts dynamic QRIS invoice generation for dependency injection & testing.
 type PaymentCreator interface {
 	CreateDynamicQRIS(ctx context.Context, outletID uuid.UUID, req payment.QRISChargeRequest) (*payment.QRISChargeResult, error)
+	CreateDynamicQRISWithQuerier(ctx context.Context, q db.Querier, outletID uuid.UUID, req payment.QRISChargeRequest) (*payment.QRISChargeResult, error)
 }
 
 // Service implements atomic checkout, idempotency, and order tracking.
@@ -151,6 +158,7 @@ type Service struct {
 	paymentSvc  PaymentCreator
 	printingSvc *printing.Service
 	crmSvc      *crm.Service
+	promoSvc    *promo.Service
 	hub         *ws.Hub
 	asynqClient *asynq.Client
 	appEnv      string
@@ -166,6 +174,11 @@ func (s *Service) SetRealtime(hub *ws.Hub, printingSvc *printing.Service) {
 // SetCRM attaches the WhatsApp loyalty & WAHA service.
 func (s *Service) SetCRM(crmSvc *crm.Service) {
 	s.crmSvc = crmSvc
+}
+
+// SetPromo attaches the promo voucher service.
+func (s *Service) SetPromo(promoSvc *promo.Service) {
+	s.promoSvc = promoSvc
 }
 
 // NewService creates an order Service.
@@ -223,6 +236,11 @@ func (s *Service) CreatePublicOrder(
 	settingsCfg, err := s.outletSvc.GetSettings(ctx, outletRow.ID)
 	if err != nil {
 		return nil, fmt.Errorf("order.CreatePublicOrder: load outlet settings: %w", err)
+	}
+
+	// Enforce manual pause switch & daily operating hours before starting DB tx.
+	if storeStatus := settingsCfg.CheckOrderAvailability(time.Now(), outletRow.Timezone); !storeStatus.IsOpen {
+		return nil, response.NewAppError(http.StatusUnprocessableEntity, "STORE_PAUSED_OR_CLOSED", storeStatus.Reason, nil, nil)
 	}
 
 	// Enforce channel, AYCE batch rules, and WhatsApp rules from outlet_settings.
@@ -548,10 +566,51 @@ func (s *Service) CreatePublicOrder(
 		}
 	}
 
-	// 6. Pure int64/bps financial calculation.
+	// 6. Apply optional Voucher + Loyalty Point Redemption & calculate exact int64 totals.
+	var appliedVoucher *promo.AppliedVoucherResult
+	var voucherDiscIDR int64
+	if s.promoSvc != nil && strings.TrimSpace(in.VoucherCode) != "" {
+		appliedVoucher, err = s.promoSvc.ApplyVoucherTx(ctx, qtx, outletRow.ID, in.VoucherCode, subtotalIDR)
+		if err != nil {
+			return nil, err
+		}
+		if appliedVoucher != nil {
+			voucherDiscIDR = appliedVoucher.DiscountIDR
+		}
+	}
+
+	var redeemedPoints int64
+	var loyaltyDiscIDR int64
+	var redeemedCustomerID *uuid.UUID
+	if s.crmSvc != nil && in.RedeemPoints > 0 {
+		remainingBeforeLoyalty := subtotalIDR - voucherDiscIDR
+		if remainingBeforeLoyalty < 0 {
+			remainingBeforeLoyalty = 0
+		}
+		redeemedPoints, loyaltyDiscIDR, redeemedCustomerID, err = s.crmSvc.RedeemLoyaltyPointsTx(
+			ctx,
+			qtx,
+			outletRow.TenantID,
+			outletRow.ID,
+			nil,
+			normalizedPhone,
+			in.RedeemPoints,
+			settingsCfg.EffectiveLoyaltyRedeemIDR(),
+			remainingBeforeLoyalty,
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	totalDiscountIDR := voucherDiscIDR + loyaltyDiscIDR
+	if totalDiscountIDR > subtotalIDR {
+		totalDiscountIDR = subtotalIDR
+	}
+
 	totals := money.CalculateOrderTotals(money.OrderCalcInput{
 		SubtotalIDR:      subtotalIDR,
-		DiscountIDR:      0,
+		DiscountIDR:      totalDiscountIDR,
 		ServiceChargeBPS: settingsCfg.ServiceChargeBPS,
 		TaxPB1BPS:        settingsCfg.TaxPB1BPS,
 		TaxInclusive:     settingsCfg.TaxInclusive,
@@ -627,6 +686,7 @@ func (s *Service) CreatePublicOrder(
 			PaymentStatus:    "UNPAID",
 			TableID:          tableID,
 			TableSessionID:   tableSessionID,
+			CustomerID:       redeemedCustomerID,
 			CustomerName:     strings.TrimSpace(in.CustomerName),
 			CustomerPhone:    normalizedPhone,
 			PickupEtaAt:      pickupETAAt,
@@ -641,6 +701,29 @@ func (s *Service) CreatePublicOrder(
 		})
 		if err != nil {
 			return nil, fmt.Errorf("order.CreatePublicOrder: create order: %w", err)
+		}
+		if appliedVoucher != nil || redeemedPoints > 0 {
+			var vID *uuid.UUID
+			vCode := ""
+			if appliedVoucher != nil {
+				idCopy := appliedVoucher.VoucherID
+				vID = &idCopy
+				vCode = appliedVoucher.Code
+			}
+			if err := qtx.UpdateOrderPromoMetadata(ctx, db.UpdateOrderPromoMetadataParams{
+				OutletID:              outletRow.ID,
+				ID:                    orderRow.ID,
+				VoucherID:             vID,
+				VoucherCode:           vCode,
+				LoyaltyPointsRedeemed: int32(redeemedPoints),
+				LoyaltyDiscountIdr:    loyaltyDiscIDR,
+			}); err != nil {
+				return nil, fmt.Errorf("order.CreatePublicOrder: update promo metadata: %w", err)
+			}
+			orderRow.VoucherID = vID
+			orderRow.VoucherCode = vCode
+			orderRow.LoyaltyPointsRedeemed = int32(redeemedPoints)
+			orderRow.LoyaltyDiscountIdr = loyaltyDiscIDR
 		}
 	}
 
@@ -727,10 +810,10 @@ func (s *Service) CreatePublicOrder(
 		}
 	}
 
-	// 8. In PAY_FIRST mode, generate dynamic QRIS payment invoice.
+	// 8. In PAY_FIRST mode, generate dynamic QRIS payment invoice using qtx (no nested pool conn).
 	var paymentView *PaymentView
 	if settingsCfg.BillingMode == "PAY_FIRST" && totals.GrandTotalIDR > 0 {
-		chargeRes, err := s.paymentSvc.CreateDynamicQRIS(ctx, outletRow.ID, payment.QRISChargeRequest{
+		chargeRes, err := s.paymentSvc.CreateDynamicQRISWithQuerier(ctx, qtx, outletRow.ID, payment.QRISChargeRequest{
 			OrderNumber:   orderRow.OrderNumber,
 			AmountIDR:     totals.GrandTotalIDR,
 			ExpiryMinutes: settingsCfg.QRISExpiryMinutes,
@@ -789,9 +872,12 @@ func (s *Service) CreatePublicOrder(
 			CustomerName:     orderRow.CustomerName,
 			CustomerPhone:    orderRow.CustomerPhone,
 			PickupETAAt:      orderRow.PickupEtaAt,
-			SubtotalIDR:      orderRow.SubtotalIdr,
-			DiscountIDR:      orderRow.DiscountIdr,
-			ServiceChargeIDR: orderRow.ServiceChargeIdr,
+			SubtotalIDR:           orderRow.SubtotalIdr,
+			DiscountIDR:           orderRow.DiscountIdr,
+			VoucherCode:           orderRow.VoucherCode,
+			LoyaltyPointsRedeemed: orderRow.LoyaltyPointsRedeemed,
+			LoyaltyDiscountIDR:    orderRow.LoyaltyDiscountIdr,
+			ServiceChargeIDR:      orderRow.ServiceChargeIdr,
 			TaxPB1IDR:        orderRow.TaxPb1Idr,
 			RoundingIDR:      orderRow.RoundingIdr,
 			GrandTotalIDR:    orderRow.GrandTotalIdr,
@@ -987,9 +1073,12 @@ func (s *Service) GetPublicOrderByNumber(ctx context.Context, slug, orderNumber 
 		CustomerName:     orderRow.CustomerName,
 		CustomerPhone:    orderRow.CustomerPhone,
 		PickupETAAt:      orderRow.PickupEtaAt,
-		SubtotalIDR:      orderRow.SubtotalIdr,
-		DiscountIDR:      orderRow.DiscountIdr,
-		ServiceChargeIDR: orderRow.ServiceChargeIdr,
+		SubtotalIDR:           orderRow.SubtotalIdr,
+		DiscountIDR:           orderRow.DiscountIdr,
+		VoucherCode:           orderRow.VoucherCode,
+		LoyaltyPointsRedeemed: orderRow.LoyaltyPointsRedeemed,
+		LoyaltyDiscountIDR:    orderRow.LoyaltyDiscountIdr,
+		ServiceChargeIDR:      orderRow.ServiceChargeIdr,
 		TaxPB1IDR:        orderRow.TaxPb1Idr,
 		RoundingIDR:      orderRow.RoundingIdr,
 		GrandTotalIDR:    orderRow.GrandTotalIdr,

@@ -8,8 +8,11 @@ import {
   kdsBoardResponseSchema,
   kdsTicketCardSchema,
   kitchenStationSchema,
+  modifierGroupSchema,
+  modifierItemSchema,
   orderDetailSchema,
   outletSettingsSchema,
+  ownerMultiOutletSchema,
   paymentConfigSummarySchema,
   posTableViewSchema,
   printAgentSchema,
@@ -17,6 +20,7 @@ import {
   publicBootstrapSchema,
   publicCatalogSchema,
   publicLoyaltySchema,
+  publicTableBillSchema,
   queueDisplayResponseSchema,
   reprintResultSchema,
   salesReportSchema,
@@ -24,11 +28,20 @@ import {
   shiftReportRowSchema,
   shiftSummarySchema,
   splitPOSOrderResultSchema,
+  staffMemberSchema,
+  superadminOutletSchema,
+  superadminOverviewSchema,
+  superadminTenantSchema,
   syncOfflineOrderEntrySchema,
   tableSessionSchema,
   tokenPairSchema,
+  uploadedImageResultSchema,
   userProfileSchema,
+  validateVoucherResponseSchema,
+  vendorPortalDashboardSchema,
+  vendorProductItemSchema,
   voidAuditRowSchema,
+  voucherSchema,
   wahaConfigSummarySchema,
   type CreatePrintAgentResult,
   type DiningTable,
@@ -37,8 +50,11 @@ import {
   type KDSBoardResponse,
   type KDSTicketCard,
   type KitchenStation,
+  type ModifierGroup,
+  type ModifierItem,
   type OrderDetail,
   type OutletSettings,
+  type OwnerMultiOutletSummary,
   type PaymentConfigSummary,
   type POSTableView,
   type PrintAgentView,
@@ -46,17 +62,27 @@ import {
   type PublicBootstrap,
   type PublicCatalog,
   type PublicLoyalty,
+  type PublicTableBill,
   type QueueDisplayResponse,
   type SalesReport,
   type SettleLedgerResult,
   type ShiftReportRow,
   type ShiftSummary,
   type SplitPOSOrderResult,
+  type StaffMember,
+  type SuperadminOutlet,
+  type SuperadminOverview,
+  type SuperadminTenant,
   type SyncOfflineOrderEntry,
   type TableSession,
   type TokenPair,
+  type UploadedImageResult,
   type UserProfile,
+  type ValidateVoucherResponse,
+  type VendorPortalDashboard,
+  type VendorProductItem,
   type VoidAuditRow,
+  type VoucherView,
   type WahaConfigSummary,
 } from "./schemas";
 
@@ -281,6 +307,8 @@ export interface CreatePublicOrderPayload {
   customer_name?: string;
   customer_phone?: string;
   pickup_eta_minutes?: number;
+  voucher_code?: string;
+  redeem_points?: number;
   items: Array<{
     product_id: string;
     quantity: number;
@@ -598,6 +626,8 @@ export interface CreatePOSOrderPayload {
   payment_method?: "CASH" | "QRIS_DYNAMIC" | "EDC" | "TRANSFER";
   cash_received_idr?: number;
   manual_ref_number?: string;
+  discount_idr?: number;
+  manager_pin?: string;
   items: Array<{
     product_id: string;
     quantity: number;
@@ -1002,10 +1032,13 @@ export async function createAdminProduct(
     sku: string;
     name: string;
     description?: string;
+    image_webp_url?: string;
     price_idr: number;
+    cost_idr?: number;
     track_stock: boolean;
     daily_stock: number;
     is_available: boolean;
+    is_upsell_recommended?: boolean;
   }
 ): Promise<unknown> {
   return requestValidated(
@@ -1015,6 +1048,52 @@ export async function createAdminProduct(
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAdminProduct(
+  outletId: string,
+  productId: string,
+  accessToken: string,
+  payload: {
+    category_id: string;
+    station_id?: string | null;
+    vendor_id?: string | null;
+    sku: string;
+    name: string;
+    description?: string;
+    image_webp_url?: string;
+    price_idr: number;
+    cost_idr?: number;
+    track_stock: boolean;
+    daily_stock: number;
+    is_available: boolean;
+    is_upsell_recommended?: boolean;
+  }
+): Promise<unknown> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/products/${encodeURIComponent(productId)}`,
+    z.unknown(),
+    {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function deleteAdminProduct(
+  outletId: string,
+  productId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/products/${encodeURIComponent(productId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
     }
   );
 }
@@ -1112,6 +1191,520 @@ export async function createAdminTable(
     diningTableSchema,
     {
       method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchPublicTableBill(
+  slug: string,
+  opts?: { tableToken?: string; sessionToken?: string }
+): Promise<PublicTableBill> {
+  const qs = new URLSearchParams();
+  if (opts?.tableToken) qs.set("table_token", opts.tableToken);
+  if (opts?.sessionToken) qs.set("session_token", opts.sessionToken);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return requestValidated(
+    `/public/outlets/${encodeURIComponent(slug)}/table-bill${suffix}`,
+    publicTableBillSchema
+  );
+}
+
+export async function uploadAdminProductImage(
+  outletId: string,
+  accessToken: string,
+  file: File
+): Promise<UploadedImageResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const doUpload = async (token: string): Promise<Response> =>
+    fetch(
+      `${getApiBaseUrl()}/outlets/${encodeURIComponent(outletId)}/admin/uploads/product-image`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+        cache: "no-store",
+      }
+    );
+
+  let res = await doUpload(accessToken);
+  if (res.status === 401) {
+    const freshToken = await performSingleFlightRefresh();
+    if (freshToken) {
+      res = await doUpload(freshToken);
+    }
+  }
+
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok) {
+    const parsedErr = apiErrorEnvelopeSchema.safeParse(body);
+    if (parsedErr.success) {
+      throw new ApiClientError(
+        res.status,
+        parsedErr.data.error.code,
+        parsedErr.data.error.message
+      );
+    }
+    throw new ApiClientError(res.status, "UPLOAD_ERROR", "Gagal mengunggah foto menu.");
+  }
+
+  const envelope = z.object({ data: uploadedImageResultSchema }).safeParse(body);
+  if (!envelope.success) {
+    throw new ApiClientError(500, "SCHEMA_MISMATCH", "Respons upload foto tidak valid.");
+  }
+  return envelope.data.data;
+}
+
+export async function fetchAdminModifierGroups(
+  outletId: string,
+  accessToken: string
+): Promise<ModifierGroup[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/modifier-groups`,
+    z.array(modifierGroupSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function createAdminModifierGroup(
+  outletId: string,
+  accessToken: string,
+  payload: {
+    name: string;
+    selection_type: "SINGLE" | "MULTI";
+    min_select: number;
+    max_select: number;
+    is_required: boolean;
+    sort_order?: number;
+  }
+): Promise<ModifierGroup> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/modifier-groups`,
+    modifierGroupSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function deleteAdminModifierGroup(
+  outletId: string,
+  groupId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/modifier-groups/${encodeURIComponent(groupId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function createAdminModifier(
+  outletId: string,
+  groupId: string,
+  accessToken: string,
+  payload: {
+    name: string;
+    price_delta_idr: number;
+    is_available: boolean;
+    sort_order?: number;
+  }
+): Promise<ModifierItem> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/modifier-groups/${encodeURIComponent(groupId)}/modifiers`,
+    modifierItemSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function toggleAdminModifier(
+  outletId: string,
+  modifierId: string,
+  accessToken: string,
+  isAvailable: boolean
+): Promise<ModifierItem> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/modifiers/${encodeURIComponent(modifierId)}`,
+    modifierItemSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ is_available: isAvailable }),
+    }
+  );
+}
+
+export async function deleteAdminModifier(
+  outletId: string,
+  modifierId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/modifiers/${encodeURIComponent(modifierId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function setAdminProductModifierGroups(
+  outletId: string,
+  productId: string,
+  accessToken: string,
+  modifierGroupIds: string[]
+): Promise<{ updated: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/products/${encodeURIComponent(productId)}/modifier-groups`,
+    z.object({ updated: z.boolean() }),
+    {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ modifier_group_ids: modifierGroupIds }),
+    }
+  );
+}
+
+export async function fetchAdminStaff(
+  outletId: string,
+  accessToken: string
+): Promise<StaffMember[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/staff`,
+    z.array(staffMemberSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function createAdminStaff(
+  outletId: string,
+  accessToken: string,
+  payload: {
+    full_name: string;
+    email: string;
+    password: string;
+    role: "owner" | "manager" | "cashier" | "kitchen" | "vendor";
+    assigned_station_id?: string | null;
+    vendor_id?: string | null;
+    manager_pin?: string;
+  }
+): Promise<StaffMember> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/staff`,
+    staffMemberSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAdminStaff(
+  outletId: string,
+  userId: string,
+  accessToken: string,
+  payload: {
+    full_name: string;
+    role: "owner" | "manager" | "cashier" | "kitchen" | "vendor";
+    assigned_station_id?: string | null;
+    vendor_id?: string | null;
+    is_active: boolean;
+    new_password?: string;
+    new_manager_pin?: string;
+  }
+): Promise<StaffMember> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/staff/${encodeURIComponent(userId)}`,
+    staffMemberSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchSuperadminOverview(
+  accessToken: string
+): Promise<SuperadminOverview> {
+  return requestValidated("/superadmin/overview", superadminOverviewSchema, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export async function createSuperadminTenant(
+  accessToken: string,
+  payload: {
+    name: string;
+    slug: string;
+    subscription_plan: "STARTER" | "PRO" | "ENTERPRISE";
+    max_outlets: number;
+  }
+): Promise<SuperadminTenant> {
+  return requestValidated("/superadmin/tenants", superadminTenantSchema, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function onboardSuperadminOutlet(
+  accessToken: string,
+  payload: {
+    tenant_id: string;
+    name: string;
+    slug: string;
+    address?: string;
+    phone?: string;
+    operation_mode:
+      | "QSR_PAY_FIRST"
+      | "CAFE_ORDER_AHEAD"
+      | "RESTO_OPEN_BILL"
+      | "FOODCOURT_MULTI_TENANT";
+    brand_primary_hex?: string;
+    owner_name?: string;
+    owner_email?: string;
+    owner_password?: string;
+  }
+): Promise<SuperadminOutlet> {
+  return requestValidated("/superadmin/outlets", superadminOutletSchema, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function validatePublicVoucher(
+  slug: string,
+  payload: { code: string; subtotal_idr: number }
+): Promise<ValidateVoucherResponse> {
+  return requestValidated(
+    `/public/outlets/${encodeURIComponent(slug)}/vouchers/validate`,
+    validateVoucherResponseSchema,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchAdminVouchers(
+  outletId: string,
+  accessToken: string
+): Promise<VoucherView[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/vouchers`,
+    z.array(voucherSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function createAdminVoucher(
+  outletId: string,
+  accessToken: string,
+  payload: {
+    code: string;
+    name: string;
+    discount_type: "PERCENT" | "FIXED_IDR";
+    discount_value: number;
+    max_discount_idr: number;
+    min_order_idr: number;
+    usage_limit: number;
+    is_active: boolean;
+  }
+): Promise<VoucherView> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/vouchers`,
+    voucherSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAdminVoucher(
+  outletId: string,
+  voucherId: string,
+  accessToken: string,
+  payload: {
+    code: string;
+    name: string;
+    discount_type: "PERCENT" | "FIXED_IDR";
+    discount_value: number;
+    max_discount_idr: number;
+    min_order_idr: number;
+    usage_limit: number;
+    is_active: boolean;
+  }
+): Promise<VoucherView> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/vouchers/${encodeURIComponent(voucherId)}`,
+    voucherSchema,
+    {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function deleteAdminVoucher(
+  outletId: string,
+  voucherId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/vouchers/${encodeURIComponent(voucherId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function createAdminCategory(
+  outletId: string,
+  accessToken: string,
+  payload: { name: string; sort_order?: number; vendor_id?: string | null }
+): Promise<unknown> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/categories`,
+    z.unknown(),
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAdminCategory(
+  outletId: string,
+  categoryId: string,
+  accessToken: string,
+  payload: { name: string; sort_order: number; is_active: boolean }
+): Promise<unknown> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/categories/${encodeURIComponent(categoryId)}`,
+    z.unknown(),
+    {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function deleteAdminCategory(
+  outletId: string,
+  categoryId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/categories/${encodeURIComponent(categoryId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function deleteAdminTable(
+  outletId: string,
+  tableId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/tables/${encodeURIComponent(tableId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function deleteAdminPrinter(
+  outletId: string,
+  printerId: string,
+  accessToken: string
+): Promise<{ deleted: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/printers/${encodeURIComponent(printerId)}`,
+    z.object({ deleted: z.boolean() }),
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function updatePOSOrderIntake(
+  outletId: string,
+  accessToken: string,
+  payload: { accepting_qr_orders: boolean; pause_reason?: string }
+): Promise<OutletSettings> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/order-intake`,
+    outletSettingsSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchOwnerMultiOutlets(
+  accessToken: string
+): Promise<OwnerMultiOutletSummary> {
+  return requestValidated("/owner/outlets", ownerMultiOutletSchema, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export async function fetchVendorDashboard(
+  accessToken: string
+): Promise<VendorPortalDashboard> {
+  return requestValidated("/vendor/dashboard", vendorPortalDashboardSchema, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export async function updateVendorProductStock(
+  productId: string,
+  accessToken: string,
+  payload: { track_stock: boolean; daily_stock: number; is_available: boolean }
+): Promise<VendorProductItem> {
+  return requestValidated(
+    `/vendor/products/${encodeURIComponent(productId)}/stock`,
+    vendorProductItemSchema,
+    {
+      method: "PATCH",
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(payload),
     }

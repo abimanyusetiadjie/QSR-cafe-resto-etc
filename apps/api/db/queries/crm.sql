@@ -40,6 +40,15 @@ SET
 WHERE id = sqlc.arg(customer_id)::uuid
 RETURNING *;
 
+-- name: DecrementCustomerPointsAtomic :one
+UPDATE customers
+SET
+    points_balance = points_balance - sqlc.arg(points)::bigint,
+    updated_at = NOW()
+WHERE id = sqlc.arg(customer_id)::uuid
+  AND points_balance >= sqlc.arg(points)::bigint
+RETURNING *;
+
 -- name: InsertPointLedger :one
 INSERT INTO point_ledgers (outlet_id, customer_id, order_id, delta_points, reason)
 VALUES ($1, $2, $3, $4, $5)

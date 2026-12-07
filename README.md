@@ -2,8 +2,8 @@
 
 Platform pemesanan F&B multi-tenant **Online-to-Offline (O2O)** dalam satu codebase yang dapat beralih mode operasional melalui konfigurasi outlet (`outlet_settings`), mencakup **QSR Pay-First**, **Cafe Order-Ahead**, **Resto Open Bill**, hingga **Food Court Multi-Tenant (1x Bayar QRIS + Bagi Hasil Ledger)**.
 
-> **Status Proyek Saat Ini (6 Desember 2026):** **MVP+ Ter-Hardening (Siap Uji Lokal & Staging)**  
-> Seluruh fitur inti Fase 0–4, hardening keamanan P0/P1, dan perombakan tahap 1 UI Mobile Pelanggan sudah berjalan dan lolos automated test lokal (`go test`, `tsc --noEmit`, `next build`). Uji live Payment Gateway Sandbox, WAHA container sungguhan, printer thermal fisik, dan deploy VPS produksi belum dieksekusi — detail lengkap dan jujur dapat dibaca di [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status Proyek Saat Ini (7 Desember 2026):** **Release Candidate v1.2 Complete (Tier 1–3 Selesai & Terverifikasi Lokal)**  
+> Seluruh fitur inti Fase 0–4, hardening P0/P1, perbaikan konkurensi 50-goroutine, perombakan UI Mobile Pelanggan, fitur komersial v1.2 (Voucher, Tukar Poin WA, Jeda QR/Jam Operasional, HPP & Laba Kotor, E-Receipt), Multi-Cabang Owner, Portal Tenant Booth (`/vendor`), Portal Superadmin (`/superadmin`), CI/CD GitHub Actions, Playwright E2E, dan Prometheus `/metrics` sudah lolos verifikasi otomatis lokal (`go test`, `tsc --noEmit`, `next build`, `docker compose config`). Validasi live Midtrans/Xendit Sandbox, WAHA container, printer thermal fisik, dan VPS produksi terdokumentasi di [docs/STAGING_VALIDATION.md](docs/STAGING_VALIDATION.md) & [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ---
 
@@ -49,7 +49,7 @@ docker compose -f deploy/docker-compose.dev.yml up -d
 ### 2. Migrasi & Seed Data Demo (Cukup Sekali / Idempoten)
 ```powershell
 cd apps/api
-goose -dir db/migrations postgres "postgres://qsr_dev:qsr_dev_secret@localhost:5439/qsr_o2o?sslmode=disable" up
+goose -dir db/migrations postgres "postgres://qsr_dev:qsr_dev_password_change_me@localhost:5439/qsr_o2o?sslmode=disable" up
 go run ./cmd/seed
 ```
 
@@ -85,11 +85,15 @@ Buka **`http://localhost:3000`** untuk mengakses seluruh demo outlet pelanggan &
 
 ## Indeks Dokumentasi
 
-### Dokumen Progres & Operasional (Aktif)
-- **[docs/PROGRESS.md](docs/PROGRESS.md)** — Laporan progres jujur per modul (sudah selesai, masih simulator/dev, dan backlog nyata).
-- **[docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)** — Daftar akun demo, URL setiap outlet, dan 5 skenario demo prosedural lengkap.
-- **[docs/HANDOFF.md](docs/HANDOFF.md)** — Checklist lanjut pengerjaan besok, prioritas sprint berikutnya, dan catatan teknis penting.
-- **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — Panduan deploy produksi ke VPS (Docker Compose + Caddy 2 + binary Print Agent).
+### Dokumen Progres, Audit & Operasional (Aktif)
+- **[docs/TOMORROW_ACTION_PLAN.md](docs/TOMORROW_ACTION_PLAN.md)** — **Mulai baca dari sini besok:** checklist audit celah P0/P1/P2 dan urutan kerja menuju produk komersial penuh.
+- **[docs/QSR_PROFESSIONAL_STANDARDS.md](docs/QSR_PROFESSIONAL_STANDARDS.md)** — Riset standar profesional QSR global (Toast/Square/Lightspeed) & regulasi Indonesia (BI QRIS, UU HKPD PBJT, UU PDP 2022, TSPL Cup Sticker, BOM/COGS) + audit kepatuhan sistem.
+- **[docs/SECTOR_AUDIT.md](docs/SECTOR_AUDIT.md)** — Audit kesiapan 5 sektor F&B, studi kasus tiap mode, bukti kode, dan peringkat prioritas go-live.
+- **[docs/PROGRESS.md](docs/PROGRESS.md)** — Laporan progres jujur per modul (v1.2 terverifikasi lokal vs checklist staging/fisik).
+- **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — Panduan deploy produksi **Mode 1: Split Vercel + VPS 1 GB** (`docker-compose.vps-api.yml`) & **Mode 2: All-in-One 4 GB+**.
+- **[docs/STAGING_VALIDATION.md](docs/STAGING_VALIDATION.md)** — Checklist validasi Midtrans/Xendit Sandbox, WAHA live, printer thermal fisik, Prometheus `/metrics`, dan Playwright E2E.
+- **[docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)** — Daftar akun demo, kode promo (`HEMAT10`/`POTONG5K`), URL portal (termasuk `/vendor` & `/superadmin`), dan 7 skenario demo prosedural.
+- **[docs/HANDOFF.md](docs/HANDOFF.md)** — Catatan handoff teknis, perintah commit, dan catatan migrasi/keamanan.
 
 ### Dokumen Blueprint & Standar Teknis
 - **[docs/PRD.md](docs/PRD.md)** — Product Requirements Document & ruang lingkup fitur.

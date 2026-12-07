@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Bell,
   BellOff,
   ChefHat,
@@ -12,6 +13,7 @@ import {
   MonitorPlay,
   Printer,
   RefreshCw,
+  Volume2,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -83,6 +85,31 @@ function playNewTicketBeep() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.35);
+  } catch {
+    // Ignore autoplay restriction until user interacts.
+  }
+}
+
+function playOverdueAlertBeep() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    osc.frequency.setValueAtTime(780, ctx.currentTime + 0.14);
+    osc.frequency.setValueAtTime(520, ctx.currentTime + 0.28);
+    gain.gain.setValueAtTime(0.11, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
   } catch {
     // Ignore autoplay restriction until user interacts.
   }
@@ -342,6 +369,24 @@ export function KDSBoardClient() {
   const warningMin = board?.thresholds.warning_minutes ?? 10;
   const criticalMin = board?.thresholds.critical_minutes ?? 20;
 
+  const overdueTickets = useMemo(() => {
+    return allTickets.filter(
+      (t) =>
+        t.status !== "READY" &&
+        formatElapsed(t.queued_at, nowMs).minutes >= criticalMin
+    );
+  }, [allTickets, criticalMin, nowMs]);
+
+  const lastOverdueBeepRef = useRef<number>(0);
+  useEffect(() => {
+    if (!soundEnabled || overdueTickets.length === 0) return;
+    const now = Date.now();
+    if (now - lastOverdueBeepRef.current >= 30_000) {
+      lastOverdueBeepRef.current = now;
+      playOverdueAlertBeep();
+    }
+  }, [overdueTickets.length, soundEnabled, nowMs]);
+
   if (!hydrated || !user) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-text-secondary">
@@ -453,6 +498,19 @@ export function KDSBoardClient() {
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setSoundEnabled(true);
+                playNewTicketBeep();
+              }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-border-subtle/50"
+              title="Uji speaker notifikasi dapur"
+            >
+              <Volume2 className="h-4 w-4 text-brand-accent" />
+              <span>Test Suara</span>
+            </button>
+
             {user.role !== "kitchen" ? (
               <Link
                 href="/pos"
@@ -495,6 +553,27 @@ export function KDSBoardClient() {
       </header>
 
       <main className="mx-auto max-w-[1600px] p-4">
+        {overdueTickets.length > 0 ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-red-400 bg-red-50 px-4 py-3 text-red-950">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-status-danger" />
+              <div>
+                <p className="text-sm font-extrabold text-status-danger">
+                  Peringatan SLA Kritis: {overdueTickets.length} Tiket Melebihi {criticalMin} Menit!
+                </p>
+                <p className="text-xs font-medium text-red-900">
+                  Antrean terlambat:{" "}
+                  {overdueTickets
+                    .slice(0, 6)
+                    .map((t) => `#${String(t.queue_number).padStart(3, "0")} (${t.station_name})`)
+                    .join(", ")}
+                </p>
+              </div>
+            </div>
+            <Badge tone="danger">PRIORITAS TINGGI</Badge>
+          </div>
+        ) : null}
+
         {errorMsg ? (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-status-danger">
             {errorMsg}

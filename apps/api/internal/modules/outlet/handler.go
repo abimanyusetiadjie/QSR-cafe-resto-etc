@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"qsr-o2o/api/internal/middleware"
 	"qsr-o2o/api/internal/pkg/response"
@@ -189,4 +190,62 @@ func (h *Handler) CreateStation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusCreated, created)
+}
+
+// UpdateOrderIntake handles PATCH /api/v1/outlets/:outlet_id/pos/order-intake.
+func (h *Handler) UpdateOrderIntake(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	req, err := validator.DecodeAndValidate[UpdateOrderIntakeInput](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	updated, err := h.svc.UpdateOrderIntake(r.Context(), outletID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, updated)
+}
+
+// DeleteTable handles DELETE /api/v1/outlets/:outlet_id/admin/tables/:table_id.
+func (h *Handler) DeleteTable(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	tableID, err := uuid.Parse(chi.URLParam(r, "table_id"))
+	if err != nil {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Format table_id tidak valid.", nil, err))
+		return
+	}
+	if err := h.svc.DeleteTable(r.Context(), outletID, tableID); err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+// DeletePrinter handles DELETE /api/v1/outlets/:outlet_id/admin/printers/:printer_id.
+func (h *Handler) DeletePrinter(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	printerID, err := uuid.Parse(chi.URLParam(r, "printer_id"))
+	if err != nil {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Format printer_id tidak valid.", nil, err))
+		return
+	}
+	if err := h.svc.DeletePrinter(r.Context(), outletID, printerID); err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, map[string]bool{"deleted": true})
 }

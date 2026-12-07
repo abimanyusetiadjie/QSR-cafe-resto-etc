@@ -2,6 +2,7 @@
 .env
 .env.local
 .env.*.local
+deploy/.env.vps-api
 *.pem
 *.key
 
@@ -35,6 +36,7 @@ pnpm-debug.log*
 *.db-shm
 *.db-wal
 apps/print-agent/data/
+apps/api/uploads/
 
 # IDE & OS
 .DS_Store

@@ -1,0 +1,119 @@
+name: CI — QSR Cafe Resto O2O Platform
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+
+jobs:
+  api-test:
+    name: Go API Vet & Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: qsr_dev
+          POSTGRES_PASSWORD: qsr_dev_password_change_me
+          POSTGRES_DB: qsr_o2o
+        ports:
+          - 5439:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://qsr_dev:qsr_dev_password_change_me@localhost:5439/qsr_o2o?sslmode=disable
+      TEST_DATABASE_URL: postgres://qsr_dev:qsr_dev_password_change_me@localhost:5439/qsr_o2o?sslmode=disable
+      REDIS_ADDR: localhost:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - name: Install Goose & Run Migrations
+        working-directory: apps/api
+        run: |
+          go install github.com/pressly/goose/v3/cmd/goose@latest
+          goose -dir db/migrations postgres "$DATABASE_URL" up
+
+      - name: Go Vet (API)
+        working-directory: apps/api
+        run: go vet ./...
+
+      - name: Go Test (Unit, Concurrency 50-Worker, v1.1 & v1.2 Integration)
+        working-directory: apps/api
+        run: go test -count=1 -v ./...
+
+  print-agent-test:
+    name: Go Print Agent Vet & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/print-agent/go.mod
+          cache-dependency-path: apps/print-agent/go.sum
+
+      - name: Go Vet & Test (Print Agent)
+        working-directory: apps/print-agent
+        run: |
+          go vet ./...
+          go test -count=1 -v ./...
+
+  web-build:
+    name: Next.js 15 Typecheck & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install Dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: TypeScript Strict Check
+        working-directory: apps/web
+        run: npm run typecheck
+
+      - name: Next.js Production Build
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8080/api/v1
+          NEXT_PUBLIC_WS_BASE_URL: ws://localhost:8080/ws
+        run: npm run build
+
+  compose-validate:
+    name: Docker Compose Production Config Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Production docker-compose.yml (4GB+ All-in-One)
+        run: docker compose -f deploy/docker-compose.yml --env-file .env.example config -q
+      - name: Validate Split VPS API docker-compose.vps-api.yml (1GB Free RAM)
+        run: docker compose -f deploy/docker-compose.vps-api.yml --env-file deploy/.env.vps-api.example config -q

@@ -30,6 +30,16 @@ func (q *Queries) AttachModifierGroupToProduct(ctx context.Context, arg AttachMo
 	return err
 }
 
+const clearProductModifierGroups = `-- name: ClearProductModifierGroups :exec
+DELETE FROM product_modifier_groups
+WHERE product_id = $1
+`
+
+func (q *Queries) ClearProductModifierGroups(ctx context.Context, productID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearProductModifierGroups, productID)
+	return err
+}
+
 const createCategory = `-- name: CreateCategory :one
 INSERT INTO categories (outlet_id, vendor_id, name, sort_order)
 VALUES ($1, $2, $3, $4)
@@ -154,12 +164,12 @@ func (q *Queries) CreateModifierGroup(ctx context.Context, arg CreateModifierGro
 const createProduct = `-- name: CreateProduct :one
 INSERT INTO products (
     outlet_id, category_id, station_id, vendor_id, sku, name, description,
-    image_webp_url, price_idr, track_stock, daily_stock, is_available,
+    image_webp_url, price_idr, cost_idr, track_stock, daily_stock, is_available,
     is_upsell_recommended, sort_order
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
 `
 
 type CreateProductParams struct {
@@ -172,6 +182,7 @@ type CreateProductParams struct {
 	Description         string     `json:"description"`
 	ImageWebpUrl        string     `json:"image_webp_url"`
 	PriceIdr            int64      `json:"price_idr"`
+	CostIdr             int64      `json:"cost_idr"`
 	TrackStock          bool       `json:"track_stock"`
 	DailyStock          int32      `json:"daily_stock"`
 	IsAvailable         bool       `json:"is_available"`
@@ -190,6 +201,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		arg.Description,
 		arg.ImageWebpUrl,
 		arg.PriceIdr,
+		arg.CostIdr,
 		arg.TrackStock,
 		arg.DailyStock,
 		arg.IsAvailable,
@@ -216,6 +228,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CostIdr,
 	)
 	return i, err
 }
@@ -253,6 +266,90 @@ func (q *Queries) DecrementProductStockAtomic(ctx context.Context, arg Decrement
 	row := q.db.QueryRow(ctx, decrementProductStockAtomic, arg.Qty, arg.ProductID, arg.OutletID)
 	var i DecrementProductStockAtomicRow
 	err := row.Scan(&i.ID, &i.DailyStock, &i.IsAvailable)
+	return i, err
+}
+
+const deleteCategoryByOutlet = `-- name: DeleteCategoryByOutlet :execrows
+UPDATE categories
+SET is_active = FALSE, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE
+`
+
+type DeleteCategoryByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteCategoryByOutlet(ctx context.Context, arg DeleteCategoryByOutletParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCategoryByOutlet, arg.OutletID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteModifierByOutlet = `-- name: DeleteModifierByOutlet :execrows
+DELETE FROM modifiers
+WHERE outlet_id = $1 AND id = $2
+`
+
+type DeleteModifierByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteModifierByOutlet(ctx context.Context, arg DeleteModifierByOutletParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteModifierByOutlet, arg.OutletID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteModifierGroupByOutlet = `-- name: DeleteModifierGroupByOutlet :execrows
+DELETE FROM modifier_groups
+WHERE outlet_id = $1 AND id = $2
+`
+
+type DeleteModifierGroupByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteModifierGroupByOutlet(ctx context.Context, arg DeleteModifierGroupByOutletParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteModifierGroupByOutlet, arg.OutletID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getModifierGroupByIDAndOutlet = `-- name: GetModifierGroupByIDAndOutlet :one
+SELECT id, outlet_id, name, selection_type, min_select, max_select, is_required, sort_order, created_at, updated_at FROM modifier_groups
+WHERE outlet_id = $1 AND id = $2
+LIMIT 1
+`
+
+type GetModifierGroupByIDAndOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) GetModifierGroupByIDAndOutlet(ctx context.Context, arg GetModifierGroupByIDAndOutletParams) (ModifierGroup, error) {
+	row := q.db.QueryRow(ctx, getModifierGroupByIDAndOutlet, arg.OutletID, arg.ID)
+	var i ModifierGroup
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.Name,
+		&i.SelectionType,
+		&i.MinSelect,
+		&i.MaxSelect,
+		&i.IsRequired,
+		&i.SortOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
@@ -323,7 +420,7 @@ func (q *Queries) GetModifiersByIDs(ctx context.Context, arg GetModifiersByIDsPa
 }
 
 const getProductByID = `-- name: GetProductByID :one
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
 LIMIT 1
 `
@@ -355,12 +452,13 @@ func (q *Queries) GetProductByID(ctx context.Context, arg GetProductByIDParams) 
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CostIdr,
 	)
 	return i, err
 }
 
 const getProductsByIDs = `-- name: GetProductsByIDs :many
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
 WHERE outlet_id = $1
   AND id = ANY($2::uuid[])
   AND deleted_at IS NULL
@@ -399,6 +497,7 @@ func (q *Queries) GetProductsByIDs(ctx context.Context, arg GetProductsByIDsPara
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CostIdr,
 		); err != nil {
 			return nil, err
 		}
@@ -581,7 +680,7 @@ func (q *Queries) ListProductModifierGroupsByOutlet(ctx context.Context, outletI
 }
 
 const listProductsByOutlet = `-- name: ListProductsByOutlet :many
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
 WHERE outlet_id = $1 AND deleted_at IS NULL
 ORDER BY sort_order ASC, name ASC
 `
@@ -614,6 +713,7 @@ func (q *Queries) ListProductsByOutlet(ctx context.Context, outletID uuid.UUID) 
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CostIdr,
 		); err != nil {
 			return nil, err
 		}
@@ -625,6 +725,128 @@ func (q *Queries) ListProductsByOutlet(ctx context.Context, outletID uuid.UUID) 
 	return items, nil
 }
 
+const listProductsByVendorAndOutlet = `-- name: ListProductsByVendorAndOutlet :many
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
+WHERE outlet_id = $1 AND vendor_id = $2 AND deleted_at IS NULL
+ORDER BY sort_order ASC, name ASC
+`
+
+type ListProductsByVendorAndOutletParams struct {
+	OutletID uuid.UUID  `json:"outlet_id"`
+	VendorID *uuid.UUID `json:"vendor_id"`
+}
+
+func (q *Queries) ListProductsByVendorAndOutlet(ctx context.Context, arg ListProductsByVendorAndOutletParams) ([]Product, error) {
+	rows, err := q.db.Query(ctx, listProductsByVendorAndOutlet, arg.OutletID, arg.VendorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Product{}
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.OutletID,
+			&i.CategoryID,
+			&i.StationID,
+			&i.VendorID,
+			&i.Sku,
+			&i.Name,
+			&i.Description,
+			&i.ImageWebpUrl,
+			&i.PriceIdr,
+			&i.TrackStock,
+			&i.DailyStock,
+			&i.IsAvailable,
+			&i.IsUpsellRecommended,
+			&i.SortOrder,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CostIdr,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateCategoryByOutlet = `-- name: UpdateCategoryByOutlet :one
+UPDATE categories
+SET
+    name = $3,
+    sort_order = $4,
+    is_active = $5,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING id, outlet_id, vendor_id, name, sort_order, is_active, created_at, updated_at
+`
+
+type UpdateCategoryByOutletParams struct {
+	OutletID  uuid.UUID `json:"outlet_id"`
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	SortOrder int32     `json:"sort_order"`
+	IsActive  bool      `json:"is_active"`
+}
+
+func (q *Queries) UpdateCategoryByOutlet(ctx context.Context, arg UpdateCategoryByOutletParams) (Category, error) {
+	row := q.db.QueryRow(ctx, updateCategoryByOutlet,
+		arg.OutletID,
+		arg.ID,
+		arg.Name,
+		arg.SortOrder,
+		arg.IsActive,
+	)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.VendorID,
+		&i.Name,
+		&i.SortOrder,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateModifierAvailability = `-- name: UpdateModifierAvailability :one
+UPDATE modifiers
+SET is_available = $3
+WHERE outlet_id = $1 AND id = $2
+RETURNING id, outlet_id, modifier_group_id, name, price_delta_idr, is_available, sort_order, created_at, updated_at
+`
+
+type UpdateModifierAvailabilityParams struct {
+	OutletID    uuid.UUID `json:"outlet_id"`
+	ID          uuid.UUID `json:"id"`
+	IsAvailable bool      `json:"is_available"`
+}
+
+func (q *Queries) UpdateModifierAvailability(ctx context.Context, arg UpdateModifierAvailabilityParams) (Modifier, error) {
+	row := q.db.QueryRow(ctx, updateModifierAvailability, arg.OutletID, arg.ID, arg.IsAvailable)
+	var i Modifier
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.ModifierGroupID,
+		&i.Name,
+		&i.PriceDeltaIdr,
+		&i.IsAvailable,
+		&i.SortOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateProductAvailabilityAndStock = `-- name: UpdateProductAvailabilityAndStock :one
 UPDATE products
 SET
@@ -633,7 +855,7 @@ SET
     is_available = $5,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
 `
 
 type UpdateProductAvailabilityAndStockParams struct {
@@ -672,6 +894,61 @@ func (q *Queries) UpdateProductAvailabilityAndStock(ctx context.Context, arg Upd
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CostIdr,
+	)
+	return i, err
+}
+
+const updateVendorProductStock = `-- name: UpdateVendorProductStock :one
+UPDATE products
+SET
+    track_stock = $4,
+    daily_stock = $5,
+    is_available = $6,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND vendor_id = $2 AND id = $3 AND deleted_at IS NULL
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
+`
+
+type UpdateVendorProductStockParams struct {
+	OutletID    uuid.UUID  `json:"outlet_id"`
+	VendorID    *uuid.UUID `json:"vendor_id"`
+	ID          uuid.UUID  `json:"id"`
+	TrackStock  bool       `json:"track_stock"`
+	DailyStock  int32      `json:"daily_stock"`
+	IsAvailable bool       `json:"is_available"`
+}
+
+func (q *Queries) UpdateVendorProductStock(ctx context.Context, arg UpdateVendorProductStockParams) (Product, error) {
+	row := q.db.QueryRow(ctx, updateVendorProductStock,
+		arg.OutletID,
+		arg.VendorID,
+		arg.ID,
+		arg.TrackStock,
+		arg.DailyStock,
+		arg.IsAvailable,
+	)
+	var i Product
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.CategoryID,
+		&i.StationID,
+		&i.VendorID,
+		&i.Sku,
+		&i.Name,
+		&i.Description,
+		&i.ImageWebpUrl,
+		&i.PriceIdr,
+		&i.TrackStock,
+		&i.DailyStock,
+		&i.IsAvailable,
+		&i.IsUpsellRecommended,
+		&i.SortOrder,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CostIdr,
 	)
 	return i, err
 }

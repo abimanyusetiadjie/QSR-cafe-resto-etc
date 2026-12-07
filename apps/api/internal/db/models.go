@@ -147,35 +147,39 @@ type ModifierGroup struct {
 }
 
 type Order struct {
-	ID               uuid.UUID   `json:"id"`
-	OutletID         uuid.UUID   `json:"outlet_id"`
-	OrderNumber      string      `json:"order_number"`
-	QueueNumber      int32       `json:"queue_number"`
-	OrderChannel     string      `json:"order_channel"`
-	BillingMode      string      `json:"billing_mode"`
-	Status           string      `json:"status"`
-	PaymentStatus    string      `json:"payment_status"`
-	TableID          *uuid.UUID  `json:"table_id"`
-	TableSessionID   *uuid.UUID  `json:"table_session_id"`
-	CustomerID       *uuid.UUID  `json:"customer_id"`
-	ShiftID          *uuid.UUID  `json:"shift_id"`
-	ParentOrderID    *uuid.UUID  `json:"parent_order_id"`
-	CustomerName     string      `json:"customer_name"`
-	CustomerPhone    string      `json:"customer_phone"`
-	PickupEtaAt      *time.Time  `json:"pickup_eta_at"`
-	SubtotalIdr      int64       `json:"subtotal_idr"`
-	DiscountIdr      int64       `json:"discount_idr"`
-	ServiceChargeIdr int64       `json:"service_charge_idr"`
-	TaxPb1Idr        int64       `json:"tax_pb1_idr"`
-	RoundingIdr      int64       `json:"rounding_idr"`
-	GrandTotalIdr    int64       `json:"grand_total_idr"`
-	PaidTotalIdr     int64       `json:"paid_total_idr"`
-	OfflineClientID  pgtype.Text `json:"offline_client_id"`
-	CreatedByUserID  *uuid.UUID  `json:"created_by_user_id"`
-	PaidAt           *time.Time  `json:"paid_at"`
-	CompletedAt      *time.Time  `json:"completed_at"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
+	ID                    uuid.UUID   `json:"id"`
+	OutletID              uuid.UUID   `json:"outlet_id"`
+	OrderNumber           string      `json:"order_number"`
+	QueueNumber           int32       `json:"queue_number"`
+	OrderChannel          string      `json:"order_channel"`
+	BillingMode           string      `json:"billing_mode"`
+	Status                string      `json:"status"`
+	PaymentStatus         string      `json:"payment_status"`
+	TableID               *uuid.UUID  `json:"table_id"`
+	TableSessionID        *uuid.UUID  `json:"table_session_id"`
+	CustomerID            *uuid.UUID  `json:"customer_id"`
+	ShiftID               *uuid.UUID  `json:"shift_id"`
+	ParentOrderID         *uuid.UUID  `json:"parent_order_id"`
+	CustomerName          string      `json:"customer_name"`
+	CustomerPhone         string      `json:"customer_phone"`
+	PickupEtaAt           *time.Time  `json:"pickup_eta_at"`
+	SubtotalIdr           int64       `json:"subtotal_idr"`
+	DiscountIdr           int64       `json:"discount_idr"`
+	ServiceChargeIdr      int64       `json:"service_charge_idr"`
+	TaxPb1Idr             int64       `json:"tax_pb1_idr"`
+	RoundingIdr           int64       `json:"rounding_idr"`
+	GrandTotalIdr         int64       `json:"grand_total_idr"`
+	PaidTotalIdr          int64       `json:"paid_total_idr"`
+	OfflineClientID       pgtype.Text `json:"offline_client_id"`
+	CreatedByUserID       *uuid.UUID  `json:"created_by_user_id"`
+	PaidAt                *time.Time  `json:"paid_at"`
+	CompletedAt           *time.Time  `json:"completed_at"`
+	CreatedAt             time.Time   `json:"created_at"`
+	UpdatedAt             time.Time   `json:"updated_at"`
+	VoucherID             *uuid.UUID  `json:"voucher_id"`
+	VoucherCode           string      `json:"voucher_code"`
+	LoyaltyPointsRedeemed int32       `json:"loyalty_points_redeemed"`
+	LoyaltyDiscountIdr    int64       `json:"loyalty_discount_idr"`
 }
 
 type OrderItem struct {
@@ -355,6 +359,7 @@ type Product struct {
 	DeletedAt           *time.Time `json:"deleted_at"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
+	CostIdr             int64      `json:"cost_idr"`
 }
 
 type ProductModifierGroup struct {
@@ -436,6 +441,7 @@ type User struct {
 	IsActive          bool        `json:"is_active"`
 	CreatedAt         time.Time   `json:"created_at"`
 	UpdatedAt         time.Time   `json:"updated_at"`
+	VendorID          *uuid.UUID  `json:"vendor_id"`
 }
 
 type VoidAudit struct {
@@ -449,6 +455,24 @@ type VoidAudit struct {
 	RequestedByUserID     uuid.UUID  `json:"requested_by_user_id"`
 	AuthorizedByManagerID uuid.UUID  `json:"authorized_by_manager_id"`
 	CreatedAt             time.Time  `json:"created_at"`
+}
+
+type Voucher struct {
+	ID             uuid.UUID  `json:"id"`
+	OutletID       uuid.UUID  `json:"outlet_id"`
+	Code           string     `json:"code"`
+	Name           string     `json:"name"`
+	DiscountType   string     `json:"discount_type"`
+	DiscountValue  int64      `json:"discount_value"`
+	MaxDiscountIdr int64      `json:"max_discount_idr"`
+	MinOrderIdr    int64      `json:"min_order_idr"`
+	UsageLimit     int32      `json:"usage_limit"`
+	UsedCount      int32      `json:"used_count"`
+	StartsAt       *time.Time `json:"starts_at"`
+	EndsAt         *time.Time `json:"ends_at"`
+	IsActive       bool       `json:"is_active"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type WebhookEvent struct {

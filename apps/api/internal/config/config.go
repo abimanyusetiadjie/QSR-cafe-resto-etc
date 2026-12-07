@@ -24,6 +24,7 @@ type Config struct {
 	JWTRefreshTTL       time.Duration
 	EncryptionMasterKey []byte
 	CORSAllowedOrigins  []string
+	UploadDir           string
 }
 
 // Load reads environment variables (optionally loading .env files in dev).
@@ -82,6 +83,8 @@ func Load() (*Config, error) {
 		}
 	}
 
+	uploadDir := getEnv("UPLOAD_DIR", "./uploads")
+
 	return &Config{
 		AppEnv:              appEnv,
 		APIPort:             apiPort,
@@ -94,6 +97,7 @@ func Load() (*Config, error) {
 		JWTRefreshTTL:       time.Duration(refreshHours) * time.Hour,
 		EncryptionMasterKey: masterKey,
 		CORSAllowedOrigins:  origins,
+		UploadDir:           uploadDir,
 	}, nil
 }
 

@@ -46,6 +46,7 @@ export function roundToUnit(amount: number, unit: number): { rounded: number; de
 
 export interface EstimatedTotalsInput {
   subtotalIDR: number;
+  discountIDR?: number;
   serviceChargeBPS: number;
   taxPB1BPS: number;
   taxInclusive: boolean;
@@ -54,6 +55,7 @@ export interface EstimatedTotalsInput {
 
 export interface EstimatedTotals {
   subtotalIDR: number;
+  discountIDR: number;
   serviceChargeIDR: number;
   taxPB1IDR: number;
   roundingIDR: number;
@@ -62,24 +64,27 @@ export interface EstimatedTotals {
 
 export function calculateEstimatedTotals(input: EstimatedTotalsInput): EstimatedTotals {
   const subtotal = Math.max(0, Math.trunc(input.subtotalIDR));
+  const discount = Math.min(subtotal, Math.max(0, Math.trunc(input.discountIDR ?? 0)));
+  const netBase = Math.max(0, subtotal - discount);
   let serviceChargeIDR = 0;
   let taxPB1IDR = 0;
-  let preRound = subtotal;
+  let preRound = netBase;
 
   if (input.taxInclusive) {
-    taxPB1IDR = extractInclusiveBPS(subtotal, input.taxPB1BPS);
-    const beforeTax = subtotal - taxPB1IDR;
+    taxPB1IDR = extractInclusiveBPS(netBase, input.taxPB1BPS);
+    const beforeTax = netBase - taxPB1IDR;
     serviceChargeIDR = extractInclusiveBPS(beforeTax, input.serviceChargeBPS);
-    preRound = subtotal;
+    preRound = netBase;
   } else {
-    serviceChargeIDR = applyBPS(subtotal, input.serviceChargeBPS);
-    taxPB1IDR = applyBPS(subtotal + serviceChargeIDR, input.taxPB1BPS);
-    preRound = subtotal + serviceChargeIDR + taxPB1IDR;
+    serviceChargeIDR = applyBPS(netBase, input.serviceChargeBPS);
+    taxPB1IDR = applyBPS(netBase + serviceChargeIDR, input.taxPB1BPS);
+    preRound = netBase + serviceChargeIDR + taxPB1IDR;
   }
 
   const { rounded, delta } = roundToUnit(preRound, input.roundingUnit);
   return {
     subtotalIDR: subtotal,
+    discountIDR: discount,
     serviceChargeIDR,
     taxPB1IDR,
     roundingIDR: delta,

@@ -38,17 +38,18 @@ func (q *Queries) ConsumeValidRefreshTokenByHash(ctx context.Context, tokenHash 
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-    tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash
+    tenant_id, outlet_id, assigned_station_id, vendor_id, full_name, email, password_hash, role, manager_pin_hash
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
-RETURNING id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at
+RETURNING id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at, vendor_id
 `
 
 type CreateUserParams struct {
 	TenantID          *uuid.UUID  `json:"tenant_id"`
 	OutletID          *uuid.UUID  `json:"outlet_id"`
 	AssignedStationID *uuid.UUID  `json:"assigned_station_id"`
+	VendorID          *uuid.UUID  `json:"vendor_id"`
 	FullName          string      `json:"full_name"`
 	Email             string      `json:"email"`
 	PasswordHash      string      `json:"password_hash"`
@@ -61,6 +62,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.TenantID,
 		arg.OutletID,
 		arg.AssignedStationID,
+		arg.VendorID,
 		arg.FullName,
 		arg.Email,
 		arg.PasswordHash,
@@ -81,12 +83,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VendorID,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at FROM users
+SELECT id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at, vendor_id FROM users
 WHERE email = $1 AND is_active = TRUE
 LIMIT 1
 `
@@ -107,12 +110,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VendorID,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at FROM users
+SELECT id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at, vendor_id FROM users
 WHERE id = $1 AND is_active = TRUE
 LIMIT 1
 `
@@ -133,6 +137,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VendorID,
 	)
 	return i, err
 }

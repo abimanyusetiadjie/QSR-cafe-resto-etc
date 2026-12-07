@@ -44,12 +44,33 @@ type SalesReportResponse struct {
 	TotalDiscountIDR      int64               `json:"total_discount_idr"`
 	TotalServiceChargeIDR int64               `json:"total_service_charge_idr"`
 	TotalTaxPB1IDR        int64               `json:"total_tax_pb1_idr"`
+	TotalCOGSIDR          int64               `json:"total_cogs_idr"`
+	GrossProfitIDR        int64               `json:"gross_profit_idr"`
+	GrossMarginBPS        int64               `json:"gross_margin_bps"`
 	AverageOrderValueIDR  int64               `json:"average_order_value_idr"`
 	VoidCount             int64               `json:"void_count"`
 	VoidAmountIDR         int64               `json:"void_amount_idr"`
 	PaymentMethods        []PaymentMethodStat `json:"payment_methods"`
 	TopProducts           []TopProductStat    `json:"top_products"`
 	DailyTrend            []DailyTrendPoint   `json:"daily_trend"`
+}
+
+// OwnerOutletBranchSummary summarizes one branch for multi-outlet owner switching.
+type OwnerOutletBranchSummary struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	Slug          string    `json:"slug"`
+	OperationMode string    `json:"operation_mode"`
+	PaidOrders    int64     `json:"paid_orders"`
+	GrossSalesIDR int64     `json:"gross_sales_idr"`
+}
+
+// OwnerMultiOutletResponse aggregates all active outlets belonging to a tenant.
+type OwnerMultiOutletResponse struct {
+	TotalOutlets         int                        `json:"total_outlets"`
+	CombinedPaidOrders   int64                      `json:"combined_paid_orders"`
+	CombinedGrossSalesIDR int64                     `json:"combined_gross_sales_idr"`
+	Outlets              []OwnerOutletBranchSummary `json:"outlets"`
 }
 
 // Service computes Back-Office Admin sales analytics strictly in int64 IDR.
@@ -120,6 +141,25 @@ func (s *Service) GetSalesReport(ctx context.Context, outletID uuid.UUID, from, 
 		return nil, fmt.Errorf("analytics.GetSalesReport: daily trend: %w", err)
 	}
 
+	totalCOGSIDR, err := s.queries.GetCOGSOverviewByOutlet(ctx, db.GetCOGSOverviewByOutletParams{
+		OutletID: outletID,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: cogs: %w", err)
+	}
+
+	netSalesBeforeTax := overview.SubtotalSalesIdr - overview.TotalDiscountIdr
+	if netSalesBeforeTax < 0 {
+		netSalesBeforeTax = 0
+	}
+	grossProfitIDR := netSalesBeforeTax - totalCOGSIDR
+	var grossMarginBPS int64
+	if netSalesBeforeTax > 0 {
+		grossMarginBPS = (grossProfitIDR * 10000) / netSalesBeforeTax
+	}
+
 	var aovIDR int64
 	if overview.PaidOrders > 0 {
 		aovIDR = overview.GrossSalesIdr / overview.PaidOrders
@@ -163,6 +203,9 @@ func (s *Service) GetSalesReport(ctx context.Context, outletID uuid.UUID, from, 
 		TotalDiscountIDR:      overview.TotalDiscountIdr,
 		TotalServiceChargeIDR: overview.TotalServiceChargeIdr,
 		TotalTaxPB1IDR:        overview.TotalTaxPb1Idr,
+		TotalCOGSIDR:          totalCOGSIDR,
+		GrossProfitIDR:        grossProfitIDR,
+		GrossMarginBPS:        grossMarginBPS,
 		AverageOrderValueIDR:  aovIDR,
 		VoidCount:             voidSummary.VoidCount,
 		VoidAmountIDR:         voidSummary.VoidAmountIdr,
@@ -170,4 +213,33 @@ func (s *Service) GetSalesReport(ctx context.Context, outletID uuid.UUID, from, 
 		TopProducts:           topStats,
 		DailyTrend:            trendStats,
 	}, nil
+}
+
+// GetOwnerOutletsSummary lists all active outlets under a tenant with combined 30-day revenue.
+func (s *Service) GetOwnerOutletsSummary(ctx context.Context, tenantID uuid.UUID, from, to time.Time) (*OwnerMultiOutletResponse, error) {
+	rows, err := s.queries.ListTenantOutletsSummary(ctx, db.ListTenantOutletsSummaryParams{
+		TenantID: tenantID,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetOwnerOutletsSummary: %w", err)
+	}
+	out := &OwnerMultiOutletResponse{
+		TotalOutlets: len(rows),
+		Outlets:      make([]OwnerOutletBranchSummary, 0, len(rows)),
+	}
+	for _, r := range rows {
+		out.CombinedPaidOrders += r.PaidOrders
+		out.CombinedGrossSalesIDR += r.GrossSalesIdr
+		out.Outlets = append(out.Outlets, OwnerOutletBranchSummary{
+			ID:            r.ID,
+			Name:          r.Name,
+			Slug:          r.Slug,
+			OperationMode: r.OperationMode,
+			PaidOrders:    r.PaidOrders,
+			GrossSalesIDR: r.GrossSalesIdr,
+		})
+	}
+	return out, nil
 }

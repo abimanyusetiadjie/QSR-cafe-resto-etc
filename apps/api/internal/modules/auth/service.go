@@ -28,6 +28,7 @@ type UserProfile struct {
 	TenantID          *uuid.UUID `json:"tenant_id,omitempty"`
 	OutletID          *uuid.UUID `json:"outlet_id,omitempty"`
 	AssignedStationID *uuid.UUID `json:"assigned_station_id,omitempty"`
+	VendorID          *uuid.UUID `json:"vendor_id,omitempty"`
 	FullName          string     `json:"full_name"`
 	Email             string     `json:"email"`
 	Role              string     `json:"role"`
@@ -123,6 +124,7 @@ func (s *Service) issueTokenPair(ctx context.Context, user db.User) (*TokenPair,
 		TenantID:          user.TenantID,
 		OutletID:          user.OutletID,
 		AssignedStationID: user.AssignedStationID,
+		VendorID:          user.VendorID,
 		Role:              user.Role,
 		Email:             user.Email,
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -166,6 +168,7 @@ func toProfile(u db.User) UserProfile {
 		TenantID:          u.TenantID,
 		OutletID:          u.OutletID,
 		AssignedStationID: u.AssignedStationID,
+		VendorID:          u.VendorID,
 		FullName:          u.FullName,
 		Email:             u.Email,
 		Role:              u.Role,

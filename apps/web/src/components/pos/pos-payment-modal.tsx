@@ -41,6 +41,8 @@ interface POSPaymentModalProps {
   tableSessionId?: string | null;
   customerName?: string;
   customerPhone?: string;
+  discountIDR?: number;
+  managerPin?: string;
   totalDueIDR: number;
   onSuccess: (result: {
     order?: OrderDetail;
@@ -61,6 +63,8 @@ export function POSPaymentModal({
   tableSessionId,
   customerName = "",
   customerPhone = "",
+  discountIDR = 0,
+  managerPin = "",
   totalDueIDR,
   onSuccess,
   onClose,
@@ -221,6 +225,8 @@ export function POSPaymentModal({
             payment_method: method,
             cash_received_idr: method === "CASH" ? cashReceived : 0,
             manual_ref_number: manualRef.trim(),
+            discount_idr: discountIDR > 0 ? discountIDR : undefined,
+            manager_pin: managerPin.trim() ? managerPin.trim() : undefined,
             items: cartItems.map((it) => ({
               product_id: it.product.id,
               quantity: it.quantity,

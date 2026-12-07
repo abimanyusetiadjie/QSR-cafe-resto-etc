@@ -32,6 +32,13 @@ interface CartStoreState {
     quantity: number,
     notes: string
   ) => void;
+  replaceItem: (
+    oldLineKey: string,
+    product: ProductView,
+    modifiers: ModifierItem[],
+    quantity: number,
+    notes: string
+  ) => void;
   decrementProduct: (productId: string) => void;
   updateQuantity: (lineKey: string, delta: number) => void;
   removeItem: (lineKey: string) => void;
@@ -99,6 +106,57 @@ export const useCartStore = create<CartStoreState>((set) => ({
           },
         ],
       };
+    }),
+
+  replaceItem: (oldLineKey, product, modifiers, quantity, notes) =>
+    set((state) => {
+      const cleanNotes = notes.trim();
+      const modSelections: CartModifierSelection[] = modifiers.map((m) => ({
+        id: m.id,
+        name: m.name,
+        priceDeltaIDR: m.price_delta_idr,
+      }));
+      const modifierTotalIDR = modSelections.reduce(
+        (acc, m) => acc + m.priceDeltaIDR,
+        0
+      );
+      const newLineKey = buildLineKey(
+        product.id,
+        modSelections.map((m) => m.id),
+        cleanNotes
+      );
+      const clampedQty = Math.max(1, Math.min(99, quantity));
+
+      const withoutOld = state.items.filter((it) => it.lineKey !== oldLineKey);
+      const existingIdx = withoutOld.findIndex((it) => it.lineKey === newLineKey);
+      if (existingIdx >= 0) {
+        return {
+          items: withoutOld.map((it, idx) =>
+            idx === existingIdx
+              ? { ...it, quantity: Math.min(99, it.quantity + clampedQty) }
+              : it
+          ),
+        };
+      }
+
+      const oldIdx = state.items.findIndex((it) => it.lineKey === oldLineKey);
+      const nextItem: CartLineItem = {
+        lineKey: newLineKey,
+        productId: product.id,
+        productName: product.name,
+        imageUrl: resolveProductImage(product),
+        unitPriceIDR: product.price_idr,
+        modifiers: modSelections,
+        modifierTotalIDR,
+        quantity: clampedQty,
+        notes: cleanNotes,
+      };
+      if (oldIdx < 0 || oldIdx > withoutOld.length) {
+        return { items: [...withoutOld, nextItem] };
+      }
+      const copy = [...withoutOld];
+      copy.splice(oldIdx, 0, nextItem);
+      return { items: copy };
     }),
 
   decrementProduct: (productId) =>

@@ -26,7 +26,10 @@ import (
 	"qsr-o2o/api/internal/modules/outlet"
 	"qsr-o2o/api/internal/modules/payment"
 	"qsr-o2o/api/internal/modules/printing"
+	"qsr-o2o/api/internal/modules/promo"
 	"qsr-o2o/api/internal/modules/shift"
+	"qsr-o2o/api/internal/modules/staff"
+	"qsr-o2o/api/internal/modules/superadmin"
 	"qsr-o2o/api/internal/pkg/logger"
 	"qsr-o2o/api/internal/router"
 	"qsr-o2o/api/internal/ws"
@@ -111,6 +114,11 @@ func main() {
 	foodcourtSvc := foodcourt.NewService(queries, log)
 	foodcourtSvc.SetCacheInvalidator(catalogSvc)
 	analyticsSvc := analytics.NewService(queries, log)
+	promoSvc := promo.NewService(queries, log)
+	staffSvc := staff.NewService(queries, log)
+	superadminSvc := superadmin.NewService(pool, log)
+	catalogHandler := catalog.NewHandler(catalogSvc, log)
+	catalogHandler.SetUploadDir(cfg.UploadDir)
 
 	paymentSvc := payment.NewService(pool, cryptoHelper, cfg.AppEnv, log)
 	paymentSvc.SetRealtime(wsHub, printingSvc)
@@ -119,6 +127,7 @@ func main() {
 	orderSvc := order.NewService(pool, outletSvc, catalogSvc, paymentSvc, asynqClient, cfg.AppEnv, log)
 	orderSvc.SetRealtime(wsHub, printingSvc)
 	orderSvc.SetCRM(crmSvc)
+	orderSvc.SetPromo(promoSvc)
 
 	kitchenSvc := kitchen.NewService(pool, outletSvc, wsHub, log)
 	wsHandler := ws.NewHandler(wsHub, queries, cfg.JWTAccessSecret, cfg.CORSAllowedOrigins, cfg.AppEnv, printingSvc, log)
@@ -130,17 +139,20 @@ func main() {
 		Redis:            rdb,
 		OutletFinder:     queries,
 		AuthHandler:     auth.NewHandler(authSvc, log),
-		OutletHandler:   outlet.NewHandler(outletSvc, log),
-		CatalogHandler:  catalog.NewHandler(catalogSvc, log),
-		OrderHandler:    order.NewHandler(orderSvc, log),
-		PaymentHandler:  payment.NewHandler(paymentSvc, log),
-		KitchenHandler:  kitchen.NewHandler(kitchenSvc, log),
-		PrintingHandler: printing.NewHandler(printingSvc, log),
-		ShiftHandler:     shift.NewHandler(shiftSvc, log),
-		CRMHandler:       crm.NewHandler(crmSvc, log),
-		FoodcourtHandler: foodcourt.NewHandler(foodcourtSvc, log),
-		AnalyticsHandler: analytics.NewHandler(analyticsSvc, log),
-		WSHandler:        wsHandler,
+		OutletHandler:     outlet.NewHandler(outletSvc, log),
+		CatalogHandler:    catalogHandler,
+		OrderHandler:      order.NewHandler(orderSvc, log),
+		PaymentHandler:    payment.NewHandler(paymentSvc, log),
+		KitchenHandler:    kitchen.NewHandler(kitchenSvc, log),
+		PrintingHandler:   printing.NewHandler(printingSvc, log),
+		PromoHandler:      promo.NewHandler(promoSvc, log),
+		ShiftHandler:      shift.NewHandler(shiftSvc, log),
+		CRMHandler:        crm.NewHandler(crmSvc, log),
+		FoodcourtHandler:  foodcourt.NewHandler(foodcourtSvc, log),
+		AnalyticsHandler:  analytics.NewHandler(analyticsSvc, log),
+		StaffHandler:      staff.NewHandler(staffSvc, log),
+		SuperadminHandler: superadmin.NewHandler(superadminSvc, log),
+		WSHandler:         wsHandler,
 	})
 
 	srv := &http.Server{

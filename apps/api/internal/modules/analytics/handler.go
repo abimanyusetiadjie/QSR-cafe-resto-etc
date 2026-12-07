@@ -52,6 +52,24 @@ func (h *Handler) SalesReport(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, report)
 }
 
+// OwnerOutletsSummary handles GET /api/v1/owner/outlets for multi-branch owner switching.
+func (h *Handler) OwnerOutletsSummary(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok || claims.TenantID == nil {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Akun tidak terikat tenant.", nil, nil))
+		return
+	}
+	now := time.Now().UTC()
+	from := now.AddDate(0, 0, -30)
+	to := now.Add(24 * time.Hour)
+	res, err := h.svc.GetOwnerOutletsSummary(r.Context(), *claims.TenantID, from, to)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
 func parseQueryTime(raw string, endOfDay bool) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, raw); err == nil {
 		return t, nil

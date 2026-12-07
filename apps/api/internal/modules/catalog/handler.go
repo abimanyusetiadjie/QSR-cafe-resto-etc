@@ -14,8 +14,9 @@ import (
 
 // Handler exposes HTTP endpoints for public catalog retrieval and admin stock toggles.
 type Handler struct {
-	svc *Service
-	log *slog.Logger
+	svc       *Service
+	log       *slog.Logger
+	uploadDir string
 }
 
 // NewHandler creates a catalog Handler.

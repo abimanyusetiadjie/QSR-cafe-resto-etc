@@ -4,9 +4,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"qsr-o2o/api/internal/pkg/response"
 )
+
+// OperatingHoursConfig controls optional daily open/close window in outlet local timezone.
+type OperatingHoursConfig struct {
+	Enabled   bool   `json:"enabled"`
+	OpenTime  string `json:"open_time"`
+	CloseTime string `json:"close_time"`
+}
+
+// StoreOrderStatus exposes real-time QR order acceptance state to Customer PWA & POS.
+type StoreOrderStatus struct {
+	IsOpen            bool   `json:"is_open"`
+	AcceptingQROrders bool   `json:"accepting_qr_orders"`
+	Reason            string `json:"reason,omitempty"`
+}
 
 // AYCERules governs optional All-You-Can-Eat batching limits.
 type AYCERules struct {
@@ -42,8 +58,93 @@ type SettingsConfig struct {
 	QRISExpiryMinutes       int            `json:"qris_expiry_minutes"`
 	AYCERules               AYCERules      `json:"ayce_rules"`
 	FoodcourtRules          FoodcourtRules `json:"foodcourt_rules"`
-	KDSThresholds           KDSThresholds  `json:"kds_thresholds"`
-	ReceiptFooterText       string         `json:"receipt_footer_text"`
+	KDSThresholds            KDSThresholds        `json:"kds_thresholds"`
+	ReceiptFooterText        string               `json:"receipt_footer_text"`
+	AcceptingQROrders        *bool                `json:"accepting_qr_orders,omitempty"`
+	PauseReason              string               `json:"pause_reason,omitempty"`
+	OperatingHours           OperatingHoursConfig `json:"operating_hours"`
+	LoyaltyRedeemIDRPerPoint int64                `json:"loyalty_redeem_idr_per_point"`
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+// IsAcceptingQROrders returns true unless explicitly paused by staff.
+func (c SettingsConfig) IsAcceptingQROrders() bool {
+	if c.AcceptingQROrders == nil {
+		return true
+	}
+	return *c.AcceptingQROrders
+}
+
+// EffectiveLoyaltyRedeemIDR returns IDR value per redeemed loyalty point (default Rp100/pt).
+func (c SettingsConfig) EffectiveLoyaltyRedeemIDR() int64 {
+	if c.LoyaltyRedeemIDRPerPoint <= 0 {
+		return 100
+	}
+	return c.LoyaltyRedeemIDRPerPoint
+}
+
+func parseClockMinutes(hhmm string) (int, bool) {
+	parts := strings.Split(strings.TrimSpace(hhmm), ":")
+	if len(parts) != 2 {
+		return 0, false
+	}
+	var h, m int
+	if _, err := fmt.Sscanf(parts[0], "%d", &h); err != nil || h < 0 || h > 23 {
+		return 0, false
+	}
+	if _, err := fmt.Sscanf(parts[1], "%d", &m); err != nil || m < 0 || m > 59 {
+		return 0, false
+	}
+	return h*60 + m, true
+}
+
+// CheckOrderAvailability checks both manual pause switch and daily operating hours in outlet timezone.
+func (c SettingsConfig) CheckOrderAvailability(now time.Time, tz string) StoreOrderStatus {
+	if !c.IsAcceptingQROrders() {
+		reason := strings.TrimSpace(c.PauseReason)
+		if reason == "" {
+			reason = "Pemesanan QR sedang dijeda sementara karena dapur sedang padat. Silakan coba beberapa menit lagi."
+		}
+		return StoreOrderStatus{
+			IsOpen:            false,
+			AcceptingQROrders: false,
+			Reason:            reason,
+		}
+	}
+
+	if c.OperatingHours.Enabled {
+		openMin, okOpen := parseClockMinutes(c.OperatingHours.OpenTime)
+		closeMin, okClose := parseClockMinutes(c.OperatingHours.CloseTime)
+		if okOpen && okClose && openMin != closeMin {
+			loc, err := time.LoadLocation(tz)
+			if err != nil {
+				loc = time.FixedZone("WIB", 7*3600)
+			}
+			localNow := now.In(loc)
+			curMin := localNow.Hour()*60 + localNow.Minute()
+
+			var within bool
+			if openMin < closeMin {
+				within = curMin >= openMin && curMin < closeMin
+			} else {
+				// Overnight window (e.g. 17:00 - 02:00)
+				within = curMin >= openMin || curMin < closeMin
+			}
+			if !within {
+				return StoreOrderStatus{
+					IsOpen:            false,
+					AcceptingQROrders: true,
+					Reason:            fmt.Sprintf("Outlet sedang tutup. Jam operasional: %s – %s.", c.OperatingHours.OpenTime, c.OperatingHours.CloseTime),
+				}
+			}
+		}
+	}
+
+	return StoreOrderStatus{
+		IsOpen:            true,
+		AcceptingQROrders: true,
+	}
 }
 
 // DefaultQSRConfig returns the default QSR_PAY_FIRST settings configuration.
@@ -74,6 +175,13 @@ func DefaultQSRConfig() SettingsConfig {
 			CriticalMinutes: 20,
 		},
 		ReceiptFooterText: "Terima kasih telah berkunjung!",
+		AcceptingQROrders: boolPtr(true),
+		OperatingHours: OperatingHoursConfig{
+			Enabled:   false,
+			OpenTime:  "09:00",
+			CloseTime: "22:00",
+		},
+		LoyaltyRedeemIDRPerPoint: 100,
 	}
 }
 

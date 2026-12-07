@@ -112,3 +112,13 @@ FROM order_item_modifiers oim
 INNER JOIN order_items oi ON oi.id = oim.order_item_id
 WHERE oi.outlet_id = $1 AND oi.order_id = $2
 ORDER BY oim.id ASC;
+
+-- name: UpdateOrderPromoMetadata :exec
+UPDATE orders
+SET
+    voucher_id = $3,
+    voucher_code = $4,
+    loyalty_points_redeemed = $5,
+    loyalty_discount_idr = $6,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2;

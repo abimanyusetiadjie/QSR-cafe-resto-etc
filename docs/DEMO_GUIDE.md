@@ -38,6 +38,12 @@ Seluruh akun staf demo menggunakan:
 | **Kopi Senja Roastery** | `CAFE_ORDER_AHEAD` | `http://localhost:3000/o/kopi-senja/pickup` | `manager-kopi@kedainusantara.id`, `kasir-kopi@kedainusantara.id`, `barista@kedainusantara.id` |
 | **Saung Nusantara** | `RESTO_OPEN_BILL` | `http://localhost:3000/o/saung-nusantara?table_token=qr-saung-s01` | `manager-saung@kedainusantara.id`, `kasir-saung@kedainusantara.id`, `dapur-saung@kedainusantara.id` |
 | **Pasarmaya Food Court** | `FOODCOURT_MULTI_TENANT` | `http://localhost:3000/o/pasarmaya-foodcourt?table_token=qr-fc-01` | `owner-fc@kedainusantara.id`, `manager-fc@kedainusantara.id`, `kasir-fc@kedainusantara.id`, `dapur-fc@kedainusantara.id` |
+| **Tenant Booth Food Court** | `VENDOR` (Terisolasi) | `http://localhost:3000/vendor` | `vendor-bakmi@kedainusantara.id` (Booth: *Bakmi Tiong Sim 1978*) |
+| **Platform Superadmin SaaS** | `SUPERADMIN` | `http://localhost:3000/superadmin` | `superadmin@kedainusantara.id` (Password: `password123`) |
+
+### Kode Promo Demo (Aktif di Seluruh 4 Outlet)
+- **`HEMAT10`** — Diskon 10% (maks Rp15.000, minimal belanja Rp20.000)
+- **`POTONG5K`** — Potongan langsung Rp5.000 (minimal belanja Rp25.000)
 
 ### URL Portal Operasional
 - **Beranda Demo:** `http://localhost:3000/`
@@ -46,6 +52,9 @@ Seluruh akun staf demo menggunakan:
 - **Kitchen Display (KDS):** `http://localhost:3000/kds`
 - **TV Antrean Publik:** `http://localhost:3000/kds/queue/kedai-nusantara` (ganti slug untuk outlet lain)
 - **Back-Office Admin:** `http://localhost:3000/admin`
+- **Portal Tenant Food Court:** `http://localhost:3000/vendor`
+- **Portal Superadmin SaaS:** `http://localhost:3000/superadmin`
+- **Metrik Prometheus API:** `http://localhost:8080/metrics`
 
 ---
 
@@ -84,3 +93,16 @@ Seluruh akun staf demo menggunakan:
 2. Di Chrome DevTools → tab **Network**, aktifkan mode **Offline**.
 3. Buat transaksi **Tunai (Cash)** di POS — pesanan tetap tersimpan aman di antrean lokal IndexedDB (`Antrean Offline`).
 4. Matikan mode **Offline** (kembali Online) → antrean otomatis tersinkronisasi ke server backend tanpa duplikasi.
+
+### Skenario 6 — Fitur v1.1 (Edit Keranjang, Open Bill Running Bill, Admin Upload/Modifier/Staf/CSV & Superadmin)
+1. **Edit Keranjang & Filter Mobile:** Di `/o/kedai-nusantara?table_token=qr-kedai-m01`, uji chip filter `Tersedia Saja` / `Menu Favorit`, tambahkan 1 menu, buka **Lihat Keranjang**, lalu ketuk tombol **Ubah** pada baris item untuk mengganti modifier/catatan secara langsung.
+2. **Tagihan Berjalan Open Bill:** Di `/o/saung-nusantara?table_token=qr-saung-s01`, kirim 1–2 pesanan ke dapur lalu kembali ke menu meja → banner **Tagihan Meja Berjalan** akan muncul di atas; ketuk untuk melihat rincian seluruh gelombang pesanan.
+3. **Admin Lengkap (`/admin`):** Login sebagai `owner@kedainusantara.id` → uji tab **Katalog, Foto & Modifier** (unggah foto menu baru/ganti foto + buat grup modifier & kaitkan ke menu), tab **Staf & PIN** (tambah kasir/manajer + reset PIN 6 digit), dan tombol **Export CSV** di tab Analitik, Food Court, serta Laporan Shift & Void.
+4. **Superadmin SaaS (`/superadmin`):** Login sebagai `superadmin@kedainusantara.id`, daftarkan tenant baru lalu lakukan onboarding outlet baru (otomatis membuat settings, dapur utama, meja M-01, dan akun owner awal).
+
+### Skenario 7 — Fitur Komersial & Multi-Cabang v1.2
+1. **Voucher & Tukar Poin WA + E-Receipt:** Di `/o/kedai-nusantara?table_token=qr-kedai-m01`, tambahkan menu `>= Rp25.000`, buka Keranjang → masukkan kode **`HEMAT10`** (atau klik chip demo), isi nomor WA yang sudah punya poin lalu klik **Cek Saldo Poin → Tukar Semua**. Setelah bayar simulasi, uji tombol **Cetak / PDF** dan **Bagikan WA** di kartu Struk Pesanan.
+2. **Jeda Order QR 1-Tap & Diskon Kasir Ber-PIN (`/pos`):** Login sebagai `kasir@kedainusantara.id`, klik tombol **Order QR: Aktif** di header POS agar berubah menjadi **Order QR: DIJEDA** → muat ulang halaman menu pelanggan untuk melihat banner merah jeda order. Uji juga input **Diskon Manual** >20% di keranjang POS (meminta PIN Manajer `123456`).
+3. **KDS Test Suara & SLA (`/kds`):** Klik **Test Suara** di pojok kanan atas KDS untuk verifikasi audio speaker dapur; tiket yang melebihi `critical_minutes` akan memunculkan banner merah **Peringatan SLA Kritis**.
+4. **Multi-Cabang Owner, HPP/Laba & Voucher CRUD (`/admin`):** Login sebagai `owner@kedainusantara.id` → lihat strip **Ringkasan Multi-Cabang Owner** & dropdown pindah cabang di atas, lihat kartu **Total HPP, Estimasi Laba Kotor & Margin %**, kelola kode promo di tab **Promo & Voucher**, serta uji tombol **Edit** menu/HPP & CRUD Kategori.
+5. **Portal Tenant Food Court Terisolasi (`/vendor`):** Login sebagai `vendor-bakmi@kedainusantara.id` → otomatis diarahkan ke `/vendor` untuk melihat omzet booth *Bakmi Tiong Sim 1978*, potongan komisi, status settlement, kontrol stok menu booth, dan export CSV ledger.

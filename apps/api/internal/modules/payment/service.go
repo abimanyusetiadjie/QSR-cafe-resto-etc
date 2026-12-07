@@ -94,7 +94,16 @@ func (s *Service) SetCRM(crmSvc *crm.Service) {
 
 // CreateDynamicQRIS resolves the outlet's BYO gateway config and creates a QRIS invoice.
 func (s *Service) CreateDynamicQRIS(ctx context.Context, outletID uuid.UUID, req QRISChargeRequest) (*QRISChargeResult, error) {
-	cfgRow, err := s.queries.GetActiveOutletPaymentConfig(ctx, outletID)
+	return s.CreateDynamicQRISWithQuerier(ctx, s.queries, outletID, req)
+}
+
+// CreateDynamicQRISWithQuerier creates a QRIS invoice using the provided Querier (such as a pgx.Tx-bound qtx)
+// to prevent pgxpool connection starvation deadlocks when called inside an active DB transaction.
+func (s *Service) CreateDynamicQRISWithQuerier(ctx context.Context, q db.Querier, outletID uuid.UUID, req QRISChargeRequest) (*QRISChargeResult, error) {
+	if q == nil {
+		q = s.queries
+	}
+	cfgRow, err := q.GetActiveOutletPaymentConfig(ctx, outletID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			if s.appEnv != "production" {

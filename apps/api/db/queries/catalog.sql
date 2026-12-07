@@ -11,10 +11,10 @@ ORDER BY sort_order ASC, name ASC;
 -- name: CreateProduct :one
 INSERT INTO products (
     outlet_id, category_id, station_id, vendor_id, sku, name, description,
-    image_webp_url, price_idr, track_stock, daily_stock, is_available,
+    image_webp_url, price_idr, cost_idr, track_stock, daily_stock, is_available,
     is_upsell_recommended, sort_order
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
 RETURNING *;
 
@@ -120,3 +120,56 @@ FROM product_modifier_groups pmg
 INNER JOIN products p ON p.id = pmg.product_id
 WHERE p.outlet_id = $1 AND p.deleted_at IS NULL
 ORDER BY pmg.sort_order ASC;
+
+-- name: GetModifierGroupByIDAndOutlet :one
+SELECT * FROM modifier_groups
+WHERE outlet_id = $1 AND id = $2
+LIMIT 1;
+
+-- name: DeleteModifierGroupByOutlet :execrows
+DELETE FROM modifier_groups
+WHERE outlet_id = $1 AND id = $2;
+
+-- name: DeleteModifierByOutlet :execrows
+DELETE FROM modifiers
+WHERE outlet_id = $1 AND id = $2;
+
+-- name: UpdateModifierAvailability :one
+UPDATE modifiers
+SET is_available = $3
+WHERE outlet_id = $1 AND id = $2
+RETURNING *;
+
+-- name: ClearProductModifierGroups :exec
+DELETE FROM product_modifier_groups
+WHERE product_id = $1;
+
+-- name: UpdateCategoryByOutlet :one
+UPDATE categories
+SET
+    name = $3,
+    sort_order = $4,
+    is_active = $5,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING *;
+
+-- name: DeleteCategoryByOutlet :execrows
+UPDATE categories
+SET is_active = FALSE, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE;
+
+-- name: ListProductsByVendorAndOutlet :many
+SELECT * FROM products
+WHERE outlet_id = $1 AND vendor_id = $2 AND deleted_at IS NULL
+ORDER BY sort_order ASC, name ASC;
+
+-- name: UpdateVendorProductStock :one
+UPDATE products
+SET
+    track_stock = $4,
+    daily_stock = $5,
+    is_available = $6,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND vendor_id = $2 AND id = $3 AND deleted_at IS NULL
+RETURNING *;

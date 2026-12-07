@@ -10,10 +10,12 @@ import {
   MapPin,
   Minus,
   Plus,
+  Receipt,
   ReceiptText,
   Search,
   ShoppingBag,
   SlidersHorizontal,
+  Sparkles,
   Store,
   X,
 } from "lucide-react";
@@ -21,13 +23,24 @@ import { Badge } from "@/components/ui/badge";
 import { ModifierSheet } from "@/components/customer/modifier-sheet";
 import { CheckoutDrawer } from "@/components/customer/checkout-drawer";
 import { LoyaltySheet } from "@/components/customer/loyalty-sheet";
+import { TableBillSheet } from "@/components/customer/table-bill-sheet";
+import { fetchPublicTableBill } from "@/lib/api";
 import { formatIDR } from "@/lib/format";
 import {
   resolveOutletCoverImage,
   resolveProductImage,
 } from "@/lib/menu-visuals";
-import type { ProductView, PublicBootstrap, PublicCatalog } from "@/lib/schemas";
-import { loadLastActiveOrder, useCartStore } from "@/stores/cart-store";
+import type {
+  ProductView,
+  PublicBootstrap,
+  PublicCatalog,
+  PublicTableBill,
+} from "@/lib/schemas";
+import {
+  loadLastActiveOrder,
+  useCartStore,
+  type CartLineItem,
+} from "@/stores/cart-store";
 
 interface CustomerMenuClientProps {
   bootstrap: PublicBootstrap;
@@ -46,18 +59,25 @@ export function CustomerMenuClient({
 }: CustomerMenuClientProps) {
   const setOutletSlug = useCartStore((s) => s.setOutletSlug);
   const addItem = useCartStore((s) => s.addItem);
+  const replaceItem = useCartStore((s) => s.replaceItem);
   const decrementProduct = useCartStore((s) => s.decrementProduct);
   const cartItems = useCartStore((s) => s.items);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [selectedVendorId, setSelectedVendorId] = useState<string>("ALL");
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
     catalog.categories[0]?.id ?? "ALL"
   );
   const [selectedProduct, setSelectedProduct] = useState<ProductView | null>(null);
+  const [editingCartLine, setEditingCartLine] = useState<CartLineItem | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  const [tableBill, setTableBill] = useState<PublicTableBill | null>(null);
+  const [tableBillOpen, setTableBillOpen] = useState(false);
+  const [tableBillRefreshing, setTableBillRefreshing] = useState(false);
   const [lastOrderNumber, setLastOrderNumber] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
 
@@ -85,10 +105,33 @@ export function CustomerMenuClient({
     };
   }, []);
 
+  const loadRunningTableBill = useCallback(async () => {
+    if (bootstrap.settings.billing_mode !== "OPEN_BILL") return;
+    if (!tableToken && !sessionToken) return;
+    setTableBillRefreshing(true);
+    try {
+      const bill = await fetchPublicTableBill(bootstrap.outlet.slug, {
+        tableToken,
+        sessionToken,
+      });
+      setTableBill(bill);
+    } catch {
+      // Non-blocking: menu still works even if running bill fetch fails.
+    } finally {
+      setTableBillRefreshing(false);
+    }
+  }, [
+    bootstrap.outlet.slug,
+    bootstrap.settings.billing_mode,
+    sessionToken,
+    tableToken,
+  ]);
+
   useEffect(() => {
     setOutletSlug(bootstrap.outlet.slug);
     setLastOrderNumber(loadLastActiveOrder(bootstrap.outlet.slug));
-  }, [bootstrap.outlet.slug, setOutletSlug]);
+    void loadRunningTableBill();
+  }, [bootstrap.outlet.slug, setOutletSlug, loadRunningTableBill]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -151,11 +194,26 @@ export function CustomerMenuClient({
     return [...diverse, ...remainder].slice(0, 5);
   }, [catalog.products]);
 
+  const productById = useMemo(() => {
+    const map = new Map<string, ProductView>();
+    for (const p of catalog.products) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [catalog.products]);
+
   const filteredProductsByCategory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const map = new Map<string, ProductView[]>();
     for (const p of catalog.products) {
       if (selectedVendorId !== "ALL" && p.vendor_id !== selectedVendorId) {
+        continue;
+      }
+      const isSoldOut = !p.is_available || (p.track_stock && p.daily_stock <= 0);
+      if (onlyAvailable && isSoldOut) {
+        continue;
+      }
+      if (onlyFavorites && !p.is_upsell_recommended) {
         continue;
       }
       if (
@@ -173,7 +231,7 @@ export function CustomerMenuClient({
       }
     }
     return map;
-  }, [catalog.products, searchQuery, selectedVendorId]);
+  }, [catalog.products, onlyAvailable, onlyFavorites, searchQuery, selectedVendorId]);
 
   const visibleCategories = useMemo(
     () =>
@@ -234,7 +292,16 @@ export function CustomerMenuClient({
     };
   }, [visibleCategories]);
 
+  const isStoreOpen = bootstrap.store_status?.is_open !== false;
+  const storeClosedReason =
+    bootstrap.store_status?.reason?.trim() ||
+    "Outlet sedang menjeda penerimaan pesanan QR untuk sementara waktu.";
+
   function handleQuickAdd(product: ProductView) {
+    if (!isStoreOpen) {
+      triggerToast("Outlet sedang menjeda pemesanan QR");
+      return;
+    }
     const soldOut =
       !product.is_available || (product.track_stock && product.daily_stock <= 0);
     if (soldOut) return;
@@ -274,6 +341,7 @@ export function CustomerMenuClient({
 
   const showFeaturedCarousel =
     !searchQuery.trim() &&
+    !onlyFavorites &&
     selectedVendorId === "ALL" &&
     featuredProducts.length > 0;
 
@@ -363,6 +431,47 @@ export function CustomerMenuClient({
               />
             </div>
           </div>
+
+          {/* Store Paused / Closed Operating Hours Banner */}
+          {!isStoreOpen ? (
+            <div className="mt-3.5 rounded-2xl border border-red-300 bg-red-50 px-3.5 py-3 text-left">
+              <p className="text-xs font-bold text-status-danger">
+                Pemesanan QR Sedang Dijeda / Tutup
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-red-900">
+                {storeClosedReason} Anda tetap dapat melihat katalog menu dan harga.
+              </p>
+            </div>
+          ) : null}
+
+          {/* Active Open Bill Table Running Summary Banner */}
+          {tableBill?.has_active_session ? (
+            <button
+              type="button"
+              onClick={() => setTableBillOpen(true)}
+              className="mt-3.5 flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/85 px-3.5 py-2.5 text-left transition hover:bg-amber-50 active:scale-[0.99]"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-700 text-white">
+                  <Receipt className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-amber-950">
+                    Tagihan Meja Berjalan ({tableBill.total_items_count} item)
+                  </p>
+                  <p className="text-[11px] font-medium text-amber-900/80">
+                    Ketuk untuk lihat rincian {tableBill.orders.length} gelombang pesanan
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="font-mono text-sm font-bold text-amber-950 tabular-nums">
+                  {formatIDR(tableBill.remaining_due_idr)}
+                </span>
+                <ChevronRight className="h-4 w-4 text-amber-800" />
+              </div>
+            </button>
+          ) : null}
 
           {/* Active Order Quick Resume Strip */}
           {lastOrderNumber ? (
@@ -473,6 +582,49 @@ export function CustomerMenuClient({
       </div>
 
       <main className="mx-auto max-w-2xl space-y-6 px-4 pt-4 pb-6">
+        {/* Quick Mobile Filter Chips */}
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setOnlyAvailable((v) => !v)}
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${
+              onlyAvailable
+                ? "border-status-success bg-green-50 text-status-success"
+                : "border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>Tersedia Saja</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOnlyFavorites((v) => !v)}
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${
+              onlyFavorites
+                ? "border-brand-accent bg-orange-50 text-brand-accent"
+                : "border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Menu Favorit</span>
+          </button>
+          {onlyAvailable || onlyFavorites || searchQuery || selectedVendorId !== "ALL" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyAvailable(false);
+                setOnlyFavorites(false);
+                setSearchQuery("");
+                setSelectedVendorId("ALL");
+              }}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-status-danger hover:underline"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+          ) : null}
+        </div>
+
         {/* Food Court Multi-Tenant Booth Switcher */}
         {catalog.vendors.length > 0 ? (
           <section className="space-y-2.5">
@@ -775,11 +927,13 @@ export function CustomerMenuClient({
               type="button"
               onClick={() => {
                 setSearchQuery("");
+                setOnlyAvailable(false);
+                setOnlyFavorites(false);
                 setSelectedVendorId("ALL");
               }}
               className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand-primary px-5 text-xs font-bold text-white"
             >
-              Reset Pencarian
+              Reset Filter &amp; Pencarian
             </button>
           </div>
         ) : null}
@@ -805,8 +959,9 @@ export function CustomerMenuClient({
         <div className="bottom-safe-float fixed inset-x-3.5 z-30 mx-auto max-w-2xl">
           <button
             type="button"
+            disabled={!isStoreOpen}
             onClick={() => setCheckoutOpen(true)}
-            className="flex min-h-15 w-full items-center justify-between gap-3 rounded-2xl bg-brand-primary px-4 py-3 text-white shadow-xl shadow-slate-900/20 transition hover:opacity-95 active:scale-[0.99]"
+            className="flex min-h-15 w-full items-center justify-between gap-3 rounded-2xl bg-brand-primary px-4 py-3 text-white shadow-xl shadow-slate-900/20 transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55"
           >
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-9 min-w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent px-2 font-mono text-sm font-bold text-white tabular-nums">
@@ -814,7 +969,7 @@ export function CustomerMenuClient({
               </span>
               <div className="min-w-0 text-left">
                 <p className="truncate text-sm font-bold leading-tight">
-                  Lihat Keranjang
+                  {isStoreOpen ? "Lihat Keranjang" : "Pemesanan QR Dijeda"}
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-white/75">
                   {bootstrap.table ? bootstrap.table.label : "Ambil Sendiri"} &middot;{" "}
@@ -834,21 +989,50 @@ export function CustomerMenuClient({
         </div>
       ) : null}
 
-      {/* Product Detail & Modifier Bottom Sheet */}
+      {/* Product Detail & Modifier Bottom Sheet (Add or Edit Existing Cart Line) */}
       {selectedProduct ? (
         <ModifierSheet
+          key={editingCartLine ? `edit-${editingCartLine.lineKey}` : `add-${selectedProduct.id}`}
           product={selectedProduct}
           vendorName={
             selectedProduct.vendor_id
               ? vendorNameById.get(selectedProduct.vendor_id)
               : undefined
           }
-          onClose={() => setSelectedProduct(null)}
+          initialModifierIds={editingCartLine?.modifiers.map((m) => m.id)}
+          initialQuantity={editingCartLine?.quantity}
+          initialNotes={editingCartLine?.notes}
+          confirmLabel={editingCartLine ? "Simpan Perubahan" : "Tambah"}
+          onClose={() => {
+            const wasEditing = editingCartLine !== null;
+            setSelectedProduct(null);
+            setEditingCartLine(null);
+            if (wasEditing) setCheckoutOpen(true);
+          }}
           onConfirm={(mods, qty, notes) => {
+            if (editingCartLine) {
+              replaceItem(editingCartLine.lineKey, selectedProduct, mods, qty, notes);
+              triggerToast(`Pesanan ${selectedProduct.name} diperbarui`);
+              setSelectedProduct(null);
+              setEditingCartLine(null);
+              setCheckoutOpen(true);
+              return;
+            }
             addItem(selectedProduct, mods, qty, notes);
             triggerToast(`${qty}x ${selectedProduct.name} masuk keranjang`);
             setSelectedProduct(null);
           }}
+        />
+      ) : null}
+
+      {/* Running Open Bill Table Summary Sheet */}
+      {tableBillOpen && tableBill ? (
+        <TableBillSheet
+          outletSlug={bootstrap.outlet.slug}
+          tableBill={tableBill}
+          refreshing={tableBillRefreshing}
+          onRefresh={() => void loadRunningTableBill()}
+          onClose={() => setTableBillOpen(false)}
         />
       ) : null}
 
@@ -870,9 +1054,17 @@ export function CustomerMenuClient({
           sessionToken={sessionToken}
           upsellProducts={catalog.upsell_products}
           onClose={() => setCheckoutOpen(false)}
+          onEditItem={(line) => {
+            const prod = productById.get(line.productId);
+            if (!prod) return;
+            setCheckoutOpen(false);
+            setEditingCartLine(line);
+            setSelectedProduct(prod);
+          }}
           onPickUpsell={(up) => {
             if (up.modifier_groups.length > 0) {
               setCheckoutOpen(false);
+              setEditingCartLine(null);
               setSelectedProduct(up);
             } else {
               addItem(up, [], 1, "");

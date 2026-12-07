@@ -8,10 +8,13 @@ import {
   CloudOff,
   LogOut,
   Monitor,
+  PauseCircle,
+  PlayCircle,
   Printer,
   RefreshCw,
   Search,
   ShoppingBag,
+  Tag,
   Trash2,
   Utensils,
   Wallet,
@@ -28,6 +31,7 @@ import {
   fetchPOSCatalog,
   fetchPOSTables,
   syncOfflineCashOrders,
+  updatePOSOrderIntake,
 } from "@/lib/api";
 import { calculateEstimatedTotals, formatIDR } from "@/lib/format";
 import {
@@ -90,6 +94,9 @@ export function POSTerminalClient() {
   const [selectedTable, setSelectedTable] = useState<POSTableView | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [posDiscountInput, setPosDiscountInput] = useState("");
+  const [posManagerPin, setPosManagerPin] = useState("");
+  const [togglingQRIntake, setTogglingQRIntake] = useState(false);
 
   // Modals & Notifications
   const [modifierProduct, setModifierProduct] = useState<ProductView | null>(
@@ -435,16 +442,65 @@ export function POSTerminalClient() {
     [cart]
   );
 
+  const posDiscountIDR = useMemo(() => {
+    const parsed = Number.parseInt(posDiscountInput.replace(/\D/g, ""), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return Math.min(parsed, cartSubtotalIDR);
+  }, [cartSubtotalIDR, posDiscountInput]);
+
+  const posDiscountNeedsManagerPin =
+    cartSubtotalIDR > 0 && posDiscountIDR * 100 > cartSubtotalIDR * 20;
+
+  const isAcceptingQROrders =
+    bootstrap?.settings.accepting_qr_orders !== false;
+
+  const handleToggleQROrderIntake = async () => {
+    if (!outletId || !accessToken || !isOnline || togglingQRIntake) return;
+    setTogglingQRIntake(true);
+    setErrorBanner(null);
+    const nextAccepting = !isAcceptingQROrders;
+    try {
+      const updatedSettings = await updatePOSOrderIntake(outletId, accessToken, {
+        accepting_qr_orders: nextAccepting,
+        pause_reason: nextAccepting
+          ? ""
+          : "Pemesanan QR dijeda sementara oleh kasir (dapur penuh).",
+      });
+      setBootstrap((prev) =>
+        prev
+          ? {
+              ...prev,
+              settings: updatedSettings,
+            }
+          : prev
+      );
+      showToast(
+        nextAccepting
+          ? "Pemesanan QR Pelanggan AKTIF kembali."
+          : "Pemesanan QR Pelanggan DIJEDA sementara."
+      );
+    } catch (err) {
+      setErrorBanner(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal mengubah status penerimaan pesanan QR."
+      );
+    } finally {
+      setTogglingQRIntake(false);
+    }
+  };
+
   const totals = useMemo(() => {
     const settings = bootstrap?.settings;
     return calculateEstimatedTotals({
       subtotalIDR: cartSubtotalIDR,
+      discountIDR: posDiscountIDR,
       serviceChargeBPS: settings?.service_charge_bps ?? 0,
       taxPB1BPS: settings?.tax_pb1_bps ?? 0,
       taxInclusive: settings?.tax_inclusive ?? false,
       roundingUnit: settings?.rounding_unit ?? 0,
     });
-  }, [cartSubtotalIDR, bootstrap?.settings]);
+  }, [cartSubtotalIDR, posDiscountIDR, bootstrap?.settings]);
 
   const handleHoldOpenBill = async () => {
     if (!outletId || !accessToken || cart.length === 0) return;
@@ -471,6 +527,11 @@ export function POSTerminalClient() {
           table_session_id: selectedTable?.active_session?.id ?? null,
           customer_name: customerName.trim(),
           customer_phone: customerPhone.trim(),
+          discount_idr: posDiscountIDR > 0 ? posDiscountIDR : undefined,
+          manager_pin:
+            posDiscountNeedsManagerPin && posManagerPin.trim()
+              ? posManagerPin.trim()
+              : undefined,
           items: cart.map((it) => ({
             product_id: it.product.id,
             quantity: it.quantity,
@@ -483,6 +544,8 @@ export function POSTerminalClient() {
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
+      setPosDiscountInput("");
+      setPosManagerPin("");
       await refreshOperationalState();
       showToast(
         `Open Bill ${order.order_number} dikirim ke KDS Dapur (${order.table_label || "Counter"}).`
@@ -580,6 +643,32 @@ export function POSTerminalClient() {
                 Print Agent: {printAgentOnline ? "Online" : "Terputus"}
               </span>
             </div>
+
+            {/* 1-Tap Pause / Resume Customer QR Orders */}
+            <button
+              type="button"
+              disabled={!isOnline || togglingQRIntake}
+              onClick={() => void handleToggleQROrderIntake()}
+              className={`flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition disabled:opacity-50 ${
+                isAcceptingQROrders
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  : "border-red-300 bg-red-100 text-red-900 hover:bg-red-200"
+              }`}
+              title="Jeda sementara atau aktifkan pesanan QR pelanggan saat dapur penuh"
+            >
+              {isAcceptingQROrders ? (
+                <PauseCircle className="h-4 w-4" />
+              ) : (
+                <PlayCircle className="h-4 w-4" />
+              )}
+              <span>
+                {togglingQRIntake
+                  ? "Menyimpan..."
+                  : isAcceptingQROrders
+                    ? "Order QR: Aktif"
+                    : "Order QR: DIJEDA"}
+              </span>
+            </button>
 
             {/* Shift Button */}
             <button
@@ -1063,6 +1152,50 @@ export function POSTerminalClient() {
 
           {/* Totals & Checkout Buttons */}
           <div className="space-y-3 border-t border-zinc-200 bg-slate-50 p-4">
+            {/* Manual Cashier Discount + Manager PIN Guard (>20%) */}
+            {cart.length > 0 ? (
+              <div className="space-y-2 rounded-lg border border-zinc-200 bg-white p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="pos-manual-discount"
+                    className="flex items-center gap-1 text-[11px] font-bold text-zinc-700"
+                  >
+                    <Tag className="h-3.5 w-3.5 text-brand-accent" />
+                    <span>Diskon Manual (Rp)</span>
+                  </label>
+                  <input
+                    id="pos-manual-discount"
+                    type="text"
+                    inputMode="numeric"
+                    value={posDiscountInput}
+                    onChange={(e) =>
+                      setPosDiscountInput(e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="0"
+                    className="h-9 w-28 rounded-md border border-zinc-300 bg-slate-50 px-2.5 text-right font-mono text-xs font-bold text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                {posDiscountNeedsManagerPin ? (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5">
+                    <span className="text-[11px] font-bold text-amber-950">
+                      Diskon &gt;20% butuh PIN Manajer:
+                    </span>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={posManagerPin}
+                      onChange={(e) =>
+                        setPosManagerPin(e.target.value.replace(/\D/g, ""))
+                      }
+                      placeholder="6 digit"
+                      className="h-8 w-24 rounded border border-amber-400 bg-white px-2 text-center font-mono text-xs font-bold tracking-widest text-zinc-900 focus:outline-none"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="space-y-1 text-xs text-zinc-600">
               <div className="flex justify-between">
                 <span>Subtotal</span>
@@ -1070,6 +1203,14 @@ export function POSTerminalClient() {
                   {formatIDR(totals.subtotalIDR)}
                 </span>
               </div>
+              {posDiscountIDR > 0 ? (
+                <div className="flex justify-between font-semibold text-emerald-700">
+                  <span>Diskon Kasir</span>
+                  <span className="font-mono tabular-nums">
+                    -{formatIDR(posDiscountIDR)}
+                  </span>
+                </div>
+              ) : null}
               {totals.serviceChargeIDR > 0 ? (
                 <div className="flex justify-between">
                   <span>Service Charge</span>
@@ -1168,6 +1309,12 @@ export function POSTerminalClient() {
           tableSessionId={selectedTable?.active_session?.id ?? null}
           customerName={customerName}
           customerPhone={customerPhone}
+          discountIDR={paymentModalOrder === "NEW_CART" ? posDiscountIDR : 0}
+          managerPin={
+            paymentModalOrder === "NEW_CART" && posDiscountNeedsManagerPin
+              ? posManagerPin
+              : ""
+          }
           totalDueIDR={
             paymentModalOrder === "NEW_CART"
               ? totals.grandTotalIDR
@@ -1183,6 +1330,8 @@ export function POSTerminalClient() {
               setCart([]);
               setCustomerName("");
               setCustomerPhone("");
+              setPosDiscountInput("");
+              setPosManagerPin("");
             }
             if (offlineRecord) {
               await refreshOfflineList();

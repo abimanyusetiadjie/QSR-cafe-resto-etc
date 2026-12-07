@@ -12,6 +12,71 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteDiningTableByOutlet = `-- name: DeleteDiningTableByOutlet :execrows
+UPDATE dining_tables
+SET is_active = FALSE, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE
+`
+
+type DeleteDiningTableByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteDiningTableByOutlet(ctx context.Context, arg DeleteDiningTableByOutletParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDiningTableByOutlet, arg.OutletID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePrinterByOutlet = `-- name: DeletePrinterByOutlet :execrows
+UPDATE printers
+SET is_active = FALSE, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE
+`
+
+type DeletePrinterByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeletePrinterByOutlet(ctx context.Context, arg DeletePrinterByOutletParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePrinterByOutlet, arg.OutletID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getCOGSOverviewByOutlet = `-- name: GetCOGSOverviewByOutlet :one
+SELECT
+    COALESCE(SUM(oi.quantity::bigint * COALESCE(p.cost_idr, 0)), 0)::bigint AS total_cogs_idr
+FROM order_items oi
+INNER JOIN orders o ON o.id = oi.order_id
+INNER JOIN products p ON p.id = oi.product_id
+WHERE oi.outlet_id = $1
+  AND oi.status = 'ACTIVE'
+  AND o.payment_status = 'PAID'
+  AND o.status NOT IN ('CANCELLED', 'EXPIRED')
+  AND o.created_at >= $2::timestamptz
+  AND o.created_at <= $3::timestamptz
+`
+
+type GetCOGSOverviewByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	FromTs   time.Time `json:"from_ts"`
+	ToTs     time.Time `json:"to_ts"`
+}
+
+func (q *Queries) GetCOGSOverviewByOutlet(ctx context.Context, arg GetCOGSOverviewByOutletParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getCOGSOverviewByOutlet, arg.OutletID, arg.FromTs, arg.ToTs)
+	var total_cogs_idr int64
+	err := row.Scan(&total_cogs_idr)
+	return total_cogs_idr, err
+}
+
 const getSalesOverviewByOutlet = `-- name: GetSalesOverviewByOutlet :one
 SELECT
     COUNT(*)::bigint AS total_orders,
@@ -54,6 +119,38 @@ func (q *Queries) GetSalesOverviewByOutlet(ctx context.Context, arg GetSalesOver
 		&i.TotalDiscountIdr,
 		&i.TotalServiceChargeIdr,
 		&i.TotalTaxPb1Idr,
+	)
+	return i, err
+}
+
+const getStaffByIDAndOutlet = `-- name: GetStaffByIDAndOutlet :one
+SELECT id, tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash, is_active, created_at, updated_at, vendor_id FROM users
+WHERE outlet_id = $1 AND id = $2
+LIMIT 1
+`
+
+type GetStaffByIDAndOutletParams struct {
+	OutletID *uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) GetStaffByIDAndOutlet(ctx context.Context, arg GetStaffByIDAndOutletParams) (User, error) {
+	row := q.db.QueryRow(ctx, getStaffByIDAndOutlet, arg.OutletID, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.AssignedStationID,
+		&i.FullName,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.ManagerPinHash,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.VendorID,
 	)
 	return i, err
 }
@@ -223,6 +320,142 @@ func (q *Queries) ListPaymentMethodBreakdownByOutlet(ctx context.Context, arg Li
 	return items, nil
 }
 
+const listStaffByOutlet = `-- name: ListStaffByOutlet :many
+SELECT
+    id,
+    tenant_id,
+    outlet_id,
+    assigned_station_id,
+    vendor_id,
+    full_name,
+    email,
+    role,
+    is_active,
+    (manager_pin_hash IS NOT NULL AND manager_pin_hash <> '')::boolean AS has_manager_pin,
+    created_at,
+    updated_at
+FROM users
+WHERE outlet_id = $1
+ORDER BY role ASC, full_name ASC
+`
+
+type ListStaffByOutletRow struct {
+	ID                uuid.UUID  `json:"id"`
+	TenantID          *uuid.UUID `json:"tenant_id"`
+	OutletID          *uuid.UUID `json:"outlet_id"`
+	AssignedStationID *uuid.UUID `json:"assigned_station_id"`
+	VendorID          *uuid.UUID `json:"vendor_id"`
+	FullName          string     `json:"full_name"`
+	Email             string     `json:"email"`
+	Role              string     `json:"role"`
+	IsActive          bool       `json:"is_active"`
+	HasManagerPin     bool       `json:"has_manager_pin"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
+func (q *Queries) ListStaffByOutlet(ctx context.Context, outletID *uuid.UUID) ([]ListStaffByOutletRow, error) {
+	rows, err := q.db.Query(ctx, listStaffByOutlet, outletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStaffByOutletRow{}
+	for rows.Next() {
+		var i ListStaffByOutletRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.OutletID,
+			&i.AssignedStationID,
+			&i.VendorID,
+			&i.FullName,
+			&i.Email,
+			&i.Role,
+			&i.IsActive,
+			&i.HasManagerPin,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTenantOutletsSummary = `-- name: ListTenantOutletsSummary :many
+SELECT
+    o.id,
+    o.name,
+    o.slug,
+    COALESCE(os.config->>'operation_mode', 'QSR_PAY_FIRST')::text AS operation_mode,
+    COUNT(ord.id) FILTER (
+        WHERE ord.payment_status = 'PAID'
+          AND ord.status NOT IN ('CANCELLED', 'EXPIRED')
+          AND ord.created_at >= $1::timestamptz
+          AND ord.created_at <= $2::timestamptz
+    )::bigint AS paid_orders,
+    COALESCE(SUM(ord.grand_total_idr) FILTER (
+        WHERE ord.payment_status = 'PAID'
+          AND ord.status NOT IN ('CANCELLED', 'EXPIRED')
+          AND ord.created_at >= $1::timestamptz
+          AND ord.created_at <= $2::timestamptz
+    ), 0)::bigint AS gross_sales_idr
+FROM outlets o
+LEFT JOIN outlet_settings os ON os.outlet_id = o.id
+LEFT JOIN orders ord ON ord.outlet_id = o.id
+WHERE o.tenant_id = $3
+  AND o.is_active = TRUE
+GROUP BY o.id, os.config
+ORDER BY o.created_at ASC
+`
+
+type ListTenantOutletsSummaryParams struct {
+	FromTs   time.Time `json:"from_ts"`
+	ToTs     time.Time `json:"to_ts"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+type ListTenantOutletsSummaryRow struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	Slug          string    `json:"slug"`
+	OperationMode string    `json:"operation_mode"`
+	PaidOrders    int64     `json:"paid_orders"`
+	GrossSalesIdr int64     `json:"gross_sales_idr"`
+}
+
+func (q *Queries) ListTenantOutletsSummary(ctx context.Context, arg ListTenantOutletsSummaryParams) ([]ListTenantOutletsSummaryRow, error) {
+	rows, err := q.db.Query(ctx, listTenantOutletsSummary, arg.FromTs, arg.ToTs, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTenantOutletsSummaryRow{}
+	for rows.Next() {
+		var i ListTenantOutletsSummaryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.OperationMode,
+			&i.PaidOrders,
+			&i.GrossSalesIdr,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTopProductsByOutlet = `-- name: ListTopProductsByOutlet :many
 SELECT
     oi.product_id,
@@ -311,15 +544,17 @@ SET
     sku = $6,
     name = $7,
     description = $8,
+    image_webp_url = CASE WHEN $16::text <> '' THEN $16::text ELSE image_webp_url END,
     price_idr = $9,
-    track_stock = $10,
-    daily_stock = $11,
-    is_available = $12,
-    is_upsell_recommended = $13,
-    sort_order = $14,
+    cost_idr = $10,
+    track_stock = $11,
+    daily_stock = $12,
+    is_available = $13,
+    is_upsell_recommended = $14,
+    sort_order = $15,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
 `
 
 type UpdateProductDetailsParams struct {
@@ -332,11 +567,13 @@ type UpdateProductDetailsParams struct {
 	Name                string     `json:"name"`
 	Description         string     `json:"description"`
 	PriceIdr            int64      `json:"price_idr"`
+	CostIdr             int64      `json:"cost_idr"`
 	TrackStock          bool       `json:"track_stock"`
 	DailyStock          int32      `json:"daily_stock"`
 	IsAvailable         bool       `json:"is_available"`
 	IsUpsellRecommended bool       `json:"is_upsell_recommended"`
 	SortOrder           int32      `json:"sort_order"`
+	ImageWebpUrl        string     `json:"image_webp_url"`
 }
 
 func (q *Queries) UpdateProductDetails(ctx context.Context, arg UpdateProductDetailsParams) (Product, error) {
@@ -350,11 +587,13 @@ func (q *Queries) UpdateProductDetails(ctx context.Context, arg UpdateProductDet
 		arg.Name,
 		arg.Description,
 		arg.PriceIdr,
+		arg.CostIdr,
 		arg.TrackStock,
 		arg.DailyStock,
 		arg.IsAvailable,
 		arg.IsUpsellRecommended,
 		arg.SortOrder,
+		arg.ImageWebpUrl,
 	)
 	var i Product
 	err := row.Scan(
@@ -374,6 +613,91 @@ func (q *Queries) UpdateProductDetails(ctx context.Context, arg UpdateProductDet
 		&i.IsUpsellRecommended,
 		&i.SortOrder,
 		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CostIdr,
+	)
+	return i, err
+}
+
+const updateStaffAccount = `-- name: UpdateStaffAccount :one
+UPDATE users
+SET
+    full_name = $3,
+    role = $4,
+    assigned_station_id = $5,
+    vendor_id = $6,
+    is_active = $7,
+    password_hash = CASE WHEN $8::text <> '' THEN $8::text ELSE password_hash END,
+    manager_pin_hash = CASE WHEN $9::text <> '' THEN $9::text ELSE manager_pin_hash END,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING
+    id,
+    tenant_id,
+    outlet_id,
+    assigned_station_id,
+    vendor_id,
+    full_name,
+    email,
+    role,
+    is_active,
+    (manager_pin_hash IS NOT NULL AND manager_pin_hash <> '')::boolean AS has_manager_pin,
+    created_at,
+    updated_at
+`
+
+type UpdateStaffAccountParams struct {
+	OutletID          *uuid.UUID `json:"outlet_id"`
+	ID                uuid.UUID  `json:"id"`
+	FullName          string     `json:"full_name"`
+	Role              string     `json:"role"`
+	AssignedStationID *uuid.UUID `json:"assigned_station_id"`
+	VendorID          *uuid.UUID `json:"vendor_id"`
+	IsActive          bool       `json:"is_active"`
+	NewPasswordHash   string     `json:"new_password_hash"`
+	NewManagerPinHash string     `json:"new_manager_pin_hash"`
+}
+
+type UpdateStaffAccountRow struct {
+	ID                uuid.UUID  `json:"id"`
+	TenantID          *uuid.UUID `json:"tenant_id"`
+	OutletID          *uuid.UUID `json:"outlet_id"`
+	AssignedStationID *uuid.UUID `json:"assigned_station_id"`
+	VendorID          *uuid.UUID `json:"vendor_id"`
+	FullName          string     `json:"full_name"`
+	Email             string     `json:"email"`
+	Role              string     `json:"role"`
+	IsActive          bool       `json:"is_active"`
+	HasManagerPin     bool       `json:"has_manager_pin"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
+func (q *Queries) UpdateStaffAccount(ctx context.Context, arg UpdateStaffAccountParams) (UpdateStaffAccountRow, error) {
+	row := q.db.QueryRow(ctx, updateStaffAccount,
+		arg.OutletID,
+		arg.ID,
+		arg.FullName,
+		arg.Role,
+		arg.AssignedStationID,
+		arg.VendorID,
+		arg.IsActive,
+		arg.NewPasswordHash,
+		arg.NewManagerPinHash,
+	)
+	var i UpdateStaffAccountRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.AssignedStationID,
+		&i.VendorID,
+		&i.FullName,
+		&i.Email,
+		&i.Role,
+		&i.IsActive,
+		&i.HasManagerPin,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

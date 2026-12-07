@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Plus, Store } from "lucide-react";
+import { CheckCircle2, Download, Plus, Store } from "lucide-react";
 import {
   ApiClientError,
   createAdminVendor,
   settleAdminFoodcourtVendor,
 } from "@/lib/api";
+import { downloadCSV } from "@/lib/csv";
 import { formatIDR } from "@/lib/format";
 import type { FoodcourtLedgerReport, FoodcourtVendor } from "@/lib/schemas";
 
@@ -85,6 +86,31 @@ export function AdminFoodcourtTab({
       setBusyVendorId(null);
     }
   };
+
+  function handleExportLedgerCSV() {
+    if (!ledger) return;
+    downloadCSV(
+      "laporan-bagi-hasil-foodcourt.csv",
+      [
+        "No Order",
+        "Tenant",
+        "Bruto (IDR)",
+        "Komisi (IDR)",
+        "Hak Net Tenant (IDR)",
+        "Status Settlement",
+        "Waktu",
+      ],
+      ledger.entries.map((entry) => [
+        entry.order_number,
+        entry.vendor_name,
+        entry.gross_amount_idr,
+        entry.commission_idr,
+        entry.net_vendor_idr,
+        entry.settlement_status,
+        new Date(entry.created_at).toLocaleString("id-ID"),
+      ])
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -175,11 +201,21 @@ export function AdminFoodcourtTab({
 
       {/* Per-Vendor Revenue Sharing Summary & Settlement */}
       <div className="rounded-xl border border-zinc-200 bg-white p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
             <Store className="h-4 w-4" />
             Rekap Bagi Hasil &amp; Pencairan per Tenant ({vendors.length} Tenant)
           </h3>
+          {ledger && ledger.entries.length > 0 ? (
+            <button
+              type="button"
+              onClick={handleExportLedgerCSV}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export CSV Ledger</span>
+            </button>
+          ) : null}
         </div>
 
         {!ledger || ledger.vendors.length === 0 ? (

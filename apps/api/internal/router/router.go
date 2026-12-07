@@ -25,30 +25,36 @@ import (
 	"qsr-o2o/api/internal/modules/outlet"
 	"qsr-o2o/api/internal/modules/payment"
 	"qsr-o2o/api/internal/modules/printing"
+	"qsr-o2o/api/internal/modules/promo"
 	"qsr-o2o/api/internal/modules/shift"
+	"qsr-o2o/api/internal/modules/staff"
+	"qsr-o2o/api/internal/modules/superadmin"
 	"qsr-o2o/api/internal/pkg/response"
 	"qsr-o2o/api/internal/ws"
 )
 
 // Dependencies wires all HTTP and WebSocket handlers into Chi v5.
 type Dependencies struct {
-	Config           *config.Config
-	Log              *slog.Logger
-	DBPool           *pgxpool.Pool
-	Redis            *redis.Client
-	OutletFinder     db.Querier
-	AuthHandler     *auth.Handler
-	OutletHandler   *outlet.Handler
-	CatalogHandler  *catalog.Handler
-	OrderHandler    *order.Handler
-	PaymentHandler  *payment.Handler
-	KitchenHandler  *kitchen.Handler
-	PrintingHandler *printing.Handler
-	ShiftHandler     *shift.Handler
-	CRMHandler       *crm.Handler
-	FoodcourtHandler *foodcourt.Handler
-	AnalyticsHandler *analytics.Handler
-	WSHandler        *ws.Handler
+	Config            *config.Config
+	Log               *slog.Logger
+	DBPool            *pgxpool.Pool
+	Redis             *redis.Client
+	OutletFinder      db.Querier
+	AuthHandler       *auth.Handler
+	OutletHandler     *outlet.Handler
+	CatalogHandler    *catalog.Handler
+	OrderHandler      *order.Handler
+	PaymentHandler    *payment.Handler
+	KitchenHandler    *kitchen.Handler
+	PrintingHandler   *printing.Handler
+	PromoHandler      *promo.Handler
+	ShiftHandler      *shift.Handler
+	CRMHandler        *crm.Handler
+	FoodcourtHandler  *foodcourt.Handler
+	AnalyticsHandler  *analytics.Handler
+	StaffHandler      *staff.Handler
+	SuperadminHandler *superadmin.Handler
+	WSHandler         *ws.Handler
 }
 
 // New builds the Chi v5 HTTP + WebSocket router.
@@ -70,10 +76,26 @@ func New(deps Dependencies) http.Handler {
 		})
 	}
 
-	// Standard HTTP REST routes with 30s timeout and structured JSON access logging.
+	// Static uploaded media files (product images) with long-lived public cache headers.
+	uploadDir := deps.Config.UploadDir
+	if uploadDir == "" {
+		uploadDir = "./uploads"
+	}
+	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir(uploadDir)))
+	r.Get("/uploads/*", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		fileServer.ServeHTTP(w, req)
+	})
+
+	// Standard HTTP REST routes with 30s timeout, Prometheus metrics, and structured JSON access logging.
+	metricsCollector := middleware.NewMetricsCollector()
 	r.Group(func(hr chi.Router) {
 		hr.Use(chimw.Timeout(30 * time.Second))
+		hr.Use(metricsCollector.Middleware)
 		hr.Use(middleware.RequestLogger(deps.Log))
+
+		hr.Get("/metrics", metricsCollector.Handler)
 
 		hr.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 			response.JSON(w, r, http.StatusOK, map[string]string{
@@ -141,6 +163,10 @@ func New(deps Dependencies) http.Handler {
 				pub.Get("/catalog", deps.CatalogHandler.PublicCatalog)
 				pub.With(publicOrderLimiter.Middleware).Post("/orders", deps.OrderHandler.CreatePublicOrder)
 				pub.Get("/orders/{order_number}", deps.OrderHandler.GetPublicOrder)
+				pub.Get("/table-bill", deps.OrderHandler.GetPublicTableBill)
+				if deps.PromoHandler != nil {
+					pub.With(loyaltyLimiter.Middleware).Post("/vouchers/validate", deps.PromoHandler.PublicValidate)
+				}
 				if deps.KitchenHandler != nil {
 					pub.Get("/queue-display", deps.KitchenHandler.PublicQueueDisplay)
 				}
@@ -167,6 +193,7 @@ func New(deps Dependencies) http.Handler {
 				or.Route("/pos", func(pos chi.Router) {
 					pos.Use(middleware.RequireRoles(deps.Log, "superadmin", "owner", "manager", "cashier"))
 					pos.Get("/bootstrap", deps.OutletHandler.POSBootstrap)
+					pos.Patch("/order-intake", deps.OutletHandler.UpdateOrderIntake)
 					pos.Get("/catalog", deps.CatalogHandler.POSCatalog)
 
 					if deps.ShiftHandler != nil {
@@ -211,12 +238,29 @@ func New(deps Dependencies) http.Handler {
 					adm.Post("/stations", deps.OutletHandler.CreateStation)
 					adm.Get("/tables", deps.OutletHandler.ListTables)
 					adm.Post("/tables", deps.OutletHandler.CreateTable)
+					adm.Delete("/tables/{table_id}", deps.OutletHandler.DeleteTable)
 
 					adm.Post("/categories", deps.CatalogHandler.CreateCategory)
+					adm.Put("/categories/{category_id}", deps.CatalogHandler.UpdateCategory)
+					adm.Delete("/categories/{category_id}", deps.CatalogHandler.DeleteCategory)
 					adm.Post("/products", deps.CatalogHandler.CreateProduct)
 					adm.Put("/products/{product_id}", deps.CatalogHandler.UpdateProduct)
 					adm.Delete("/products/{product_id}", deps.CatalogHandler.DeleteProduct)
 					adm.Patch("/products/{product_id}/stock", deps.CatalogHandler.UpdateProductStock)
+					adm.Put("/products/{product_id}/modifier-groups", deps.CatalogHandler.SetProductModifierGroups)
+					adm.Get("/modifier-groups", deps.CatalogHandler.ListModifierGroups)
+					adm.Post("/modifier-groups", deps.CatalogHandler.CreateModifierGroup)
+					adm.Delete("/modifier-groups/{group_id}", deps.CatalogHandler.DeleteModifierGroup)
+					adm.Post("/modifier-groups/{group_id}/modifiers", deps.CatalogHandler.CreateModifier)
+					adm.Patch("/modifiers/{modifier_id}", deps.CatalogHandler.ToggleModifierAvailability)
+					adm.Delete("/modifiers/{modifier_id}", deps.CatalogHandler.DeleteModifier)
+					adm.Post("/uploads/product-image", deps.CatalogHandler.UploadProductImage)
+
+					if deps.StaffHandler != nil {
+						adm.Get("/staff", deps.StaffHandler.List)
+						adm.Post("/staff", deps.StaffHandler.Create)
+						adm.Patch("/staff/{user_id}", deps.StaffHandler.Update)
+					}
 
 					if deps.FoodcourtHandler != nil {
 						adm.Get("/vendors", deps.FoodcourtHandler.ListVendors)
@@ -228,11 +272,18 @@ func New(deps Dependencies) http.Handler {
 					if deps.AnalyticsHandler != nil {
 						adm.Get("/reports/sales", deps.AnalyticsHandler.SalesReport)
 					}
+					if deps.PromoHandler != nil {
+						adm.Get("/vouchers", deps.PromoHandler.List)
+						adm.Post("/vouchers", deps.PromoHandler.Create)
+						adm.Put("/vouchers/{voucher_id}", deps.PromoHandler.Update)
+						adm.Delete("/vouchers/{voucher_id}", deps.PromoHandler.Delete)
+					}
 					if deps.PrintingHandler != nil {
 						adm.Get("/print-agents", deps.PrintingHandler.ListAgents)
 						adm.Post("/print-agents", deps.PrintingHandler.CreateAgent)
 						adm.Get("/printers", deps.PrintingHandler.ListPrinters)
 						adm.Post("/printers", deps.PrintingHandler.CreatePrinter)
+						adm.Delete("/printers/{printer_id}", deps.OutletHandler.DeletePrinter)
 						adm.Post("/printers/{printer_id}/test", deps.PrintingHandler.TestPrint)
 					}
 					if deps.CRMHandler != nil {
@@ -246,6 +297,36 @@ func New(deps Dependencies) http.Handler {
 					adm.Get("/reports/voids", deps.OrderHandler.ListVoidAudits)
 				})
 			})
+
+			// Multi-Outlet Owner Branch Switcher & Combined Summary
+			if deps.AnalyticsHandler != nil {
+				api.Route("/owner", func(ow chi.Router) {
+					ow.Use(middleware.RequireAuth(deps.Config.JWTAccessSecret, deps.Log))
+					ow.Use(middleware.RequireRoles(deps.Log, "superadmin", "owner"))
+					ow.Get("/outlets", deps.AnalyticsHandler.OwnerOutletsSummary)
+				})
+			}
+
+			// Dedicated Food Court Vendor Booth Portal (strict vendor_id scope)
+			if deps.FoodcourtHandler != nil {
+				api.Route("/vendor", func(vr chi.Router) {
+					vr.Use(middleware.RequireAuth(deps.Config.JWTAccessSecret, deps.Log))
+					vr.Use(middleware.RequireRoles(deps.Log, "vendor"))
+					vr.Get("/dashboard", deps.FoodcourtHandler.VendorDashboard)
+					vr.Patch("/products/{product_id}/stock", deps.FoodcourtHandler.VendorUpdateProductStock)
+				})
+			}
+
+			// SaaS Superadmin Platform Routes
+			if deps.SuperadminHandler != nil {
+				api.Route("/superadmin", func(sa chi.Router) {
+					sa.Use(middleware.RequireAuth(deps.Config.JWTAccessSecret, deps.Log))
+					sa.Use(middleware.RequireRoles(deps.Log, "superadmin"))
+					sa.Get("/overview", deps.SuperadminHandler.Overview)
+					sa.Post("/tenants", deps.SuperadminHandler.CreateTenant)
+					sa.Post("/outlets", deps.SuperadminHandler.OnboardOutlet)
+				})
+			}
 		})
 	})
 

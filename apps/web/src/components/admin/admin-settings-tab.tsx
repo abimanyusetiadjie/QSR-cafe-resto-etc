@@ -11,12 +11,15 @@ import {
   QrCode,
   Save,
   Settings2,
+  Trash2,
 } from "lucide-react";
 import {
   ApiClientError,
   createAdminPrintAgent,
   createAdminPrinter,
   createAdminTable,
+  deleteAdminPrinter,
+  deleteAdminTable,
   testAdminWaha,
   triggerAdminTestPrint,
   updateAdminSettings,
@@ -288,6 +291,38 @@ export function AdminSettingsTab({
     }
   };
 
+  const handleDeletePrinter = async (printerId: string, printerName: string) => {
+    setBusySection(`DEL_PRINTER_${printerId}`);
+    setErrorMsg(null);
+    try {
+      await deleteAdminPrinter(outletId, printerId, accessToken);
+      await onRefresh();
+      onToast(`Printer "${printerName}" dihapus.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal menghapus printer."
+      );
+    } finally {
+      setBusySection(null);
+    }
+  };
+
+  const handleDeleteTable = async (tableId: string, tableLabel: string) => {
+    setBusySection(`DEL_TABLE_${tableId}`);
+    setErrorMsg(null);
+    try {
+      await deleteAdminTable(outletId, tableId, accessToken);
+      await onRefresh();
+      onToast(`Meja "${tableLabel}" dihapus.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal menghapus meja."
+      );
+    } finally {
+      setBusySection(null);
+    }
+  };
+
   const handleDownloadTableQR = async (table: DiningTable) => {
     if (typeof window === "undefined" || !outletSlug) return;
     const qrUrl = `${window.location.origin}/o/${encodeURIComponent(outletSlug)}?table_token=${encodeURIComponent(table.static_qr_token)}`;
@@ -454,9 +489,140 @@ export function AdminSettingsTab({
                 className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Nilai Tukar 1 Poin WA (IDR)
+              </label>
+              <input
+                type="number"
+                min={10}
+                max={10000}
+                step={10}
+                value={settings.loyalty_redeem_idr_per_point ?? 100}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          loyalty_redeem_idr_per_point: Math.max(
+                            10,
+                            Number.parseInt(e.target.value, 10) || 100
+                          ),
+                        }
+                      : prev
+                  )
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Jam Buka (HH:MM)
+              </label>
+              <input
+                type="time"
+                value={settings.operating_hours?.open_time ?? "08:00"}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          operating_hours: {
+                            enabled: prev.operating_hours?.enabled ?? false,
+                            open_time: e.target.value || "08:00",
+                            close_time: prev.operating_hours?.close_time ?? "22:00",
+                          },
+                        }
+                      : prev
+                  )
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Jam Tutup (HH:MM)
+              </label>
+              <input
+                type="time"
+                value={settings.operating_hours?.close_time ?? "22:00"}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          operating_hours: {
+                            enabled: prev.operating_hours?.enabled ?? false,
+                            open_time: prev.operating_hours?.open_time ?? "08:00",
+                            close_time: e.target.value || "22:00",
+                          },
+                        }
+                      : prev
+                  )
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-bold text-zinc-700">
+                Alasan Jeda Order QR (tampil di HP pelanggan saat Order QR dijeda)
+              </label>
+              <input
+                type="text"
+                value={settings.pause_reason ?? ""}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev ? { ...prev, pause_reason: e.target.value } : prev
+                  )
+                }
+                placeholder="Contoh: Dapur sedang penuh, coba kembali dalam 15 menit."
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-5 text-xs font-semibold text-zinc-700">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={settings.accepting_qr_orders !== false}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev
+                      ? { ...prev, accepting_qr_orders: e.target.checked }
+                      : prev
+                  )
+                }
+                className="h-4 w-4 accent-zinc-900"
+              />
+              Terima Pesanan QR Pelanggan (Uncheck untuk Jeda / Pause)
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={settings.operating_hours?.enabled ?? false}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          operating_hours: {
+                            enabled: e.target.checked,
+                            open_time: prev.operating_hours?.open_time ?? "08:00",
+                            close_time: prev.operating_hours?.close_time ?? "22:00",
+                          },
+                        }
+                      : prev
+                  )
+                }
+                className="h-4 w-4 accent-zinc-900"
+              />
+              Terapkan Jam Operasional Otomatis
+            </label>
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -736,14 +902,25 @@ export function AdminSettingsTab({
                     {pr.connection_target}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={busySection === `PRINT_${pr.id}`}
-                  onClick={() => void handleTestPrint(pr.id, pr.name)}
-                  className="min-h-9 rounded-lg border border-zinc-900 bg-white px-2.5 text-[11px] font-bold text-zinc-900 hover:bg-zinc-100"
-                >
-                  Test Print
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busySection === `PRINT_${pr.id}`}
+                    onClick={() => void handleTestPrint(pr.id, pr.name)}
+                    className="min-h-9 rounded-lg border border-zinc-900 bg-white px-2.5 text-[11px] font-bold text-zinc-900 hover:bg-zinc-100"
+                  >
+                    Test Print
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busySection === `DEL_PRINTER_${pr.id}`}
+                    aria-label={`Hapus printer ${pr.name}`}
+                    onClick={() => void handleDeletePrinter(pr.id, pr.name)}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -902,13 +1079,24 @@ export function AdminSettingsTab({
                   {t.area} &middot; {t.capacity} kursi &middot; {t.code}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleDownloadTableQR(t)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-zinc-900 bg-white px-2.5 text-[11px] font-bold text-zinc-900 hover:bg-zinc-100"
-              >
-                <Download className="h-3.5 w-3.5" /> QR PNG
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadTableQR(t)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-zinc-900 bg-white px-2.5 text-[11px] font-bold text-zinc-900 hover:bg-zinc-100"
+                >
+                  <Download className="h-3.5 w-3.5" /> QR PNG
+                </button>
+                <button
+                  type="button"
+                  disabled={busySection === `DEL_TABLE_${t.id}`}
+                  aria-label={`Hapus meja ${t.label}`}
+                  onClick={() => void handleDeleteTable(t.id, t.label)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

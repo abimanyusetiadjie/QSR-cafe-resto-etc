@@ -1,0 +1,173 @@
+# Split-Architecture Backend Stack (Optimized for 1 GB Free RAM VPS)
+# Frontend Next.js (apps/web) runs on Vercel; this VPS hosts ONLY:
+#   PostgreSQL 17 (tuned) + Redis 8 (tuned) + Go API + Go Worker + Caddy HTTPS
+#
+# Expected steady-state RAM usage: ~200 MB – 300 MB (hard cap sum: ~668 MB)
+#
+# Usage:
+#   cp deploy/.env.vps-api.example deploy/.env.vps-api
+#   # Edit deploy/.env.vps-api with real secrets, API_DOMAIN_NAME & CORS_ALLOWED_ORIGINS
+#   sudo bash deploy/scripts/setup-vps-swap.sh
+#   docker compose -f deploy/docker-compose.vps-api.yml --env-file deploy/.env.vps-api up -d --build
+
+name: qsr-o2o-api
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 220m
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qsr_prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-qsr_o2o}
+      TZ: Asia/Jakarta
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=64MB"
+      - "-c"
+      - "effective_cache_size=256MB"
+      - "-c"
+      - "work_mem=2MB"
+      - "-c"
+      - "maintenance_work_mem=32MB"
+      - "-c"
+      - "max_connections=40"
+      - "-c"
+      - "wal_buffers=4MB"
+    volumes:
+      - pg_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qsr_prod} -d ${POSTGRES_DB:-qsr_o2o}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    mem_limit: 96m
+    logging: *default-logging
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "64mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+      args:
+        GO_BUILD_PARALLELISM: "1"
+    restart: unless-stopped
+    mem_limit: 192m
+    logging: *default-logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      API_PORT: 8080
+      GOMEMLIMIT: 128MiB
+      GOGC: "50"
+      DATABASE_URL: postgres://${POSTGRES_USER:-qsr_prod}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-qsr_o2o}?sslmode=disable
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      ENCRYPTION_MASTER_KEY_HEX: ${ENCRYPTION_MASTER_KEY_HEX:?ENCRYPTION_MASTER_KEY_HEX is required}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_prod_data:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+      args:
+        GO_BUILD_PARALLELISM: "1"
+    command: ["/app/worker"]
+    restart: unless-stopped
+    mem_limit: 96m
+    logging: *default-logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      GOMEMLIMIT: 64MiB
+      GOGC: "50"
+      DATABASE_URL: postgres://${POSTGRES_USER:-qsr_prod}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-qsr_o2o}?sslmode=disable
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      ENCRYPTION_MASTER_KEY_HEX: ${ENCRYPTION_MASTER_KEY_HEX}
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *default-logging
+    depends_on:
+      - api
+    environment:
+      API_DOMAIN_NAME: ${API_DOMAIN_NAME:?API_DOMAIN_NAME is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.api:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - internal
+
+volumes:
+  pg_prod_data:
+  redis_prod_data:
+  uploads_prod_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    driver: bridge

@@ -6,37 +6,48 @@ import { useRouter } from "next/navigation";
 import {
   BarChart3,
   BookOpen,
+  Building2,
   FileSpreadsheet,
   LogOut,
   Monitor,
   Receipt,
   RefreshCw,
   Settings2,
+  Shield,
   Store,
+  Tag,
+  Users,
 } from "lucide-react";
 import {
   ApiClientError,
   fetchAdminFoodcourtLedger,
+  fetchAdminModifierGroups,
   fetchAdminPaymentConfigs,
   fetchAdminPrintAgents,
   fetchAdminPrinters,
   fetchAdminSalesReport,
   fetchAdminSettings,
   fetchAdminShiftReport,
+  fetchAdminStaff,
   fetchAdminStations,
   fetchAdminTables,
   fetchAdminVendors,
   fetchAdminVoidAudits,
+  fetchAdminVouchers,
   fetchAdminWahaConfig,
+  fetchOwnerMultiOutlets,
   fetchPOSBootstrap,
   fetchPOSCatalog,
 } from "@/lib/api";
+import { formatIDR } from "@/lib/format";
 import type {
   DiningTable,
   FoodcourtLedgerReport,
   FoodcourtVendor,
   KitchenStation,
+  ModifierGroup,
   OutletSettings,
+  OwnerMultiOutletSummary,
   PaymentConfigSummary,
   PrintAgentView,
   PrinterView,
@@ -44,7 +55,9 @@ import type {
   PublicCatalog,
   SalesReport,
   ShiftReportRow,
+  StaffMember,
   VoidAuditRow,
+  VoucherView,
   WahaConfigSummary,
 } from "@/lib/schemas";
 import { useAuthStore } from "@/stores/auth-store";
@@ -52,8 +65,17 @@ import { AdminAnalyticsTab } from "./admin-analytics-tab";
 import { AdminCatalogTab, AdminReportsTab } from "./admin-catalog-reports-tab";
 import { AdminFoodcourtTab } from "./admin-foodcourt-tab";
 import { AdminSettingsTab } from "./admin-settings-tab";
+import { AdminStaffTab } from "./admin-staff-tab";
+import { AdminVouchersTab } from "./admin-vouchers-tab";
 
-type AdminTab = "ANALYTICS" | "FOODCOURT" | "CATALOG" | "REPORTS" | "SETTINGS";
+type AdminTab =
+  | "ANALYTICS"
+  | "FOODCOURT"
+  | "CATALOG"
+  | "VOUCHERS"
+  | "STAFF"
+  | "REPORTS"
+  | "SETTINGS";
 
 export function AdminDashboardClient() {
   const router = useRouter();
@@ -82,6 +104,12 @@ export function AdminDashboardClient() {
   const [tables, setTables] = useState<DiningTable[]>([]);
   const [printAgents, setPrintAgents] = useState<PrintAgentView[]>([]);
   const [printers, setPrinters] = useState<PrinterView[]>([]);
+  const [modifierGroups, setModifierGroups] = useState<ModifierGroup[]>([]);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [vouchers, setVouchers] = useState<VoucherView[]>([]);
+  const [ownerSummary, setOwnerSummary] =
+    useState<OwnerMultiOutletSummary | null>(null);
+  const [selectedOutletId, setSelectedOutletId] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
@@ -96,10 +124,18 @@ export function AdminDashboardClient() {
     hydrate();
   }, [hydrate]);
 
-  const outletId = user?.outlet_id ?? null;
+  const outletId = selectedOutletId ?? user?.outlet_id ?? null;
 
   useEffect(() => {
     if (!hydrated) return;
+    if (user?.role === "vendor") {
+      router.replace("/vendor");
+      return;
+    }
+    if (user?.role === "superadmin" && !outletId) {
+      router.replace("/superadmin");
+      return;
+    }
     if (!accessToken || !user || !outletId) {
       router.replace("/login?next=/admin");
       return;
@@ -110,6 +146,28 @@ export function AdminDashboardClient() {
       router.replace("/pos");
     }
   }, [hydrated, accessToken, user, outletId, router]);
+
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !accessToken ||
+      !user ||
+      (user.role !== "owner" && user.role !== "superadmin")
+    ) {
+      return;
+    }
+    let cancelled = false;
+    fetchOwnerMultiOutlets(accessToken)
+      .then((res) => {
+        if (!cancelled) setOwnerSummary(res);
+      })
+      .catch(() => {
+        // Non-blocking: single-outlet mode still works cleanly.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, hydrated, user]);
 
   const loadAll = useCallback(
     async (daysOverride?: 1 | 7 | 30) => {
@@ -138,6 +196,9 @@ export function AdminDashboardClient() {
           tableRes,
           agentRes,
           printerRes,
+          modGroupsRes,
+          staffRes,
+          voucherRes,
         ] = await Promise.all([
           fetchPOSBootstrap(outletId, accessToken),
           fetchPOSCatalog(outletId, accessToken),
@@ -159,6 +220,9 @@ export function AdminDashboardClient() {
           fetchAdminTables(outletId, accessToken),
           fetchAdminPrintAgents(outletId, accessToken),
           fetchAdminPrinters(outletId, accessToken),
+          fetchAdminModifierGroups(outletId, accessToken),
+          fetchAdminStaff(outletId, accessToken),
+          fetchAdminVouchers(outletId, accessToken),
         ]);
         setBootstrap(boot);
         setCatalog(cat);
@@ -174,6 +238,9 @@ export function AdminDashboardClient() {
         setTables(tableRes);
         setPrintAgents(agentRes);
         setPrinters(printerRes);
+        setModifierGroups(modGroupsRes);
+        setStaffList(staffRes);
+        setVouchers(voucherRes);
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) {
           clearSession();
@@ -245,6 +312,14 @@ export function AdminDashboardClient() {
             >
               <RefreshCw className="h-3.5 w-3.5" /> Segarkan
             </button>
+            {user?.role === "superadmin" ? (
+              <Link
+                href="/superadmin"
+                className="flex min-h-10 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-orange-800 hover:bg-orange-100"
+              >
+                <Shield className="h-4 w-4" /> Superadmin
+              </Link>
+            ) : null}
             <Link
               href="/pos"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
@@ -283,6 +358,50 @@ export function AdminDashboardClient() {
       ) : null}
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
+        {/* Multi-Outlet Owner Branch Switcher & Combined GMV Strip */}
+        {ownerSummary && ownerSummary.outlets.length > 1 ? (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white">
+                <Building2 className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-zinc-900">
+                  Ringkasan Multi-Cabang Owner ({ownerSummary.outlets.length} Outlet)
+                </p>
+                <p className="text-xs text-zinc-500">
+                  Total GMV Gabungan:{" "}
+                  <span className="font-mono font-extrabold text-emerald-700 tabular-nums">
+                    {formatIDR(ownerSummary.combined_gross_sales_idr)}
+                  </span>{" "}
+                  &middot; {ownerSummary.combined_paid_orders} order lunas
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor="owner-branch-switcher"
+                className="text-xs font-bold text-zinc-600"
+              >
+                Cabang Aktif:
+              </label>
+              <select
+                id="owner-branch-switcher"
+                value={outletId ?? ""}
+                onChange={(e) => setSelectedOutletId(e.target.value)}
+                className="min-h-10 rounded-lg border border-zinc-300 bg-slate-50 px-3 text-xs font-bold text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+              >
+                {ownerSummary.outlets.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name} ({o.operation_mode}) — {formatIDR(o.gross_sales_idr)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </section>
+        ) : null}
+
         {/* Section Tabs */}
         <nav
           aria-label="Navigasi Admin"
@@ -290,13 +409,23 @@ export function AdminDashboardClient() {
         >
           {(
             [
-              { id: "ANALYTICS", label: "Analitik Penjualan", icon: BarChart3 },
+              { id: "ANALYTICS", label: "Analitik & Laba", icon: BarChart3 },
               {
                 id: "FOODCOURT",
                 label: `Food Court & Bagi Hasil (${vendors.length})`,
                 icon: Store,
               },
-              { id: "CATALOG", label: "Katalog & Stok", icon: BookOpen },
+              { id: "CATALOG", label: "Katalog, HPP & Modifier", icon: BookOpen },
+              {
+                id: "VOUCHERS",
+                label: `Promo & Voucher (${vouchers.length})`,
+                icon: Tag,
+              },
+              {
+                id: "STAFF",
+                label: `Staf & PIN (${staffList.length})`,
+                icon: Users,
+              },
               {
                 id: "REPORTS",
                 label: "Laporan Shift & Void",
@@ -349,9 +478,37 @@ export function AdminDashboardClient() {
 
         {tab === "CATALOG" && outletId && accessToken ? (
           <AdminCatalogTab
+            key={`catalog-${outletId}`}
             outletId={outletId}
             accessToken={accessToken}
             catalog={catalog}
+            modifierGroups={modifierGroups}
+            stations={stations}
+            vendors={vendors}
+            onRefresh={() => loadAll()}
+            onToast={showToast}
+          />
+        ) : null}
+
+        {tab === "VOUCHERS" && outletId && accessToken ? (
+          <AdminVouchersTab
+            key={`vouchers-${outletId}`}
+            outletId={outletId}
+            accessToken={accessToken}
+            vouchers={vouchers}
+            onRefresh={() => loadAll()}
+            onToast={showToast}
+          />
+        ) : null}
+
+        {tab === "STAFF" && outletId && accessToken && user ? (
+          <AdminStaffTab
+            key={`staff-${outletId}`}
+            outletId={outletId}
+            accessToken={accessToken}
+            actorRole={user.role}
+            actorUserId={user.id}
+            staff={staffList}
             stations={stations}
             vendors={vendors}
             onRefresh={() => loadAll()}
@@ -365,6 +522,7 @@ export function AdminDashboardClient() {
 
         {tab === "SETTINGS" && outletId && accessToken ? (
           <AdminSettingsTab
+            key={`settings-${outletId}`}
             outletId={outletId}
             outletSlug={bootstrap?.outlet.slug ?? ""}
             accessToken={accessToken}

@@ -52,6 +52,7 @@ type ProductView struct {
 	Description         string              `json:"description"`
 	ImageWebPURL        string              `json:"image_webp_url"`
 	PriceIDR            int64               `json:"price_idr"`
+	CostIDR             int64               `json:"cost_idr"`
 	TrackStock          bool                `json:"track_stock"`
 	DailyStock          int32               `json:"daily_stock"`
 	IsAvailable         bool                `json:"is_available"`
@@ -101,7 +102,9 @@ type CreateProductInput struct {
 	SKU                 string     `json:"sku" validate:"max=40"`
 	Name                string     `json:"name" validate:"required,min=2,max=120"`
 	Description         string     `json:"description" validate:"max=400"`
+	ImageWebPURL        string     `json:"image_webp_url" validate:"max=500"`
 	PriceIDR            int64      `json:"price_idr" validate:"gte=0"`
+	CostIDR             int64      `json:"cost_idr" validate:"gte=0"`
 	TrackStock          bool       `json:"track_stock"`
 	DailyStock          int32      `json:"daily_stock" validate:"gte=0"`
 	IsAvailable         bool       `json:"is_available"`
@@ -312,6 +315,7 @@ func (s *Service) GetPublicCatalog(ctx context.Context, outletID uuid.UUID) (*Pu
 			Description:         p.Description,
 			ImageWebPURL:        p.ImageWebpUrl,
 			PriceIDR:            p.PriceIdr,
+			CostIDR:             p.CostIdr,
 			TrackStock:          p.TrackStock,
 			DailyStock:          p.DailyStock,
 			IsAvailable:         p.IsAvailable,
@@ -399,8 +403,9 @@ func (s *Service) CreateProduct(ctx context.Context, outletID uuid.UUID, in Crea
 		Sku:                 strings.TrimSpace(in.SKU),
 		Name:                strings.TrimSpace(in.Name),
 		Description:         strings.TrimSpace(in.Description),
-		ImageWebpUrl:        "",
+		ImageWebpUrl:        strings.TrimSpace(in.ImageWebPURL),
 		PriceIdr:            in.PriceIDR,
+		CostIdr:             in.CostIDR,
 		TrackStock:          in.TrackStock,
 		DailyStock:          in.DailyStock,
 		IsAvailable:         in.IsAvailable,
@@ -425,7 +430,9 @@ func (s *Service) UpdateProduct(ctx context.Context, outletID, productID uuid.UU
 		Sku:                 strings.TrimSpace(in.SKU),
 		Name:                strings.TrimSpace(in.Name),
 		Description:         strings.TrimSpace(in.Description),
+		ImageWebpUrl:        strings.TrimSpace(in.ImageWebPURL),
 		PriceIdr:            in.PriceIDR,
+		CostIdr:             in.CostIDR,
 		TrackStock:          in.TrackStock,
 		DailyStock:          in.DailyStock,
 		IsAvailable:         in.IsAvailable,
@@ -440,6 +447,48 @@ func (s *Service) UpdateProduct(ctx context.Context, outletID, productID uuid.UU
 	}
 	s.InvalidateCache(ctx, outletID)
 	return row, nil
+}
+
+// UpdateCategoryInput modifies a category's name, sort order, or active flag.
+type UpdateCategoryInput struct {
+	Name      string `json:"name" validate:"required,min=2,max=80"`
+	SortOrder int32  `json:"sort_order"`
+	IsActive  bool   `json:"is_active"`
+}
+
+// UpdateCategory updates an existing category and invalidates Redis catalog cache.
+func (s *Service) UpdateCategory(ctx context.Context, outletID, categoryID uuid.UUID, in UpdateCategoryInput) (db.Category, error) {
+	row, err := s.queries.UpdateCategoryByOutlet(ctx, db.UpdateCategoryByOutletParams{
+		OutletID:  outletID,
+		ID:        categoryID,
+		Name:      strings.TrimSpace(in.Name),
+		SortOrder: in.SortOrder,
+		IsActive:  in.IsActive,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return db.Category{}, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Kategori tidak ditemukan.", nil, err)
+		}
+		return db.Category{}, fmt.Errorf("catalog.UpdateCategory: %w", err)
+	}
+	s.InvalidateCache(ctx, outletID)
+	return row, nil
+}
+
+// DeleteCategory deactivates a category and invalidates Redis catalog cache.
+func (s *Service) DeleteCategory(ctx context.Context, outletID, categoryID uuid.UUID) error {
+	affected, err := s.queries.DeleteCategoryByOutlet(ctx, db.DeleteCategoryByOutletParams{
+		OutletID: outletID,
+		ID:       categoryID,
+	})
+	if err != nil {
+		return fmt.Errorf("catalog.DeleteCategory: %w", err)
+	}
+	if affected == 0 {
+		return response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Kategori tidak ditemukan.", nil, nil)
+	}
+	s.InvalidateCache(ctx, outletID)
+	return nil
 }
 
 // DeleteProduct soft-deletes a product for outletID and invalidates catalog cache.

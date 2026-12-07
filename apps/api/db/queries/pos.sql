@@ -172,3 +172,12 @@ WHERE outlet_id = $1
   AND table_session_id = $2
   AND status IN ('OPEN', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'READY')
 ORDER BY created_at ASC;
+
+-- name: ListActiveUnpaidOrdersByTableID :many
+SELECT * FROM orders
+WHERE outlet_id = $1
+  AND table_id = $2
+  AND billing_mode = 'OPEN_BILL'
+  AND payment_status <> 'PAID'
+  AND status IN ('OPEN', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'READY')
+ORDER BY created_at ASC;

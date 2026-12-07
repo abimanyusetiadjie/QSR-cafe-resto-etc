@@ -169,6 +169,84 @@ func (s *Service) AwardLoyaltyPointsTx(
 	return earned, updated.PointsBalance, nil
 }
 
+// RedeemLoyaltyPointsTx atomically deducts loyalty points inside pgx.Tx and computes the exact IDR discount.
+func (s *Service) RedeemLoyaltyPointsTx(
+	ctx context.Context,
+	qtx *db.Queries,
+	tenantID, outletID uuid.UUID,
+	orderID *uuid.UUID,
+	rawPhone string,
+	pointsToRedeem int64,
+	idrPerPoint int64,
+	maxDiscountIDR int64,
+) (redeemedPoints int64, discountIDR int64, customerID *uuid.UUID, err error) {
+	if pointsToRedeem <= 0 {
+		return 0, 0, nil, nil
+	}
+	if idrPerPoint <= 0 {
+		idrPerPoint = 100
+	}
+	normPhone, ok := validator.NormalizeIndonesianPhone(rawPhone)
+	if !ok {
+		return 0, 0, nil, response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Nomor WhatsApp valid wajib diisi untuk menukar poin loyalitas.", nil, nil)
+	}
+
+	cust, err := qtx.GetCustomerByTenantAndPhone(ctx, db.GetCustomerByTenantAndPhoneParams{
+		TenantID:  tenantID,
+		PhoneE164: normPhone,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, 0, nil, response.NewAppError(http.StatusUnprocessableEntity, "INSUFFICIENT_POINTS", "Nomor WhatsApp Anda belum memiliki saldo poin.", nil, err)
+		}
+		return 0, 0, nil, fmt.Errorf("crm.RedeemLoyaltyPointsTx: lookup customer: %w", err)
+	}
+
+	// Cap points so customer never over-burns points beyond remaining bill amount.
+	if maxDiscountIDR > 0 {
+		maxUsefulPoints := (maxDiscountIDR + idrPerPoint - 1) / idrPerPoint
+		if pointsToRedeem > maxUsefulPoints {
+			pointsToRedeem = maxUsefulPoints
+		}
+	}
+	if pointsToRedeem <= 0 {
+		return 0, 0, nil, nil
+	}
+
+	if _, err := qtx.DecrementCustomerPointsAtomic(ctx, db.DecrementCustomerPointsAtomicParams{
+		CustomerID: cust.ID,
+		Points:     pointsToRedeem,
+	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, 0, nil, response.NewAppError(
+				http.StatusUnprocessableEntity,
+				"INSUFFICIENT_POINTS",
+				fmt.Sprintf("Saldo poin tidak mencukupi (tersedia %d poin).", cust.PointsBalance),
+				map[string]any{"available_points": cust.PointsBalance},
+				err,
+			)
+		}
+		return 0, 0, nil, fmt.Errorf("crm.RedeemLoyaltyPointsTx: deduct points: %w", err)
+	}
+
+	if _, err := qtx.InsertPointLedger(ctx, db.InsertPointLedgerParams{
+		OutletID:    outletID,
+		CustomerID:  cust.ID,
+		OrderID:     orderID,
+		DeltaPoints: -pointsToRedeem,
+		Reason:      "REDEEM",
+	}); err != nil {
+		return 0, 0, nil, fmt.Errorf("crm.RedeemLoyaltyPointsTx: insert redeem ledger: %w", err)
+	}
+
+	disc := pointsToRedeem * idrPerPoint
+	if maxDiscountIDR > 0 && disc > maxDiscountIDR {
+		disc = maxDiscountIDR
+	}
+	cid := cust.ID
+	return pointsToRedeem, disc, &cid, nil
+}
+
 // GetPublicLoyaltyByPhone returns current points and history for a guest phone number.
 func (s *Service) GetPublicLoyaltyByPhone(ctx context.Context, slug, rawPhone string) (*PublicLoyaltyResponse, error) {
 	normPhone, ok := validator.NormalizeIndonesianPhone(rawPhone)

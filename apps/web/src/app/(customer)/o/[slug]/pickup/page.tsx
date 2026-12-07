@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CustomerErrorState } from "@/components/customer/customer-error-state";
 import { CustomerMenuClient } from "@/components/customer/customer-menu-client";
 import { ApiClientError, fetchOutletBootstrap, fetchOutletCatalog } from "@/lib/api";
 
@@ -26,23 +26,15 @@ export default async function CustomerPickupPage({ params }: PickupPageProps) {
     const message =
       err instanceof ApiClientError
         ? err.message
-        : "Tidak dapat terhubung ke backend API Go (http://localhost:8080).";
+        : "Tidak dapat terhubung ke server menu saat ini. Periksa koneksi internet Anda lalu coba muat ulang.";
 
     return (
-      <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-4 py-12">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-6 text-center">
-          <h1 className="text-lg font-bold text-text-primary">Halaman Pick-up Belum Tersedia</h1>
-          <p className="mt-2 text-sm text-text-secondary">{message}</p>
-          <div className="mt-5">
-            <Link
-              href="/"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-primary px-5 text-sm font-semibold text-white"
-            >
-              Kembali ke Beranda
-            </Link>
-          </div>
-        </div>
-      </main>
+      <CustomerErrorState
+        title="Halaman Pick-up Belum Tersedia"
+        message={message}
+        backHref="/"
+        backLabel="Kembali ke Beranda"
+      />
     );
   }
 }

@@ -30,6 +30,7 @@ type Claims struct {
 	TenantID          *uuid.UUID `json:"tid,omitempty"`
 	OutletID          *uuid.UUID `json:"oid,omitempty"`
 	AssignedStationID *uuid.UUID `json:"sid,omitempty"`
+	VendorID          *uuid.UUID `json:"vid,omitempty"`
 	Role              string     `json:"role"`
 	Email             string     `json:"email"`
 	jwt.RegisteredClaims

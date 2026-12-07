@@ -3,31 +3,43 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Award,
+  Check,
   Clock,
   CreditCard,
   Minus,
+  Pencil,
   Plus,
   ShoppingBag,
   Sparkles,
+  Tag,
   Trash2,
   User,
   Utensils,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { ApiClientError, createPublicOrder } from "@/lib/api";
+import {
+  ApiClientError,
+  createPublicOrder,
+  fetchPublicLoyalty,
+  validatePublicVoucher,
+} from "@/lib/api";
 import { calculateEstimatedTotals, formatIDR } from "@/lib/format";
 import { resolveProductImage } from "@/lib/menu-visuals";
 import {
   checkoutFormSchema,
   type ProductView,
   type PublicBootstrap,
+  type PublicLoyalty,
+  type ValidateVoucherResponse,
 } from "@/lib/schemas";
 import {
   loadGuestProfile,
   saveGuestProfile,
   saveLastActiveOrder,
   useCartStore,
+  type CartLineItem,
 } from "@/stores/cart-store";
 
 interface CheckoutDrawerProps {
@@ -38,6 +50,7 @@ interface CheckoutDrawerProps {
   upsellProducts: ProductView[];
   onClose: () => void;
   onPickUpsell: (product: ProductView) => void;
+  onEditItem?: (item: CartLineItem) => void;
 }
 
 function generateIdempotencyKey(): string {
@@ -63,6 +76,7 @@ export function CheckoutDrawer({
   upsellProducts,
   onClose,
   onPickUpsell,
+  onEditItem,
 }: CheckoutDrawerProps) {
   const router = useRouter();
   const items = useCartStore((s) => s.items);
@@ -80,6 +94,27 @@ export function CheckoutDrawer({
   );
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Tier 1 Commercial: Voucher & Loyalty Point Redemption
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] =
+    useState<ValidateVoucherResponse | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
+
+  const [loyaltyProfile, setLoyaltyProfile] = useState<PublicLoyalty | null>(
+    null
+  );
+  const [loyaltyBusy, setLoyaltyBusy] = useState(false);
+  const [loyaltyMsg, setLoyaltyMsg] = useState<string | null>(null);
+  const [redeemPoints, setRedeemPoints] = useState<number>(0);
+
+  const isStoreOpen = bootstrap.store_status?.is_open !== false;
+  const idrPerPoint =
+    bootstrap.settings.loyalty_redeem_idr_per_point &&
+    bootstrap.settings.loyalty_redeem_idr_per_point > 0
+      ? bootstrap.settings.loyalty_redeem_idr_per_point
+      : 100;
 
   useEffect(() => {
     const saved = loadGuestProfile();
@@ -124,17 +159,104 @@ export function CheckoutDrawer({
     [items]
   );
 
+  const voucherDiscountIDR = useMemo(() => {
+    if (!appliedVoucher?.valid || !appliedVoucher.voucher) return 0;
+    const v = appliedVoucher.voucher;
+    if (subtotalIDR < v.min_order_idr) return 0;
+    if (v.discount_type === "PERCENT") {
+      let disc = Math.floor((subtotalIDR * v.discount_value) / 10000);
+      if (v.max_discount_idr > 0 && disc > v.max_discount_idr) {
+        disc = v.max_discount_idr;
+      }
+      return Math.min(subtotalIDR, Math.max(0, disc));
+    }
+    return Math.min(subtotalIDR, Math.max(0, v.discount_value));
+  }, [appliedVoucher, subtotalIDR]);
+
+  const remainingAfterVoucherIDR = Math.max(0, subtotalIDR - voucherDiscountIDR);
+  const maxRedeemablePoints = useMemo(() => {
+    if (!loyaltyProfile || loyaltyProfile.points_balance <= 0) return 0;
+    const maxByTotal = Math.floor(remainingAfterVoucherIDR / idrPerPoint);
+    return Math.max(0, Math.min(loyaltyProfile.points_balance, maxByTotal));
+  }, [idrPerPoint, loyaltyProfile, remainingAfterVoucherIDR]);
+
+  const effectiveRedeemPoints = Math.min(redeemPoints, maxRedeemablePoints);
+  const loyaltyDiscountIDR = effectiveRedeemPoints * idrPerPoint;
+  const totalDiscountIDR = Math.min(
+    subtotalIDR,
+    voucherDiscountIDR + loyaltyDiscountIDR
+  );
+
   const totals = useMemo(
     () =>
       calculateEstimatedTotals({
         subtotalIDR,
+        discountIDR: totalDiscountIDR,
         serviceChargeBPS: bootstrap.settings.service_charge_bps,
         taxPB1BPS: bootstrap.settings.tax_pb1_bps,
         taxInclusive: bootstrap.settings.tax_inclusive,
         roundingUnit: bootstrap.settings.rounding_unit,
       }),
-    [bootstrap.settings, subtotalIDR]
+    [bootstrap.settings, subtotalIDR, totalDiscountIDR]
   );
+
+  async function handleApplyVoucher(codeOverride?: string) {
+    const code = (codeOverride ?? voucherInput).trim().toUpperCase();
+    if (!code || voucherBusy) return;
+    setVoucherBusy(true);
+    setVoucherMsg(null);
+    try {
+      const res = await validatePublicVoucher(bootstrap.outlet.slug, {
+        code,
+        subtotal_idr: subtotalIDR,
+      });
+      if (!res.valid) {
+        setAppliedVoucher(null);
+        setVoucherMsg(res.message || "Kode promo tidak dapat digunakan.");
+      } else {
+        setVoucherInput(code);
+        setAppliedVoucher(res);
+        setVoucherMsg(null);
+      }
+    } catch (err) {
+      setAppliedVoucher(null);
+      setVoucherMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal memvalidasi kode promo."
+      );
+    } finally {
+      setVoucherBusy(false);
+    }
+  }
+
+  async function handleCheckLoyaltyPoints() {
+    const cleaned = customerPhone.trim();
+    if (!cleaned) {
+      setLoyaltyMsg("Masukkan nomor WhatsApp di bagian Data Pemesan dulu.");
+      return;
+    }
+    setLoyaltyBusy(true);
+    setLoyaltyMsg(null);
+    try {
+      const res = await fetchPublicLoyalty(bootstrap.outlet.slug, cleaned);
+      setLoyaltyProfile(res);
+      if (res.points_balance <= 0) {
+        setRedeemPoints(0);
+        setLoyaltyMsg("Saldo poin WA Anda masih 0. Belanja untuk mulai kumpulkan poin!");
+      }
+    } catch (err) {
+      setLoyaltyProfile(null);
+      setRedeemPoints(0);
+      setLoyaltyMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal memeriksa poin loyalitas."
+      );
+    } finally {
+      setLoyaltyBusy(false);
+    }
+  }
 
   const inCartProductIds = useMemo(
     () => new Set(items.map((i) => i.productId)),
@@ -173,7 +295,11 @@ export function CheckoutDrawer({
       phone: parsedForm.data.customerPhone,
     });
 
-    const fullSig = `${cartSignature}|${parsedForm.data.customerName}|${parsedForm.data.customerPhone}|${orderChannel}|${pickupEtaMinutes}`;
+    const appliedCode =
+      appliedVoucher?.valid && voucherDiscountIDR > 0
+        ? appliedVoucher.voucher?.code
+        : undefined;
+    const fullSig = `${cartSignature}|${parsedForm.data.customerName}|${parsedForm.data.customerPhone}|${orderChannel}|${pickupEtaMinutes}|${appliedCode ?? ""}|${effectiveRedeemPoints}`;
     if (idemRef.current.sig !== fullSig || !idemRef.current.key) {
       idemRef.current = { sig: fullSig, key: generateIdempotencyKey() };
     }
@@ -190,6 +316,9 @@ export function CheckoutDrawer({
           customer_phone: parsedForm.data.customerPhone || undefined,
           pickup_eta_minutes:
             orderChannel === "QR_PICKUP" ? pickupEtaMinutes : 0,
+          voucher_code: appliedCode,
+          redeem_points:
+            effectiveRedeemPoints > 0 ? effectiveRedeemPoints : undefined,
           items: items.map((it) => ({
             product_id: it.productId,
             quantity: it.quantity,
@@ -348,9 +477,21 @@ export function CheckoutDrawer({
                         className="h-14 w-14 shrink-0 rounded-xl border border-border-subtle bg-canvas object-cover"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold leading-snug text-text-primary">
-                          {item.productName}
-                        </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-bold leading-snug text-text-primary">
+                            {item.productName}
+                          </p>
+                          {onEditItem ? (
+                            <button
+                              type="button"
+                              onClick={() => onEditItem(item)}
+                              className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-border-subtle bg-canvas px-2.5 text-[11px] font-bold text-text-primary transition hover:border-brand-primary"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              <span>Ubah</span>
+                            </button>
+                          ) : null}
+                        </div>
                         {item.modifiers.length > 0 ? (
                           <p className="mt-0.5 text-xs leading-snug text-text-secondary">
                             {item.modifiers.map((m) => m.name).join(" • ")}
@@ -550,6 +691,160 @@ export function CheckoutDrawer({
                 </p>
               </section>
 
+              {/* Promo / Voucher & Loyalty WA Point Redemption */}
+              <section className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-text-primary">
+                    <Tag className="h-4 w-4 text-brand-accent" />
+                    <span>Kode Promo &amp; Poin WA</span>
+                  </h3>
+                  <span className="text-[11px] font-semibold text-text-secondary">
+                    1 Poin = {formatIDR(idrPerPoint)}
+                  </span>
+                </div>
+
+                {/* Voucher Input */}
+                {appliedVoucher?.valid && appliedVoucher.voucher ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-green-200 bg-green-50 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-status-success">
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <span className="font-mono">
+                          {appliedVoucher.voucher.code}
+                        </span>
+                        <span className="truncate font-sans font-semibold text-green-900">
+                          &middot; {appliedVoucher.voucher.name}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-green-800">
+                        {voucherDiscountIDR > 0
+                          ? `Hemat ${formatIDR(voucherDiscountIDR)}`
+                          : `Minimal belanja ${formatIDR(appliedVoucher.voucher.min_order_idr)}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedVoucher(null);
+                        setVoucherInput("");
+                        setVoucherMsg(null);
+                      }}
+                      className="min-h-9 shrink-0 rounded-lg border border-green-300 bg-white px-2.5 text-xs font-bold text-text-primary hover:bg-canvas"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={voucherInput}
+                        onChange={(e) =>
+                          setVoucherInput(e.target.value.toUpperCase())
+                        }
+                        placeholder="Masukkan kode promo (mis. HEMAT10)"
+                        className="min-h-11 flex-1 rounded-xl border border-border-subtle bg-canvas px-3 font-mono text-xs font-bold uppercase text-text-primary placeholder:font-sans placeholder:font-normal placeholder:normal-case focus:border-brand-primary focus:bg-surface focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={voucherBusy || !voucherInput.trim()}
+                        onClick={() => void handleApplyVoucher()}
+                        className="min-h-11 shrink-0 rounded-xl bg-brand-primary px-4 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-45"
+                      >
+                        {voucherBusy ? "..." : "Pakai"}
+                      </button>
+                    </div>
+                    {process.env.NODE_ENV !== "production" ? (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
+                        <span>Coba kode demo:</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleApplyVoucher("HEMAT10")}
+                          className="rounded-md border border-border-subtle bg-canvas px-2 py-0.5 font-mono font-bold text-text-primary hover:border-brand-primary"
+                        >
+                          HEMAT10
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleApplyVoucher("POTONG5K")}
+                          className="rounded-md border border-border-subtle bg-canvas px-2 py-0.5 font-mono font-bold text-text-primary hover:border-brand-primary"
+                        >
+                          POTONG5K
+                        </button>
+                      </div>
+                    ) : null}
+                    {voucherMsg ? (
+                      <p className="text-xs font-semibold text-status-danger">
+                        {voucherMsg}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+
+                {/* Loyalty WA Points Redeem */}
+                <div className="border-t border-border-subtle pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-text-primary">
+                      <Award className="h-4 w-4 text-brand-accent" />
+                      <span>Tukar Poin Loyalti WA</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loyaltyBusy}
+                      onClick={() => void handleCheckLoyaltyPoints()}
+                      className="min-h-9 rounded-full border border-border-subtle bg-canvas px-3 text-[11px] font-bold text-text-primary hover:border-brand-primary disabled:opacity-50"
+                    >
+                      {loyaltyBusy
+                        ? "Mengecek..."
+                        : loyaltyProfile
+                          ? "Segarkan Saldo"
+                          : "Cek Saldo Poin"}
+                    </button>
+                  </div>
+
+                  {loyaltyProfile && loyaltyProfile.points_balance > 0 ? (
+                    <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50/70 px-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-text-primary">
+                          Saldo:{" "}
+                          <span className="font-mono text-brand-accent">
+                            {loyaltyProfile.points_balance} poin
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-text-secondary">
+                          {effectiveRedeemPoints > 0
+                            ? `Tukar ${effectiveRedeemPoints} poin = hemat ${formatIDR(loyaltyDiscountIDR)}`
+                            : `Bisa dipakai maks ${maxRedeemablePoints} poin (${formatIDR(maxRedeemablePoints * idrPerPoint)})`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={maxRedeemablePoints <= 0}
+                        onClick={() =>
+                          setRedeemPoints(
+                            effectiveRedeemPoints > 0 ? 0 : maxRedeemablePoints
+                          )
+                        }
+                        className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-bold transition ${
+                          effectiveRedeemPoints > 0
+                            ? "border border-brand-primary bg-surface text-brand-primary"
+                            : "bg-brand-accent text-white"
+                        }`}
+                      >
+                        {effectiveRedeemPoints > 0 ? "Batal Tukar" : "Tukar Semua"}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {loyaltyMsg ? (
+                    <p className="mt-1.5 text-[11px] font-medium text-text-secondary">
+                      {loyaltyMsg}
+                    </p>
+                  ) : null}
+                </div>
+              </section>
+
               {/* Editorial Receipt Summary */}
               <section className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4 text-sm">
                 <div className="flex items-center gap-1.5 pb-1">
@@ -564,6 +859,24 @@ export function CheckoutDrawer({
                     {formatIDR(totals.subtotalIDR)}
                   </span>
                 </div>
+                {voucherDiscountIDR > 0 ? (
+                  <div className="flex justify-between font-semibold text-status-success">
+                    <span>
+                      Voucher ({appliedVoucher?.voucher?.code})
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      -{formatIDR(voucherDiscountIDR)}
+                    </span>
+                  </div>
+                ) : null}
+                {loyaltyDiscountIDR > 0 ? (
+                  <div className="flex justify-between font-semibold text-status-success">
+                    <span>Tukar {effectiveRedeemPoints} Poin WA</span>
+                    <span className="font-mono tabular-nums">
+                      -{formatIDR(loyaltyDiscountIDR)}
+                    </span>
+                  </div>
+                ) : null}
                 {totals.serviceChargeIDR > 0 ? (
                   <div className="flex justify-between text-text-secondary">
                     <span>
@@ -615,16 +928,18 @@ export function CheckoutDrawer({
           ) : null}
           <button
             type="button"
-            disabled={items.length === 0 || submitting}
+            disabled={items.length === 0 || submitting || !isStoreOpen}
             onClick={() => void handleCheckoutSubmit()}
             className="flex min-h-13 w-full items-center justify-between rounded-2xl bg-brand-primary px-5 py-3.5 text-sm font-bold text-white shadow-md transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <span>
-              {submitting
-                ? "Membuat Pesanan..."
-                : bootstrap.settings.billing_mode === "PAY_FIRST"
-                  ? "Lanjut Bayar QRIS"
-                  : "Kirim Pesanan ke Dapur"}
+              {!isStoreOpen
+                ? "Pemesanan QR Sedang Dijeda"
+                : submitting
+                  ? "Membuat Pesanan..."
+                  : bootstrap.settings.billing_mode === "PAY_FIRST"
+                    ? "Lanjut Bayar QRIS"
+                    : "Kirim Pesanan ke Dapur"}
             </span>
             <span className="font-mono text-base font-bold tabular-nums">
               {formatIDR(totals.grandTotalIDR)}

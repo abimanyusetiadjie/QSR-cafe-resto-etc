@@ -86,6 +86,99 @@ func main() {
 	seedSaungNusantara(ctx, q, cryptoHelper, tenantID, string(passHash), string(pinHash), log)
 	seedPasarmayaFoodcourt(ctx, q, cryptoHelper, tenantID, string(passHash), string(pinHash), log)
 	ensureDemoProductImages(ctx, pool, log)
+	ensureDemoSuperadmin(ctx, q, string(passHash), string(pinHash), log)
+	ensureDemoV12CommercialData(ctx, pool, q, string(passHash), log)
+}
+
+func ensureDemoV12CommercialData(ctx context.Context, pool *pgxpool.Pool, q *db.Queries, passHash string, log *slog.Logger) {
+	// 1. Backfill realistic COGS/HPP (~45% of price_idr) on demo products where cost_idr = 0.
+	if _, err := pool.Exec(ctx, `UPDATE products SET cost_idr = ((price_idr * 45) / 100), updated_at = NOW() WHERE cost_idr = 0 AND price_idr > 0`); err != nil {
+		log.Warn("seed: failed backfilling demo product cost_idr", "err", err)
+	}
+
+	// 2. Ensure sample promo vouchers on all 4 demo outlets.
+	for _, slug := range []string{"kedai-nusantara", "kopi-senja", "saung-nusantara", "pasarmaya-foodcourt"} {
+		o, err := q.GetOutletBySlug(ctx, slug)
+		if err != nil {
+			continue
+		}
+		for _, v := range []db.CreateVoucherParams{
+			{
+				OutletID:       o.ID,
+				Code:           "HEMAT10",
+				Name:           "Diskon 10% (Maks Rp15.000)",
+				DiscountType:   "PERCENT",
+				DiscountValue:  1000,
+				MaxDiscountIdr: 15000,
+				MinOrderIdr:    20000,
+				UsageLimit:     500,
+				IsActive:       true,
+			},
+			{
+				OutletID:       o.ID,
+				Code:           "POTONG5K",
+				Name:           "Potongan Langsung Rp5.000",
+				DiscountType:   "FIXED_IDR",
+				DiscountValue:  5000,
+				MaxDiscountIdr: 5000,
+				MinOrderIdr:    25000,
+				UsageLimit:     500,
+				IsActive:       true,
+			},
+		} {
+			if _, vErr := q.GetVoucherByCodeAndOutlet(ctx, db.GetVoucherByCodeAndOutletParams{
+				OutletID: o.ID,
+				Code:     v.Code,
+			}); errors.Is(vErr, pgx.ErrNoRows) {
+				if _, cErr := q.CreateVoucher(ctx, v); cErr != nil {
+					log.Warn("seed: failed creating demo voucher", "slug", slug, "code", v.Code, "err", cErr)
+				}
+			}
+		}
+	}
+
+	// 3. Ensure dedicated demo Food Court Vendor account for Bakmi Tiong Sim 1978.
+	const vendorEmail = "vendor-bakmi@kedainusantara.id"
+	if _, err := q.GetUserByEmail(ctx, vendorEmail); errors.Is(err, pgx.ErrNoRows) {
+		if fcOutlet, oErr := q.GetOutletBySlug(ctx, "pasarmaya-foodcourt"); oErr == nil {
+			if vendors, vErr := q.ListActiveFoodcourtVendorsByOutlet(ctx, fcOutlet.ID); vErr == nil && len(vendors) > 0 {
+				vid := vendors[0].ID
+				tid := fcOutlet.TenantID
+				oid := fcOutlet.ID
+				if _, cErr := q.CreateUser(ctx, db.CreateUserParams{
+					TenantID:     &tid,
+					OutletID:     &oid,
+					VendorID:     &vid,
+					FullName:     "Pemilik Booth Bakmi Tiong Sim",
+					Email:        vendorEmail,
+					PasswordHash: passHash,
+					Role:         "vendor",
+				}); cErr != nil {
+					log.Warn("seed: failed creating demo vendor user", "err", cErr)
+				} else {
+					log.Info("seed: created demo foodcourt vendor user", "email", vendorEmail, "vendor", vendors[0].Name)
+				}
+			}
+		}
+	}
+}
+
+func ensureDemoSuperadmin(ctx context.Context, q *db.Queries, passHash, pinHash string, log *slog.Logger) {
+	const email = "superadmin@kedainusantara.id"
+	if _, err := q.GetUserByEmail(ctx, email); err == nil {
+		return
+	}
+	if _, err := q.CreateUser(ctx, db.CreateUserParams{
+		FullName:       "Platform Superadmin",
+		Email:          email,
+		PasswordHash:   passHash,
+		Role:           "superadmin",
+		ManagerPinHash: pgtype.Text{String: pinHash, Valid: true},
+	}); err != nil {
+		log.Warn("seed: failed ensuring demo superadmin", "err", err)
+		return
+	}
+	log.Info("seed: created demo superadmin account", "email", email)
 }
 
 func ensureDemoProductImages(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {

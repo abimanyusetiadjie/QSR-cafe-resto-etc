@@ -1,8 +1,8 @@
 -- name: CreateUser :one
 INSERT INTO users (
-    tenant_id, outlet_id, assigned_station_id, full_name, email, password_hash, role, manager_pin_hash
+    tenant_id, outlet_id, assigned_station_id, vendor_id, full_name, email, password_hash, role, manager_pin_hash
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING *;
 

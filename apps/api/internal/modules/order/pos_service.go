@@ -50,6 +50,8 @@ type CreatePOSOrderInput struct {
 	PaymentMethod   string              `json:"payment_method" validate:"omitempty,oneof=CASH QRIS_DYNAMIC EDC TRANSFER"`
 	CashReceivedIDR int64               `json:"cash_received_idr" validate:"gte=0"`
 	ManualRefNumber string              `json:"manual_ref_number" validate:"max=100"`
+	DiscountIDR     int64               `json:"discount_idr" validate:"gte=0"`
+	ManagerPin      string              `json:"manager_pin" validate:"max=12"`
 	Items           []CheckoutItemInput `json:"items" validate:"required,min=1,max=80,dive"`
 }
 
@@ -530,9 +532,34 @@ func (s *Service) CreatePOSOrder(
 		return nil, err
 	}
 
+	posDiscountIDR := in.DiscountIDR
+	if posDiscountIDR > subtotalIDR {
+		posDiscountIDR = subtotalIDR
+	}
+	// Require 6-digit Manager PIN if manual POS discount exceeds 20% of subtotal.
+	if posDiscountIDR > 0 && subtotalIDR > 0 && (posDiscountIDR*10000)/subtotalIDR > 2000 {
+		if strings.TrimSpace(in.ManagerPin) == "" {
+			return nil, response.NewAppError(http.StatusForbidden, "MANAGER_PIN_REQUIRED", "Diskon manual di atas 20% memerlukan PIN Manajer 6 digit.", nil, nil)
+		}
+		managers, mErr := qtx.ListManagersWithPinByOutlet(ctx, &outletID)
+		if mErr != nil {
+			return nil, fmt.Errorf("order.CreatePOSOrder: list managers: %w", mErr)
+		}
+		pinMatched := false
+		for _, mgr := range managers {
+			if mgr.ManagerPinHash.Valid && bcrypt.CompareHashAndPassword([]byte(mgr.ManagerPinHash.String), []byte(strings.TrimSpace(in.ManagerPin))) == nil {
+				pinMatched = true
+				break
+			}
+		}
+		if !pinMatched {
+			return nil, response.NewAppError(http.StatusForbidden, "INVALID_MANAGER_PIN", "PIN Manajer untuk otorisasi diskon tidak valid.", nil, nil)
+		}
+	}
+
 	totals := money.CalculateOrderTotals(money.OrderCalcInput{
 		SubtotalIDR:      subtotalIDR,
-		DiscountIDR:      0,
+		DiscountIDR:      posDiscountIDR,
 		ServiceChargeBPS: settingsCfg.ServiceChargeBPS,
 		TaxPB1BPS:        settingsCfg.TaxPB1BPS,
 		TaxInclusive:     settingsCfg.TaxInclusive,
@@ -651,7 +678,7 @@ func (s *Service) CreatePOSOrder(
 	} else {
 		// PAY_NOW flow
 		if in.PaymentMethod == "QRIS_DYNAMIC" {
-			chargeRes, err := s.paymentSvc.CreateDynamicQRIS(ctx, outletID, payment.QRISChargeRequest{
+			chargeRes, err := s.paymentSvc.CreateDynamicQRISWithQuerier(ctx, qtx, outletID, payment.QRISChargeRequest{
 				OrderNumber:   orderRow.OrderNumber,
 				AmountIDR:     orderRow.GrandTotalIdr,
 				ExpiryMinutes: settingsCfg.QRISExpiryMinutes,
@@ -882,7 +909,7 @@ func (s *Service) PayPOSOrder(
 	var createdTicketCards []kitchen.TicketCardView
 
 	if in.Method == "QRIS_DYNAMIC" {
-		chargeRes, err := s.paymentSvc.CreateDynamicQRIS(ctx, outletID, payment.QRISChargeRequest{
+		chargeRes, err := s.paymentSvc.CreateDynamicQRISWithQuerier(ctx, qtx, outletID, payment.QRISChargeRequest{
 			OrderNumber:   orderRow.OrderNumber,
 			AmountIDR:     payAmount,
 			ExpiryMinutes: settingsCfg.QRISExpiryMinutes,

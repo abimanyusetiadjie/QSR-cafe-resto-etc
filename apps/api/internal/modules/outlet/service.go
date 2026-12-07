@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,9 +41,16 @@ type PublicTableInfo struct {
 
 // PublicBootstrapResponse is returned by GET /api/v1/public/outlets/:slug/bootstrap.
 type PublicBootstrapResponse struct {
-	Outlet   PublicOutletInfo `json:"outlet"`
-	Settings SettingsConfig   `json:"settings"`
-	Table    *PublicTableInfo `json:"table,omitempty"`
+	Outlet      PublicOutletInfo `json:"outlet"`
+	Settings    SettingsConfig   `json:"settings"`
+	StoreStatus StoreOrderStatus `json:"store_status"`
+	Table       *PublicTableInfo `json:"table,omitempty"`
+}
+
+// UpdateOrderIntakeInput toggles manual pause/resume of QR ordering from POS or Admin.
+type UpdateOrderIntakeInput struct {
+	AcceptingQROrders bool   `json:"accepting_qr_orders"`
+	PauseReason       string `json:"pause_reason" validate:"max=200"`
 }
 
 // PaymentConfigSummary is returned to admins without exposing decrypted secrets.
@@ -104,7 +112,8 @@ func (s *Service) GetPublicBootstrap(ctx context.Context, slug, tableToken, sess
 			BrandPrimaryHex: o.BrandPrimaryHex,
 			LogoURL:         o.LogoUrl,
 		},
-		Settings: settingsCfg,
+		Settings:    settingsCfg,
+		StoreStatus: settingsCfg.CheckOrderAvailability(time.Now(), o.Timezone),
 	}
 
 	if sessionToken != "" {
@@ -300,7 +309,8 @@ func (s *Service) GetOutletBootstrapByID(ctx context.Context, outletID uuid.UUID
 			BrandPrimaryHex: o.BrandPrimaryHex,
 			LogoURL:         o.LogoUrl,
 		},
-		Settings: settingsCfg,
+		Settings:    settingsCfg,
+		StoreStatus: settingsCfg.CheckOrderAvailability(time.Now(), o.Timezone),
 	}, nil
 }
 
@@ -357,4 +367,49 @@ func (s *Service) CreateStation(ctx context.Context, outletID uuid.UUID, in Crea
 		return db.KitchenStation{}, fmt.Errorf("outlet.CreateStation: %w", err)
 	}
 	return row, nil
+}
+
+// UpdateOrderIntake toggles QR order intake pause/resume without replacing other outlet settings.
+func (s *Service) UpdateOrderIntake(ctx context.Context, outletID uuid.UUID, in UpdateOrderIntakeInput) (SettingsConfig, error) {
+	cfg, err := s.GetSettings(ctx, outletID)
+	if err != nil {
+		return SettingsConfig{}, err
+	}
+	cfg.AcceptingQROrders = boolPtr(in.AcceptingQROrders)
+	if in.AcceptingQROrders {
+		cfg.PauseReason = ""
+	} else {
+		cfg.PauseReason = strings.TrimSpace(in.PauseReason)
+	}
+	return s.UpdateSettings(ctx, outletID, cfg)
+}
+
+// DeleteTable deactivates a dining table for an outlet.
+func (s *Service) DeleteTable(ctx context.Context, outletID, tableID uuid.UUID) error {
+	affected, err := s.queries.DeleteDiningTableByOutlet(ctx, db.DeleteDiningTableByOutletParams{
+		OutletID: outletID,
+		ID:       tableID,
+	})
+	if err != nil {
+		return fmt.Errorf("outlet.DeleteTable: %w", err)
+	}
+	if affected == 0 {
+		return response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Meja tidak ditemukan.", nil, nil)
+	}
+	return nil
+}
+
+// DeletePrinter deactivates a printer for an outlet.
+func (s *Service) DeletePrinter(ctx context.Context, outletID, printerID uuid.UUID) error {
+	affected, err := s.queries.DeletePrinterByOutlet(ctx, db.DeletePrinterByOutletParams{
+		OutletID: outletID,
+		ID:       printerID,
+	})
+	if err != nil {
+		return fmt.Errorf("outlet.DeletePrinter: %w", err)
+	}
+	if affected == 0 {
+		return response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Printer tidak ditemukan.", nil, nil)
+	}
+	return nil
 }

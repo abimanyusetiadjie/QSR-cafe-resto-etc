@@ -35,6 +35,22 @@ export const outletSettingsSchema = z.object({
     critical_minutes: z.number().int(),
   }),
   receipt_footer_text: z.string(),
+  accepting_qr_orders: z.boolean().optional(),
+  pause_reason: z.string().optional(),
+  operating_hours: z
+    .object({
+      enabled: z.boolean(),
+      open_time: z.string(),
+      close_time: z.string(),
+    })
+    .optional(),
+  loyalty_redeem_idr_per_point: z.number().int().optional(),
+});
+
+export const storeOrderStatusSchema = z.object({
+  is_open: z.boolean(),
+  accepting_qr_orders: z.boolean(),
+  reason: z.string().optional(),
 });
 
 export const publicOutletInfoSchema = z.object({
@@ -60,6 +76,7 @@ export const publicTableInfoSchema = z.object({
 export const publicBootstrapSchema = z.object({
   outlet: publicOutletInfoSchema,
   settings: outletSettingsSchema,
+  store_status: storeOrderStatusSchema.optional(),
   table: publicTableInfoSchema.optional(),
 });
 
@@ -92,6 +109,7 @@ export const productViewSchema = z.object({
   description: z.string(),
   image_webp_url: z.string(),
   price_idr: z.number().int(),
+  cost_idr: z.number().int().optional().default(0),
   track_stock: z.boolean(),
   daily_stock: z.number().int(),
   is_available: z.boolean(),
@@ -182,6 +200,9 @@ export const orderDetailSchema = z.object({
   pickup_eta_at: z.string().nullable().optional(),
   subtotal_idr: z.number().int(),
   discount_idr: z.number().int(),
+  voucher_code: z.string().optional(),
+  loyalty_points_redeemed: z.number().int().optional(),
+  loyalty_discount_idr: z.number().int().optional(),
   service_charge_idr: z.number().int(),
   tax_pb1_idr: z.number().int(),
   rounding_idr: z.number().int(),
@@ -212,9 +233,10 @@ export const userProfileSchema = z.object({
   tenant_id: z.string().uuid().nullable().optional(),
   outlet_id: z.string().uuid().nullable().optional(),
   assigned_station_id: z.string().uuid().nullable().optional(),
+  vendor_id: z.string().uuid().nullable().optional(),
   full_name: z.string(),
   email: z.string().email(),
-  role: z.enum(["superadmin", "owner", "manager", "cashier", "kitchen"]),
+  role: z.enum(["superadmin", "owner", "manager", "cashier", "kitchen", "vendor"]),
 });
 
 export const tokenPairSchema = z.object({
@@ -470,6 +492,9 @@ export const salesReportSchema = z.object({
   total_discount_idr: z.number().int(),
   total_service_charge_idr: z.number().int(),
   total_tax_pb1_idr: z.number().int(),
+  total_cogs_idr: z.number().int().optional().default(0),
+  gross_profit_idr: z.number().int().optional().default(0),
+  gross_margin_bps: z.number().int().optional().default(0),
   average_order_value_idr: z.number().int(),
   void_count: z.number().int(),
   void_amount_idr: z.number().int(),
@@ -574,6 +599,170 @@ export const printerSchema = z.object({
   copies: z.number().int(),
   is_active: z.boolean(),
 });
+
+export const publicTableBillOrderSchema = z.object({
+  id: z.string().uuid(),
+  order_number: z.string(),
+  queue_number: z.number().int(),
+  status: z.string(),
+  payment_status: z.string(),
+  subtotal_idr: z.number().int(),
+  service_charge_idr: z.number().int(),
+  tax_pb1_idr: z.number().int(),
+  rounding_idr: z.number().int(),
+  grand_total_idr: z.number().int(),
+  paid_total_idr: z.number().int(),
+  created_at: z.string(),
+  items: z.array(orderItemViewSchema),
+});
+
+export const publicTableBillSchema = z.object({
+  has_active_session: z.boolean(),
+  table_label: z.string().optional(),
+  session_id: z.string().uuid().nullable().optional(),
+  total_items_count: z.number().int(),
+  running_subtotal_idr: z.number().int(),
+  running_service_idr: z.number().int(),
+  running_tax_pb1_idr: z.number().int(),
+  running_grand_total_idr: z.number().int(),
+  paid_total_idr: z.number().int(),
+  remaining_due_idr: z.number().int(),
+  orders: z.array(publicTableBillOrderSchema),
+});
+
+export const staffMemberSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid().nullable().optional(),
+  assigned_station_id: z.string().uuid().nullable().optional(),
+  vendor_id: z.string().uuid().nullable().optional(),
+  full_name: z.string(),
+  email: z.string().email(),
+  role: z.string(),
+  is_active: z.boolean(),
+  has_manager_pin: z.boolean(),
+  created_at: z.string(),
+});
+
+export const voucherSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  code: z.string(),
+  name: z.string(),
+  discount_type: z.enum(["PERCENT", "FIXED_IDR"]),
+  discount_value: z.number().int(),
+  max_discount_idr: z.number().int(),
+  min_order_idr: z.number().int(),
+  usage_limit: z.number().int(),
+  used_count: z.number().int(),
+  starts_at: z.string().nullable().optional(),
+  ends_at: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  created_at: z.string(),
+});
+
+export const validateVoucherResponseSchema = z.object({
+  valid: z.boolean(),
+  discount_idr: z.number().int(),
+  message: z.string(),
+  voucher: voucherSchema,
+});
+
+export const ownerOutletBranchSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  operation_mode: z.string(),
+  paid_orders: z.number().int(),
+  gross_sales_idr: z.number().int(),
+});
+
+export const ownerMultiOutletSchema = z.object({
+  total_outlets: z.number().int(),
+  combined_paid_orders: z.number().int(),
+  combined_gross_sales_idr: z.number().int(),
+  outlets: z.array(ownerOutletBranchSchema),
+});
+
+export const vendorProductItemSchema = z.object({
+  id: z.string().uuid(),
+  sku: z.string(),
+  name: z.string(),
+  price_idr: z.number().int(),
+  image_webp_url: z.string(),
+  track_stock: z.boolean(),
+  daily_stock: z.number().int(),
+  is_available: z.boolean(),
+});
+
+export const vendorPortalDashboardSchema = z.object({
+  outlet_id: z.string().uuid(),
+  outlet_name: z.string(),
+  vendor: foodcourtVendorSchema,
+  products: z.array(vendorProductItemSchema),
+  ledger: foodcourtLedgerReportSchema,
+});
+
+export type VoucherView = z.infer<typeof voucherSchema>;
+export type ValidateVoucherResponse = z.infer<typeof validateVoucherResponseSchema>;
+export type OwnerOutletBranch = z.infer<typeof ownerOutletBranchSchema>;
+export type OwnerMultiOutletSummary = z.infer<typeof ownerMultiOutletSchema>;
+export type VendorProductItem = z.infer<typeof vendorProductItemSchema>;
+export type VendorPortalDashboard = z.infer<typeof vendorPortalDashboardSchema>;
+
+export const uploadedImageResultSchema = z.object({
+  url: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number().int(),
+});
+
+export const superadminPlatformStatsSchema = z.object({
+  total_tenants: z.number().int(),
+  active_outlets: z.number().int(),
+  active_users: z.number().int(),
+  paid_orders_total: z.number().int(),
+  gross_gmv_idr: z.number().int(),
+});
+
+export const superadminTenantSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  subscription_plan: z.string(),
+  subscription_status: z.string(),
+  max_outlets: z.number().int(),
+  outlet_count: z.number().int(),
+  created_at: z.string(),
+});
+
+export const superadminOutletSchema = z.object({
+  id: z.string().uuid(),
+  tenant_id: z.string().uuid(),
+  tenant_name: z.string(),
+  tenant_slug: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  address: z.string(),
+  phone: z.string(),
+  operation_mode: z.string(),
+  billing_mode: z.string(),
+  is_active: z.boolean(),
+  created_at: z.string(),
+});
+
+export const superadminOverviewSchema = z.object({
+  stats: superadminPlatformStatsSchema,
+  tenants: z.array(superadminTenantSchema),
+  outlets: z.array(superadminOutletSchema),
+});
+
+export type PublicTableBillOrder = z.infer<typeof publicTableBillOrderSchema>;
+export type PublicTableBill = z.infer<typeof publicTableBillSchema>;
+export type StaffMember = z.infer<typeof staffMemberSchema>;
+export type UploadedImageResult = z.infer<typeof uploadedImageResultSchema>;
+export type SuperadminPlatformStats = z.infer<typeof superadminPlatformStatsSchema>;
+export type SuperadminTenant = z.infer<typeof superadminTenantSchema>;
+export type SuperadminOutlet = z.infer<typeof superadminOutletSchema>;
+export type SuperadminOverview = z.infer<typeof superadminOverviewSchema>;
 
 export type PublicVendor = z.infer<typeof publicVendorSchema>;
 export type FoodcourtVendor = z.infer<typeof foodcourtVendorSchema>;

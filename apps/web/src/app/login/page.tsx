@@ -10,13 +10,15 @@ import {
   Lock,
   Monitor,
   Receipt,
+  Shield,
+  Store,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ApiClientError, loginStaff } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";
 
-type StaffDestination = "/pos" | "/kds" | "/admin";
+type StaffDestination = "/pos" | "/kds" | "/admin" | "/vendor" | "/superadmin";
 
 function StaffLoginForm() {
   const router = useRouter();
@@ -29,7 +31,11 @@ function StaffLoginForm() {
       ? "/kds"
       : nextParam === "/admin"
         ? "/admin"
-        : "/pos";
+        : nextParam === "/vendor"
+          ? "/vendor"
+          : nextParam === "/superadmin"
+            ? "/superadmin"
+            : "/pos";
 
   const [destination, setDestination] = useState<StaffDestination>(initialDest);
   const [email, setEmail] = useState(
@@ -37,7 +43,11 @@ function StaffLoginForm() {
       ? "dapur@kedainusantara.id"
       : initialDest === "/admin"
         ? "owner-fc@kedainusantara.id"
-        : "kasir@kedainusantara.id"
+        : initialDest === "/vendor"
+          ? "vendor-bakmi@kedainusantara.id"
+          : initialDest === "/superadmin"
+            ? "superadmin@kedainusantara.id"
+            : "kasir@kedainusantara.id"
   );
   const [password, setPassword] = useState("password123");
   const [submitting, setSubmitting] = useState(false);
@@ -52,9 +62,16 @@ function StaffLoginForm() {
     try {
       const pair = await loginStaff(email, password);
       setSession(pair);
-      if (pair.user.role === "kitchen") {
+      if (pair.user.role === "superadmin") {
+        router.push("/superadmin");
+      } else if (pair.user.role === "vendor") {
+        router.push("/vendor");
+      } else if (pair.user.role === "kitchen") {
         router.push("/kds");
-      } else if (pair.user.role === "cashier" && destination === "/admin") {
+      } else if (
+        pair.user.role === "cashier" &&
+        (destination === "/admin" || destination === "/vendor")
+      ) {
         router.push("/pos");
       } else {
         router.push(destination);
@@ -104,12 +121,14 @@ function StaffLoginForm() {
         </div>
 
         {/* Destination Toggle */}
-        <div className="mt-5 grid grid-cols-3 gap-2">
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {(
             [
               { id: "/pos", label: "POS Kasir", icon: Receipt },
               { id: "/kds", label: "KDS Dapur", icon: Monitor },
               { id: "/admin", label: "Admin", icon: BarChart3 },
+              { id: "/vendor", label: "Tenant Booth", icon: Store },
+              { id: "/superadmin", label: "Superadmin", icon: Shield },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -185,9 +204,13 @@ function StaffLoginForm() {
               ? "Memverifikasi..."
               : destination === "/admin"
                 ? "Masuk ke Back-Office Admin"
-                : destination === "/pos"
-                  ? "Masuk ke Terminal POS Kasir"
-                  : "Masuk ke Layar KDS Dapur"}
+                : destination === "/vendor"
+                  ? "Masuk ke Portal Tenant Booth"
+                  : destination === "/superadmin"
+                    ? "Masuk ke Portal Superadmin SaaS"
+                    : destination === "/pos"
+                      ? "Masuk ke Terminal POS Kasir"
+                      : "Masuk ke Layar KDS Dapur"}
           </Button>
         </form>
 
@@ -223,11 +246,21 @@ function StaffLoginForm() {
                   email: "kasir-kopi@kedainusantara.id",
                   dest: "/pos" as const,
                 },
-                {
-                  label: "Chef Dapur (Kedai)",
-                  email: "dapur@kedainusantara.id",
-                  dest: "/kds" as const,
-                },
+              {
+                label: "Tenant Booth (Bakmi)",
+                email: "vendor-bakmi@kedainusantara.id",
+                dest: "/vendor" as const,
+              },
+              {
+                label: "Superadmin SaaS",
+                email: "superadmin@kedainusantara.id",
+                dest: "/superadmin" as const,
+              },
+              {
+                label: "Chef Dapur (Kedai)",
+                email: "dapur@kedainusantara.id",
+                dest: "/kds" as const,
+              },
               ].map((acc) => (
                 <button
                   key={acc.email}
