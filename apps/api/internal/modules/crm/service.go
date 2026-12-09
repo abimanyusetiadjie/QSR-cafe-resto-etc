@@ -18,6 +18,7 @@ import (
 
 	"qsr-o2o/api/internal/config"
 	"qsr-o2o/api/internal/db"
+	"qsr-o2o/api/internal/modules/outlet"
 	"qsr-o2o/api/internal/pkg/response"
 	"qsr-o2o/api/internal/pkg/validator"
 )
@@ -43,11 +44,39 @@ type UpsertWahaConfigInput struct {
 
 // PublicLoyaltyResponse is returned by GET /api/v1/public/outlets/:slug/loyalty?phone=...
 type PublicLoyaltyResponse struct {
-	Found         bool             `json:"found"`
-	PhoneE164     string           `json:"phone_e164"`
-	Name          string           `json:"name"`
-	PointsBalance int64            `json:"points_balance"`
-	RecentLedgers []db.PointLedger `json:"recent_ledgers"`
+	Found            bool             `json:"found"`
+	PhoneE164        string           `json:"phone_e164"`
+	Name             string           `json:"name"`
+	PointsBalance    int64            `json:"points_balance"`
+	StampsCount      int32            `json:"stamps_count"`
+	StampCardEnabled bool             `json:"stamp_card_enabled"`
+	StampTarget      int              `json:"stamp_target"`
+	StampRewardText  string           `json:"stamp_reward_text"`
+	RecentLedgers    []db.PointLedger `json:"recent_ledgers"`
+}
+
+// CustomerSummary exposes UU PDP data-minimized customer records to Back-Office Admin.
+type CustomerSummary struct {
+	ID            uuid.UUID  `json:"id"`
+	Name          string     `json:"name"`
+	PhoneMasked   string     `json:"phone_masked"`
+	PointsBalance int64      `json:"points_balance"`
+	StampsCount   int32      `json:"stamps_count"`
+	IsAnonymized  bool       `json:"is_anonymized"`
+	AnonymizedAt  *time.Time `json:"anonymized_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+func maskPhoneForPDP(phone string) string {
+	clean := strings.TrimSpace(phone)
+	if strings.HasPrefix(clean, "ANON-") {
+		return "TERANONIMISASI"
+	}
+	if len(clean) <= 7 {
+		return "****"
+	}
+	return clean[:5] + "****" + clean[len(clean)-3:]
 }
 
 // Service handles WhatsApp loyalty points and WAHA notification dispatching.
@@ -166,6 +195,12 @@ func (s *Service) AwardLoyaltyPointsTx(
 	if err != nil {
 		return 0, 0, fmt.Errorf("crm.AwardLoyaltyPointsTx: increment balance: %w", err)
 	}
+	if _, stampErr := qtx.IncrementCustomerStamps(ctx, db.IncrementCustomerStampsParams{
+		CustomerID:  cust.ID,
+		DeltaStamps: 1,
+	}); stampErr != nil {
+		return 0, 0, fmt.Errorf("crm.AwardLoyaltyPointsTx: increment stamps: %w", stampErr)
+	}
 	return earned, updated.PointsBalance, nil
 }
 
@@ -262,6 +297,17 @@ func (s *Service) GetPublicLoyaltyByPhone(ctx context.Context, slug, rawPhone st
 		return nil, fmt.Errorf("crm.GetPublicLoyaltyByPhone: lookup outlet: %w", err)
 	}
 
+	settingsCfg := outlet.DefaultQSRConfig()
+	if sRow, sErr := s.queries.GetOutletSettings(ctx, outletRow.ID); sErr == nil {
+		if parsed, pErr := outlet.ParseSettingsConfig(sRow.Config); pErr == nil {
+			settingsCfg = parsed
+		}
+	}
+	stampTarget := settingsCfg.StampCard.TargetStamps
+	if stampTarget <= 0 {
+		stampTarget = 10
+	}
+
 	cust, err := s.queries.GetCustomerByTenantAndPhone(ctx, db.GetCustomerByTenantAndPhoneParams{
 		TenantID:  outletRow.TenantID,
 		PhoneE164: normPhone,
@@ -269,10 +315,14 @@ func (s *Service) GetPublicLoyaltyByPhone(ctx context.Context, slug, rawPhone st
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &PublicLoyaltyResponse{
-				Found:         false,
-				PhoneE164:     normPhone,
-				PointsBalance: 0,
-				RecentLedgers: []db.PointLedger{},
+				Found:            false,
+				PhoneE164:        normPhone,
+				PointsBalance:    0,
+				StampsCount:      0,
+				StampCardEnabled: settingsCfg.StampCard.Enabled,
+				StampTarget:      stampTarget,
+				StampRewardText:  settingsCfg.StampCard.RewardText,
+				RecentLedgers:    []db.PointLedger{},
 			}, nil
 		}
 		return nil, fmt.Errorf("crm.GetPublicLoyaltyByPhone: lookup customer: %w", err)
@@ -287,11 +337,85 @@ func (s *Service) GetPublicLoyaltyByPhone(ctx context.Context, slug, rawPhone st
 	}
 
 	return &PublicLoyaltyResponse{
-		Found:         true,
-		PhoneE164:     cust.PhoneE164,
-		Name:          cust.Name,
-		PointsBalance: cust.PointsBalance,
-		RecentLedgers: ledgers,
+		Found:            true,
+		PhoneE164:        cust.PhoneE164,
+		Name:             cust.Name,
+		PointsBalance:    cust.PointsBalance,
+		StampsCount:      cust.StampsCount,
+		StampCardEnabled: settingsCfg.StampCard.Enabled,
+		StampTarget:      stampTarget,
+		StampRewardText:  settingsCfg.StampCard.RewardText,
+		RecentLedgers:    ledgers,
+	}, nil
+}
+
+// ListCustomers returns UU PDP data-minimized customers for an outlet in Admin.
+func (s *Service) ListCustomers(ctx context.Context, outletID uuid.UUID) ([]CustomerSummary, error) {
+	rows, err := s.queries.ListCustomersByOutlet(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("crm.ListCustomers: %w", err)
+	}
+	out := make([]CustomerSummary, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, CustomerSummary{
+			ID:            r.ID,
+			Name:          r.Name,
+			PhoneMasked:   maskPhoneForPDP(r.PhoneE164),
+			PointsBalance: r.PointsBalance,
+			StampsCount:   r.StampsCount,
+			IsAnonymized:  r.AnonymizedAt != nil,
+			AnonymizedAt:  r.AnonymizedAt,
+			CreatedAt:     r.CreatedAt,
+			UpdatedAt:     r.UpdatedAt,
+		})
+	}
+	return out, nil
+}
+
+// AnonymizeCustomer fulfills UU PDP No. 27/2022 Right-to-Erasure while preserving order accounting.
+func (s *Service) AnonymizeCustomer(ctx context.Context, outletID, customerID uuid.UUID) (*CustomerSummary, error) {
+	existing, err := s.queries.GetCustomerByIDAndOutlet(ctx, db.GetCustomerByIDAndOutletParams{
+		OutletID: outletID,
+		ID:       customerID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Data pelanggan tidak ditemukan.", nil, err)
+		}
+		return nil, fmt.Errorf("crm.AnonymizeCustomer: lookup customer: %w", err)
+	}
+	oldPhone := existing.PhoneE164
+	if strings.HasPrefix(oldPhone, "ANON-") {
+		oldPhone = ""
+	}
+
+	updated, err := s.queries.AnonymizeCustomerByOutlet(ctx, db.AnonymizeCustomerByOutletParams{
+		OutletID: outletID,
+		ID:       customerID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Data pelanggan tidak ditemukan.", nil, err)
+		}
+		return nil, fmt.Errorf("crm.AnonymizeCustomer: anonymize customer: %w", err)
+	}
+	if err := s.queries.AnonymizeOrderCustomerPII(ctx, db.AnonymizeOrderCustomerPIIParams{
+		OutletID:   outletID,
+		CustomerID: &customerID,
+		PhoneE164:  oldPhone,
+	}); err != nil {
+		return nil, fmt.Errorf("crm.AnonymizeCustomer: scrub order PII: %w", err)
+	}
+	return &CustomerSummary{
+		ID:            updated.ID,
+		Name:          updated.Name,
+		PhoneMasked:   maskPhoneForPDP(updated.PhoneE164),
+		PointsBalance: updated.PointsBalance,
+		StampsCount:   updated.StampsCount,
+		IsAnonymized:  updated.AnonymizedAt != nil,
+		AnonymizedAt:  updated.AnonymizedAt,
+		CreatedAt:     updated.CreatedAt,
+		UpdatedAt:     updated.UpdatedAt,
 	}, nil
 }
 

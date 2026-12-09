@@ -244,7 +244,7 @@ func (q *Queries) ListActivePrintersByOutletAndRole(ctx context.Context, arg Lis
 
 const listActivePrintersByStation = `-- name: ListActivePrintersByStation :many
 SELECT id, outlet_id, print_agent_id, station_id, name, role, connection_type, connection_target, paper_width_mm, copies, is_active, created_at, updated_at FROM printers
-WHERE outlet_id = $1 AND station_id = $2 AND role = 'KITCHEN_TICKET' AND is_active = TRUE
+WHERE outlet_id = $1 AND station_id = $2 AND role IN ('KITCHEN_TICKET', 'CUP_STICKER') AND is_active = TRUE
 ORDER BY name ASC
 `
 

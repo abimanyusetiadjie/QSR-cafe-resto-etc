@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, Phone, Sparkles, X } from "lucide-react";
+import { Award, Check, Coffee, Phone, Sparkles, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiClientError, fetchPublicLoyalty } from "@/lib/api";
@@ -142,7 +142,78 @@ export function LoyaltySheet({ outletSlug, outletName, onClose }: LoyaltySheetPr
           ) : null}
 
           {result ? (
-            result.found ? (
+            <div className="space-y-3">
+              {/* Visual Coffee / QSR Stamp Card (when enabled by outlet) */}
+              {result.stamp_card_enabled ? (() => {
+                const target = Math.max(3, Math.min(30, result.stamp_target || 10));
+                const totalStamps = result.stamps_count ?? 0;
+                const completedCards = Math.floor(totalStamps / target);
+                const filledSlots =
+                  totalStamps > 0 && totalStamps % target === 0
+                    ? target
+                    : totalStamps % target;
+                const remaining = Math.max(0, target - filledSlots);
+                return (
+                  <div className="rounded-2xl border border-orange-200 bg-surface p-4 shadow-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-accent">
+                          <Coffee className="h-3.5 w-3.5" />
+                          <span>Kartu Stempel Digital</span>
+                        </p>
+                        <p className="mt-0.5 text-sm font-bold text-text-primary">
+                          {result.stamp_reward_text || "Gratis 1 Menu Pilihan"}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-orange-50 px-2.5 py-1 font-mono text-xs font-bold text-brand-accent tabular-nums">
+                        {filledSlots}/{target}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-5 gap-2">
+                      {Array.from({ length: target }).map((_, idx) => {
+                        const isFilled = idx < filledSlots;
+                        return (
+                          <div
+                            key={idx}
+                            className={`flex aspect-square flex-col items-center justify-center rounded-xl border text-xs font-bold transition ${
+                              isFilled
+                                ? "border-brand-primary bg-brand-primary text-white shadow-xs"
+                                : "border-dashed border-border-subtle bg-canvas text-text-secondary"
+                            }`}
+                          >
+                            {isFilled ? (
+                              <Check className="h-4 w-4 stroke-[3]" />
+                            ) : (
+                              <span className="font-mono text-[11px] tabular-nums">
+                                {idx + 1}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <p className="mt-3 text-xs text-text-secondary">
+                      {completedCards > 0 ? (
+                        <span className="font-bold text-status-success">
+                          Selamat! Anda telah menyelesaikan {completedCards} kartu stempel ({totalStamps} total transaksi). Tunjukkan layar ini ke kasir untuk klaim hadiah!
+                        </span>
+                      ) : (
+                        <>
+                          Kumpulkan{" "}
+                          <span className="font-mono font-bold text-text-primary tabular-nums">
+                            {remaining}
+                          </span>{" "}
+                          stempel lagi (1 stempel setiap transaksi lunas).
+                        </>
+                      )}
+                    </p>
+                  </div>
+                );
+              })() : null}
+
+              {result.found ? (
               <div className="space-y-3">
                 <div className="rounded-2xl bg-brand-primary p-4 text-white">
                   <div className="flex items-start justify-between gap-3">
@@ -211,14 +282,15 @@ export function LoyaltySheet({ outletSlug, outletName, onClose }: LoyaltySheetPr
                   </div>
                 ) : null}
               </div>
-            ) : (
-              <div className="rounded-2xl border border-border-subtle bg-canvas p-4 text-center">
-                <p className="text-sm font-bold text-text-primary">Belum Ada Saldo Poin</p>
-                <p className="mt-1 text-xs leading-relaxed text-text-secondary">
-                  Nomor <span className="font-mono font-semibold text-text-primary">{result.phone_e164}</span> belum tercatat. Masukkan nomor ini saat checkout untuk mulai mengumpulkan poin otomatis!
-                </p>
-              </div>
-            )
+              ) : (
+                <div className="rounded-2xl border border-border-subtle bg-canvas p-4 text-center">
+                  <p className="text-sm font-bold text-text-primary">Belum Ada Saldo Poin</p>
+                  <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                    Nomor <span className="font-mono font-semibold text-text-primary">{result.phone_e164}</span> belum tercatat. Masukkan nomor ini saat checkout untuk mulai mengumpulkan poin &amp; stempel otomatis!
+                  </p>
+                </div>
+              )}
+            </div>
           ) : null}
         </div>
       </div>

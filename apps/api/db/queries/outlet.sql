@@ -26,6 +26,15 @@ SELECT * FROM outlets
 WHERE slug = $1 AND is_active = TRUE
 LIMIT 1;
 
+-- name: UpdateOutletBranding :one
+UPDATE outlets
+SET
+    brand_primary_hex = CASE WHEN sqlc.arg(brand_primary_hex)::text <> '' THEN sqlc.arg(brand_primary_hex)::text ELSE brand_primary_hex END,
+    logo_url = sqlc.arg(logo_url)::text,
+    updated_at = NOW()
+WHERE id = sqlc.arg(outlet_id)::uuid AND is_active = TRUE
+RETURNING *;
+
 -- name: UpsertOutletSettings :one
 INSERT INTO outlet_settings (outlet_id, config, updated_at)
 VALUES ($1, $2, NOW())

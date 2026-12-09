@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   Flame,
+  Instagram,
   MapPin,
   Minus,
   Plus,
@@ -17,6 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Store,
+  Wifi,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -328,15 +330,40 @@ export function CustomerMenuClient({
 
   const outletCover = useMemo(
     () =>
+      bootstrap.settings.cover_image_url?.trim() ||
       resolveOutletCoverImage(
         bootstrap.outlet.slug,
         bootstrap.settings.operation_mode
       ),
-    [bootstrap.outlet.slug, bootstrap.settings.operation_mode]
+    [
+      bootstrap.outlet.slug,
+      bootstrap.settings.cover_image_url,
+      bootstrap.settings.operation_mode,
+    ]
   );
 
+  const outletAvatar = bootstrap.outlet.logo_url?.trim() || outletCover;
+
+  const resolvedBrandHex = useMemo(() => {
+    const raw = bootstrap.outlet.brand_primary_hex?.trim();
+    const preset = bootstrap.settings.theme_preset?.trim().toUpperCase();
+    const presetHex: Record<string, string> = {
+      CLASSIC: "#18181B",
+      ESPRESSO: "#3B2417",
+      MATCHA: "#1F4D36",
+      TERRACOTTA: "#9A3412",
+    };
+    if (raw && raw.toUpperCase() !== "#18181B") {
+      return raw;
+    }
+    if (preset && presetHex[preset]) {
+      return presetHex[preset];
+    }
+    return raw || "#18181B";
+  }, [bootstrap.outlet.brand_primary_hex, bootstrap.settings.theme_preset]);
+
   const brandStyle = {
-    ["--brand-primary" as string]: bootstrap.outlet.brand_primary_hex || "#18181B",
+    ["--brand-primary" as string]: resolvedBrandHex,
   };
 
   const showFeaturedCarousel =
@@ -383,7 +410,11 @@ export function CustomerMenuClient({
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary transition hover:bg-border-subtle/50 active:scale-95"
               >
                 <Award className="h-3.5 w-3.5 text-brand-accent" />
-                <span>Poin WA</span>
+                <span>
+                  {bootstrap.settings.stamp_card?.enabled
+                    ? "Stamp & Poin"
+                    : "Poin WA"}
+                </span>
               </button>
               {lastOrderNumber ? (
                 <Link
@@ -400,6 +431,17 @@ export function CustomerMenuClient({
             </div>
           </div>
 
+          {/* Optional White-Label Editorial Cover Banner */}
+          {bootstrap.settings.cover_image_url?.trim() ? (
+            <div className="mt-3 h-28 w-full overflow-hidden rounded-2xl border border-border-subtle bg-canvas sm:h-36">
+              <img
+                src={bootstrap.settings.cover_image_url.trim()}
+                alt={`Suasana ${bootstrap.outlet.name}`}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          ) : null}
+
           {/* Outlet Identity Card */}
           <div className="mt-3.5 flex items-center justify-between gap-3.5">
             <div className="min-w-0 flex-1">
@@ -411,6 +453,22 @@ export function CustomerMenuClient({
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-text-secondary/75" />
                   <span className="truncate">{bootstrap.outlet.address}</span>
                 </p>
+              ) : null}
+              {(bootstrap.settings.instagram_handle || bootstrap.settings.wifi_ssid) ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {bootstrap.settings.instagram_handle ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-canvas px-2.5 py-0.5 text-[11px] font-semibold text-text-secondary">
+                      <Instagram className="h-3 w-3 text-brand-accent" />
+                      <span>{bootstrap.settings.instagram_handle}</span>
+                    </span>
+                  ) : null}
+                  {bootstrap.settings.wifi_ssid ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-canvas px-2.5 py-0.5 text-[11px] font-semibold text-text-secondary">
+                      <Wifi className="h-3 w-3 text-brand-primary" />
+                      <span>WiFi: {bootstrap.settings.wifi_ssid}</span>
+                    </span>
+                  ) : null}
+                </div>
               ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:hidden">
                 <Badge tone="neutral">
@@ -425,7 +483,7 @@ export function CustomerMenuClient({
 
             <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-border-subtle bg-canvas shadow-xs sm:h-16 sm:w-16">
               <img
-                src={outletCover}
+                src={outletAvatar}
                 alt={bootstrap.outlet.name}
                 className="h-full w-full object-cover"
               />

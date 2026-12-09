@@ -87,6 +87,26 @@ func (h *Handler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, updated)
 }
 
+// UpdateBranding handles PUT /api/v1/outlets/:outlet_id/admin/branding.
+func (h *Handler) UpdateBranding(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	req, err := validator.DecodeAndValidate[UpdateBrandingInput](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	res, err := h.svc.UpdateBranding(r.Context(), outletID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
 // ListPaymentConfigs handles GET /api/v1/outlets/:outlet_id/admin/payment-configs.
 func (h *Handler) ListPaymentConfigs(w http.ResponseWriter, r *http.Request) {
 	outletID, ok := middleware.OutletIDFromContext(r.Context())

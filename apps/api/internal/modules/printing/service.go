@@ -75,10 +75,10 @@ type CreatePrinterInput struct {
 	PrintAgentID     *uuid.UUID `json:"print_agent_id"`
 	StationID        *uuid.UUID `json:"station_id"`
 	Name             string     `json:"name" validate:"required,min=2,max=80"`
-	Role             string     `json:"role" validate:"required,oneof=CASHIER_RECEIPT KITCHEN_TICKET"`
+	Role             string     `json:"role" validate:"required,oneof=CASHIER_RECEIPT KITCHEN_TICKET CUP_STICKER"`
 	ConnectionType   string     `json:"connection_type" validate:"required,oneof=TCP_LAN USB"`
 	ConnectionTarget string     `json:"connection_target" validate:"required,min=2,max=120"`
-	PaperWidthMM     int16      `json:"paper_width_mm" validate:"required,oneof=58 80"`
+	PaperWidthMM     int16      `json:"paper_width_mm" validate:"required,oneof=40 50 58 80"`
 	Copies           int16      `json:"copies" validate:"omitempty,gte=1,lte=5"`
 }
 
@@ -275,16 +275,74 @@ func (s *Service) EnqueuePaidOrderJobsTx(
 		oid := orderRow.ID
 		tkID := tk.ID
 		for _, pr := range kitchenPrinters {
+			jobType := "KITCHEN_TICKET"
+			if pr.Role == "CUP_STICKER" {
+				jobType = "CUP_STICKER"
+			}
 			if _, err := qtx.CreatePrintJob(ctx, db.CreatePrintJobParams{
 				OutletID:        orderRow.OutletID,
 				PrinterID:       pr.ID,
 				OrderID:         &oid,
 				KitchenTicketID: &tkID,
-				JobType:         "KITCHEN_TICKET",
+				JobType:         jobType,
 				Payload:         payloadBytes,
 			}); err != nil {
 				return fmt.Errorf("printing.EnqueuePaidOrderJobsTx: create kitchen print job: %w", err)
 			}
+		}
+	}
+
+	// 3. Enqueue CUP_STICKER TSPL label jobs for outlet-level cup sticker printers (station_id IS NULL).
+	cupPrinters, err := qtx.ListActivePrintersByOutletAndRole(ctx, db.ListActivePrintersByOutletAndRoleParams{
+		OutletID: orderRow.OutletID,
+		Role:     "CUP_STICKER",
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueuePaidOrderJobsTx: list cup sticker printers: %w", err)
+	}
+	for _, pr := range cupPrinters {
+		if pr.StationID != nil {
+			// Already handled via per-station dispatch above.
+			continue
+		}
+		cupLines := make([]PrintLineItem, 0, len(items))
+		for _, it := range items {
+			if it.Status != "ACTIVE" {
+				continue
+			}
+			cupLines = append(cupLines, PrintLineItem{
+				Name:      it.ProductNameSnapshot,
+				Quantity:  it.Quantity,
+				Modifiers: modsByItem[it.ID],
+				Notes:     it.Notes,
+			})
+		}
+		if len(cupLines) == 0 {
+			continue
+		}
+		doc := PrintDocumentPayload{
+			OutletName:   outletRow.Name,
+			OrderNumber:  orderRow.OrderNumber,
+			QueueNumber:  orderRow.QueueNumber,
+			TableLabel:   tableLabel,
+			CustomerName: orderRow.CustomerName,
+			OrderChannel: orderRow.OrderChannel,
+			Items:        cupLines,
+			CreatedAt:    time.Now().UTC(),
+		}
+		rawCup, err := json.Marshal(doc)
+		if err != nil {
+			return fmt.Errorf("printing.EnqueuePaidOrderJobsTx: marshal cup sticker: %w", err)
+		}
+		oid := orderRow.ID
+		if _, err := qtx.CreatePrintJob(ctx, db.CreatePrintJobParams{
+			OutletID:  orderRow.OutletID,
+			PrinterID: pr.ID,
+			OrderID:   &oid,
+			JobType:   "CUP_STICKER",
+			Payload:   rawCup,
+		}); err != nil {
+			return fmt.Errorf("printing.EnqueuePaidOrderJobsTx: create cup sticker job: %w", err)
 		}
 	}
 
@@ -394,12 +452,16 @@ func (s *Service) EnqueueKitchenTicketsOnlyTx(
 		oid := orderRow.ID
 		tkID := tk.ID
 		for _, pr := range kitchenPrinters {
+			jobType := "KITCHEN_TICKET"
+			if pr.Role == "CUP_STICKER" {
+				jobType = "CUP_STICKER"
+			}
 			if _, err := qtx.CreatePrintJob(ctx, db.CreatePrintJobParams{
 				OutletID:        orderRow.OutletID,
 				PrinterID:       pr.ID,
 				OrderID:         &oid,
 				KitchenTicketID: &tkID,
-				JobType:         "KITCHEN_TICKET",
+				JobType:         jobType,
 				Payload:         payloadBytes,
 			}); err != nil {
 				return fmt.Errorf("printing.EnqueueKitchenTicketsOnlyTx: create kitchen print job: %w", err)
@@ -554,13 +616,31 @@ func (s *Service) EnqueueTestPrint(ctx context.Context, outletID, printerID uuid
 		return db.PrintJob{}, fmt.Errorf("printing.EnqueueTestPrint: lookup outlet: %w", err)
 	}
 
+	jobType := "TEST_PRINT"
+	footer := "Koneksi printer ESC/POS berfungsi normal."
+	testItems := []PrintLineItem(nil)
+	if pr.Role == "CUP_STICKER" {
+		jobType = "CUP_STICKER"
+		footer = "Test TSPL Cup Sticker OK"
+		testItems = []PrintLineItem{
+			{
+				Name:      "Es Kopi Susu Gula Aren",
+				Quantity:  1,
+				Modifiers: []string{"Oat Milk", "Less Ice", "50% Sugar"},
+				Notes:     "TEST LABEL",
+			},
+		}
+	}
+
 	doc := PrintDocumentPayload{
 		OutletName:    outletRow.Name,
 		OutletAddress: outletRow.Address,
 		OrderNumber:   "TEST-PRINT",
-		QueueNumber:   0,
+		QueueNumber:   1,
 		TableLabel:    pr.Name,
-		FooterText:    "Koneksi printer ESC/POS berfungsi normal.",
+		CustomerName:  "Tamu Uji",
+		Items:         testItems,
+		FooterText:    footer,
 		CreatedAt:     time.Now().UTC(),
 	}
 	raw, err := json.Marshal(doc)
@@ -571,7 +651,7 @@ func (s *Service) EnqueueTestPrint(ctx context.Context, outletID, printerID uuid
 	job, err := s.queries.CreatePrintJob(ctx, db.CreatePrintJobParams{
 		OutletID:  outletID,
 		PrinterID: pr.ID,
-		JobType:   "TEST_PRINT",
+		JobType:   jobType,
 		Payload:   raw,
 	})
 	if err != nil {

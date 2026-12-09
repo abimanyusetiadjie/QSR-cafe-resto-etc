@@ -45,6 +45,19 @@ export const outletSettingsSchema = z.object({
     })
     .optional(),
   loyalty_redeem_idr_per_point: z.number().int().optional(),
+  tax_label: z.string().optional(),
+  cover_image_url: z.string().optional(),
+  theme_preset: z.string().optional(),
+  instagram_handle: z.string().optional(),
+  wifi_ssid: z.string().optional(),
+  wifi_password: z.string().optional(),
+  stamp_card: z
+    .object({
+      enabled: z.boolean(),
+      target_stamps: z.number().int(),
+      reward_text: z.string(),
+    })
+    .optional(),
 });
 
 export const storeOrderStatusSchema = z.object({
@@ -416,7 +429,28 @@ export const publicLoyaltySchema = z.object({
   phone_e164: z.string(),
   name: z.string(),
   points_balance: z.number().int(),
+  stamps_count: z.number().int().optional().default(0),
+  stamp_card_enabled: z.boolean().optional().default(false),
+  stamp_target: z.number().int().optional().default(10),
+  stamp_reward_text: z.string().optional().default(""),
   recent_ledgers: z.array(pointLedgerSchema),
+});
+
+export const customerSummarySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  phone_masked: z.string(),
+  points_balance: z.number().int(),
+  stamps_count: z.number().int(),
+  is_anonymized: z.boolean(),
+  anonymized_at: z.string().nullable().optional(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const brandingUpdateResultSchema = z.object({
+  outlet: publicOutletInfoSchema,
+  settings: outletSettingsSchema,
 });
 
 // =========================================================================
@@ -498,6 +532,7 @@ export const salesReportSchema = z.object({
   average_order_value_idr: z.number().int(),
   void_count: z.number().int(),
   void_amount_idr: z.number().int(),
+  tax_label: z.string().optional().default("PB1"),
   payment_methods: z.array(
     z.object({
       method: z.string(),
@@ -520,6 +555,33 @@ export const salesReportSchema = z.object({
       gross_sales_idr: z.number().int(),
     })
   ),
+  kds_metrics: z
+    .array(
+      z.object({
+        station_id: z.string().uuid(),
+        station_name: z.string(),
+        completed_tickets: z.number().int(),
+        avg_prep_seconds: z.number().int(),
+        overdue_tickets: z.number().int(),
+      })
+    )
+    .optional()
+    .default([]),
+  daily_tax_summary: z
+    .array(
+      z.object({
+        tax_date: z.string(),
+        paid_orders: z.number().int(),
+        subtotal_idr: z.number().int(),
+        discount_idr: z.number().int(),
+        service_charge_idr: z.number().int(),
+        tax_pb1_idr: z.number().int(),
+        rounding_idr: z.number().int(),
+        grand_total_idr: z.number().int(),
+      })
+    )
+    .optional()
+    .default([]),
 });
 
 export const paymentConfigSummarySchema = z.object({
@@ -657,6 +719,9 @@ export const voucherSchema = z.object({
   starts_at: z.string().nullable().optional(),
   ends_at: z.string().nullable().optional(),
   is_active: z.boolean(),
+  auto_apply: z.boolean().optional().default(false),
+  happy_hour_start: z.string().optional().default(""),
+  happy_hour_end: z.string().optional().default(""),
   created_at: z.string(),
 });
 
@@ -805,3 +870,5 @@ export type POSTableView = z.infer<typeof posTableViewSchema>;
 export type SplitPOSOrderResult = z.infer<typeof splitPOSOrderResultSchema>;
 export type SyncOfflineOrderEntry = z.infer<typeof syncOfflineOrderEntrySchema>;
 export type PublicLoyalty = z.infer<typeof publicLoyaltySchema>;
+export type CustomerSummary = z.infer<typeof customerSummarySchema>;
+export type BrandingUpdateResult = z.infer<typeof brandingUpdateResultSchema>;

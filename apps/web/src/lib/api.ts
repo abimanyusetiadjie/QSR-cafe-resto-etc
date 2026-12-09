@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
   apiErrorEnvelopeSchema,
+  brandingUpdateResultSchema,
   createPrintAgentResultSchema,
+  customerSummarySchema,
   diningTableSchema,
   foodcourtLedgerReportSchema,
   foodcourtVendorSchema,
@@ -43,7 +45,9 @@ import {
   voidAuditRowSchema,
   voucherSchema,
   wahaConfigSummarySchema,
+  type BrandingUpdateResult,
   type CreatePrintAgentResult,
+  type CustomerSummary,
   type DiningTable,
   type FoodcourtLedgerReport,
   type FoodcourtVendor,
@@ -304,6 +308,7 @@ export interface CreatePublicOrderPayload {
   order_channel: "QR_DINE_IN" | "QR_PICKUP";
   table_token?: string;
   session_token?: string;
+  table_session_pin?: string;
   customer_name?: string;
   customer_phone?: string;
   pickup_eta_minutes?: number;
@@ -1158,10 +1163,10 @@ export async function createAdminPrinter(
     print_agent_id?: string | null;
     station_id?: string | null;
     name: string;
-    role: "CASHIER_RECEIPT" | "KITCHEN_TICKET";
+    role: "CASHIER_RECEIPT" | "KITCHEN_TICKET" | "CUP_STICKER";
     connection_type: "TCP_LAN" | "USB";
     connection_target: string;
-    paper_width_mm: 58 | 80;
+    paper_width_mm: 40 | 50 | 58 | 80;
     copies?: number;
   }
 ): Promise<PrinterView> {
@@ -1508,6 +1513,16 @@ export async function validatePublicVoucher(
   );
 }
 
+export async function fetchPublicAutoPromo(
+  slug: string,
+  subtotalIdr: number
+): Promise<ValidateVoucherResponse | null> {
+  return requestValidated(
+    `/public/outlets/${encodeURIComponent(slug)}/vouchers/auto?subtotal_idr=${Math.max(0, Math.floor(subtotalIdr))}`,
+    validateVoucherResponseSchema.nullable()
+  );
+}
+
 export async function fetchAdminVouchers(
   outletId: string,
   accessToken: string
@@ -1531,6 +1546,9 @@ export async function createAdminVoucher(
     min_order_idr: number;
     usage_limit: number;
     is_active: boolean;
+    auto_apply?: boolean;
+    happy_hour_start?: string;
+    happy_hour_end?: string;
   }
 ): Promise<VoucherView> {
   return requestValidated(
@@ -1557,6 +1575,9 @@ export async function updateAdminVoucher(
     min_order_idr: number;
     usage_limit: number;
     is_active: boolean;
+    auto_apply?: boolean;
+    happy_hour_start?: string;
+    happy_hour_end?: string;
   }
 ): Promise<VoucherView> {
   return requestValidated(
@@ -1707,6 +1728,62 @@ export async function updateVendorProductStock(
       method: "PATCH",
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAdminBranding(
+  outletId: string,
+  accessToken: string,
+  payload: {
+    brand_primary_hex?: string;
+    logo_url?: string;
+    cover_image_url?: string;
+    theme_preset?: "CLASSIC" | "ESPRESSO" | "MATCHA" | "TERRACOTTA";
+    instagram_handle?: string;
+    wifi_ssid?: string;
+    wifi_password?: string;
+    tax_label?: string;
+    stamp_card?: {
+      enabled: boolean;
+      target_stamps: number;
+      reward_text: string;
+    };
+  }
+): Promise<BrandingUpdateResult> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/branding`,
+    brandingUpdateResultSchema,
+    {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchAdminCustomers(
+  outletId: string,
+  accessToken: string
+): Promise<CustomerSummary[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/customers`,
+    z.array(customerSummarySchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function anonymizeAdminCustomer(
+  outletId: string,
+  customerId: string,
+  accessToken: string
+): Promise<CustomerSummary> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/admin/customers/${encodeURIComponent(customerId)}/anonymize`,
+    customerSummarySchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
     }
   );
 }

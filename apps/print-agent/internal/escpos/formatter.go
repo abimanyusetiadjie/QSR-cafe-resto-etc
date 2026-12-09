@@ -144,8 +144,11 @@ func FormatIDR(amount int64) string {
 	return "Rp" + b.String()
 }
 
-// FormatDocument builds raw ESC/POS bytes and a clean plain-text preview for any jobType.
+// FormatDocument builds raw ESC/POS bytes (or TSPL bytes for CUP_STICKER) and a clean plain-text preview.
 func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, string) {
+	if jobType == "CUP_STICKER" {
+		return FormatCupStickerTSPL(paperWidthMM, doc)
+	}
 	cols := ColumnsForPaperWidth(paperWidthMM)
 	sep := strings.Repeat("-", cols)
 	doubleSep := strings.Repeat("=", cols)

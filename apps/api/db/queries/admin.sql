@@ -197,3 +197,43 @@ WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE;
 UPDATE printers
 SET is_active = FALSE, updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE;
+
+-- name: ListKDSStationMetricsByOutlet :many
+SELECT
+    ks.id AS station_id,
+    ks.name AS station_name,
+    COUNT(kt.id) FILTER (WHERE kt.ready_at IS NOT NULL)::bigint AS completed_tickets,
+    COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (kt.ready_at - kt.queued_at))) FILTER (WHERE kt.ready_at IS NOT NULL)), 0)::bigint AS avg_prep_seconds,
+    COUNT(kt.id) FILTER (
+        WHERE kt.ready_at IS NOT NULL
+          AND EXTRACT(EPOCH FROM (kt.ready_at - kt.queued_at)) > sqlc.arg(critical_seconds)::bigint
+    )::bigint AS overdue_tickets
+FROM kitchen_stations ks
+LEFT JOIN kitchen_tickets kt
+    ON kt.station_id = ks.id
+   AND kt.outlet_id = ks.outlet_id
+   AND kt.queued_at >= sqlc.arg(from_ts)::timestamptz
+   AND kt.queued_at <= sqlc.arg(to_ts)::timestamptz
+WHERE ks.outlet_id = sqlc.arg(outlet_id)
+  AND ks.is_active = TRUE
+GROUP BY ks.id, ks.name, ks.sort_order
+ORDER BY ks.sort_order ASC, ks.name ASC;
+
+-- name: ListDailyTaxSummaryByOutlet :many
+SELECT
+    TO_CHAR(created_at AT TIME ZONE sqlc.arg(tz)::text, 'YYYY-MM-DD') AS tax_date,
+    COUNT(*)::bigint AS paid_orders,
+    COALESCE(SUM(subtotal_idr), 0)::bigint AS subtotal_idr,
+    COALESCE(SUM(discount_idr), 0)::bigint AS discount_idr,
+    COALESCE(SUM(service_charge_idr), 0)::bigint AS service_charge_idr,
+    COALESCE(SUM(tax_pb1_idr), 0)::bigint AS tax_pb1_idr,
+    COALESCE(SUM(rounding_idr), 0)::bigint AS rounding_idr,
+    COALESCE(SUM(grand_total_idr), 0)::bigint AS grand_total_idr
+FROM orders
+WHERE outlet_id = sqlc.arg(outlet_id)
+  AND payment_status = 'PAID'
+  AND status NOT IN ('CANCELLED', 'EXPIRED')
+  AND created_at >= sqlc.arg(from_ts)::timestamptz
+  AND created_at <= sqlc.arg(to_ts)::timestamptz
+GROUP BY tax_date
+ORDER BY tax_date ASC;

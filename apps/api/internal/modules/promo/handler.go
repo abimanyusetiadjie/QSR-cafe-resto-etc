@@ -3,6 +3,7 @@ package promo
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -32,6 +33,23 @@ func (h *Handler) PublicValidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.ValidatePublic(r.Context(), slug, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
+}
+
+// PublicAutoPromo handles GET /api/v1/public/outlets/:slug/vouchers/auto?subtotal_idr=...
+func (h *Handler) PublicAutoPromo(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "slug")
+	var subtotalIDR int64
+	if raw := r.URL.Query().Get("subtotal_idr"); raw != "" {
+		if parsed, err := strconv.ParseInt(raw, 10, 64); err == nil && parsed >= 0 {
+			subtotalIDR = parsed
+		}
+	}
+	res, err := h.svc.GetActiveAutoPromoPublic(r.Context(), slug, subtotalIDR)
 	if err != nil {
 		response.Error(w, r, h.log, err)
 		return

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import {
   ApiClientError,
+  fetchAdminCustomers,
   fetchAdminFoodcourtLedger,
   fetchAdminModifierGroups,
   fetchAdminPaymentConfigs,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/api";
 import { formatIDR } from "@/lib/format";
 import type {
+  CustomerSummary,
   DiningTable,
   FoodcourtLedgerReport,
   FoodcourtVendor,
@@ -107,6 +109,7 @@ export function AdminDashboardClient() {
   const [modifierGroups, setModifierGroups] = useState<ModifierGroup[]>([]);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [vouchers, setVouchers] = useState<VoucherView[]>([]);
+  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
   const [ownerSummary, setOwnerSummary] =
     useState<OwnerMultiOutletSummary | null>(null);
   const [selectedOutletId, setSelectedOutletId] = useState<string | null>(null);
@@ -199,6 +202,7 @@ export function AdminDashboardClient() {
           modGroupsRes,
           staffRes,
           voucherRes,
+          customerRes,
         ] = await Promise.all([
           fetchPOSBootstrap(outletId, accessToken),
           fetchPOSCatalog(outletId, accessToken),
@@ -223,6 +227,7 @@ export function AdminDashboardClient() {
           fetchAdminModifierGroups(outletId, accessToken),
           fetchAdminStaff(outletId, accessToken),
           fetchAdminVouchers(outletId, accessToken),
+          fetchAdminCustomers(outletId, accessToken),
         ]);
         setBootstrap(boot);
         setCatalog(cat);
@@ -241,6 +246,7 @@ export function AdminDashboardClient() {
         setModifierGroups(modGroupsRes);
         setStaffList(staffRes);
         setVouchers(voucherRes);
+        setCustomers(customerRes);
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) {
           clearSession();
@@ -525,6 +531,7 @@ export function AdminDashboardClient() {
             key={`settings-${outletId}`}
             outletId={outletId}
             outletSlug={bootstrap?.outlet.slug ?? ""}
+            outletInfo={bootstrap?.outlet ?? null}
             accessToken={accessToken}
             initialSettings={settings}
             paymentConfigs={paymentConfigs}
@@ -533,6 +540,7 @@ export function AdminDashboardClient() {
             tables={tables}
             printAgents={printAgents}
             printers={printers}
+            customers={customers}
             onRefresh={() => loadAll()}
             onToast={showToast}
           />

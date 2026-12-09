@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"qsr-o2o/api/internal/middleware"
 	"qsr-o2o/api/internal/pkg/response"
@@ -91,4 +92,39 @@ func (h *Handler) TestWaha(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, r, http.StatusOK, map[string]bool{"sent": true})
+}
+
+// ListCustomers handles GET /api/v1/outlets/:outlet_id/admin/customers.
+func (h *Handler) ListCustomers(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	list, err := h.svc.ListCustomers(r.Context(), outletID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, list)
+}
+
+// AnonymizeCustomer handles POST /api/v1/outlets/:outlet_id/admin/customers/:customer_id/anonymize.
+func (h *Handler) AnonymizeCustomer(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	custID, err := uuid.Parse(chi.URLParam(r, "customer_id"))
+	if err != nil {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Format customer_id tidak valid.", nil, err))
+		return
+	}
+	res, err := h.svc.AnonymizeCustomer(r.Context(), outletID, custID)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, res)
 }

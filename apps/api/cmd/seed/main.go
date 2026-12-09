@@ -88,6 +88,118 @@ func main() {
 	ensureDemoProductImages(ctx, pool, log)
 	ensureDemoSuperadmin(ctx, q, string(passHash), string(pinHash), log)
 	ensureDemoV12CommercialData(ctx, pool, q, string(passHash), log)
+	ensureDemoV13CommercialProData(ctx, q, log)
+}
+
+func ensureDemoV13CommercialProData(ctx context.Context, q *db.Queries, log *slog.Logger) {
+	kopi, err := q.GetOutletBySlug(ctx, "kopi-senja")
+	if err != nil {
+		return
+	}
+	if sRow, sErr := q.GetOutletSettings(ctx, kopi.ID); sErr == nil {
+		if cfg, pErr := outlet.ParseSettingsConfig(sRow.Config); pErr == nil {
+			changed := false
+			if cfg.InstagramHandle == "" {
+				cfg.InstagramHandle = "@kopisenja.roastery"
+				changed = true
+			}
+			if cfg.WifiSSID == "" {
+				cfg.WifiSSID = "KopiSenja_Guest"
+				cfg.WifiPassword = "ngopidulu2026"
+				changed = true
+			}
+			if cfg.ThemePreset == "" || cfg.ThemePreset == "CLASSIC" {
+				cfg.ThemePreset = "ESPRESSO"
+				changed = true
+			}
+			if cfg.TaxLabel == "" || cfg.TaxLabel == "PB1" {
+				cfg.TaxLabel = "PBJT 10%"
+				changed = true
+			}
+			if !cfg.StampCard.Enabled {
+				cfg.StampCard = outlet.StampCardConfig{
+					Enabled:      true,
+					TargetStamps: 10,
+					RewardText:   "Gratis 1 Signature Coffee",
+				}
+				changed = true
+			}
+			if changed {
+				if raw, mErr := json.Marshal(cfg); mErr == nil {
+					if _, uErr := q.UpsertOutletSettings(ctx, db.UpsertOutletSettingsParams{
+						OutletID: kopi.ID,
+						Config:   raw,
+					}); uErr != nil {
+						log.Warn("seed: failed updating kopi-senja v1.3 branding", "err", uErr)
+					}
+				}
+			}
+		}
+	}
+
+	// Seed Happy Hour auto-apply voucher on kopi-senja (14:00 - 17:00 WIB)
+	if _, vErr := q.GetVoucherByCodeAndOutlet(ctx, db.GetVoucherByCodeAndOutletParams{
+		OutletID: kopi.ID,
+		Code:     "HAPPYCAFE15",
+	}); errors.Is(vErr, pgx.ErrNoRows) {
+		if _, cErr := q.CreateVoucher(ctx, db.CreateVoucherParams{
+			OutletID:       kopi.ID,
+			Code:           "HAPPYCAFE15",
+			Name:           "Happy Hour Sore 15% (Auto-Apply)",
+			DiscountType:   "PERCENT",
+			DiscountValue:  1500,
+			MaxDiscountIdr: 12000,
+			MinOrderIdr:    25000,
+			UsageLimit:     500,
+			IsActive:       true,
+			AutoApply:      true,
+			HappyHourStart: "14:00",
+			HappyHourEnd:   "17:00",
+		}); cErr != nil {
+			log.Warn("seed: failed creating HAPPYCAFE15", "err", cErr)
+		}
+	}
+
+	// Seed demo TSPL Cup Sticker printer (50mm) on kopi-senja Barista station
+	if printers, pErr := q.ListPrintersByOutlet(ctx, kopi.ID); pErr == nil {
+		hasCup := false
+		for _, pr := range printers {
+			if pr.Role == "CUP_STICKER" {
+				hasCup = true
+				break
+			}
+		}
+		if !hasCup {
+			var agentID *uuid.UUID
+			if agents, aErr := q.ListPrintAgentsByOutlet(ctx, kopi.ID); aErr == nil && len(agents) > 0 {
+				id := agents[0].ID
+				agentID = &id
+			}
+			var baristaStationID *uuid.UUID
+			if stations, stErr := q.ListKitchenStationsByOutlet(ctx, kopi.ID); stErr == nil {
+				for _, st := range stations {
+					if st.Code == "BARISTA" {
+						id := st.ID
+						baristaStationID = &id
+						break
+					}
+				}
+			}
+			if _, cErr := q.CreatePrinter(ctx, db.CreatePrinterParams{
+				OutletID:         kopi.ID,
+				PrintAgentID:     agentID,
+				StationID:        baristaStationID,
+				Name:             "Label Gelas Barista (TSPL 50x30mm)",
+				Role:             "CUP_STICKER",
+				ConnectionType:   "TCP_LAN",
+				ConnectionTarget: "192.168.1.60:9100",
+				PaperWidthMm:     50,
+				Copies:           1,
+			}); cErr != nil {
+				log.Warn("seed: failed creating cup sticker printer", "err", cErr)
+			}
+		}
+	}
 }
 
 func ensureDemoV12CommercialData(ctx context.Context, pool *pgxpool.Pool, q *db.Queries, passHash string, log *slog.Logger) {

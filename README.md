@@ -2,8 +2,8 @@
 
 Platform pemesanan F&B multi-tenant **Online-to-Offline (O2O)** dalam satu codebase yang dapat beralih mode operasional melalui konfigurasi outlet (`outlet_settings`), mencakup **QSR Pay-First**, **Cafe Order-Ahead**, **Resto Open Bill**, hingga **Food Court Multi-Tenant (1x Bayar QRIS + Bagi Hasil Ledger)**.
 
-> **Status Proyek Saat Ini (7 Desember 2026):** **Release Candidate v1.2 Complete (Tier 1–3 Selesai & Terverifikasi Lokal)**  
-> Seluruh fitur inti Fase 0–4, hardening P0/P1, perbaikan konkurensi 50-goroutine, perombakan UI Mobile Pelanggan, fitur komersial v1.2 (Voucher, Tukar Poin WA, Jeda QR/Jam Operasional, HPP & Laba Kotor, E-Receipt), Multi-Cabang Owner, Portal Tenant Booth (`/vendor`), Portal Superadmin (`/superadmin`), CI/CD GitHub Actions, Playwright E2E, dan Prometheus `/metrics` sudah lolos verifikasi otomatis lokal (`go test`, `tsc --noEmit`, `next build`, `docker compose config`). Validasi live Midtrans/Xendit Sandbox, WAHA container, printer thermal fisik, dan VPS produksi terdokumentasi di [docs/STAGING_VALIDATION.md](docs/STAGING_VALIDATION.md) & [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Status Proyek Saat Ini (9 Desember 2026):** **Release v1.3 Commercial Pro (Selesai & Terverifikasi Otomatis Lokal — Tag `v1.3.0`)**  
+> Seluruh fitur Fase 0–4, hardening P0/P1, konkurensi 50-goroutine, perombakan UI Mobile Pelanggan, fitur komersial v1.2 (Voucher, Tukar Poin WA, Jeda QR/Jam Operasional, HPP & Laba Kotor, Multi-Cabang Owner, Portal `/vendor`, Portal `/superadmin`, CI/CD, Prometheus `/metrics`), dan **Upgrade v1.3 Commercial Pro** (**UU PDP No. 27/2022 Consent & Anonimisasi**, **Strict `DYNAMIC_SESSION_QR` PIN Guard**, **White-Label Branding Kafe Skena + WiFi/IG E-Receipt**, **TSPL Cup Sticker `40×30`/`50×30mm`**, **Visual Stamp Card & Auto-Apply Happy Hour**, **KDS Avg Ticket Time**, dan **Rekap & Export Pajak PBJT UU HKPD**) sudah lolos full test suite lokal (`go test`, `tsc --noEmit`, `next build`, `docker compose config`). Validasi live Split Deploy Vercel + VPS 1 GB, Midtrans/Xendit Sandbox, WAHA, dan printer fisik terdokumentasi di [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) & [docs/STAGING_VALIDATION.md](docs/STAGING_VALIDATION.md).
 
 ---
 
@@ -14,7 +14,7 @@ Platform pemesanan F&B multi-tenant **Online-to-Offline (O2O)** dalam satu codeb
 ├── apps/
 │   ├── api/            # Backend Go 1.25 (Chi v5, pgx/v5, sqlc, Redis, Asynq, WebSocket Hub)
 │   ├── web/            # Frontend Next.js 15 App Router (React 19, Tailwind v4, Zustand, Dexie PWA)
-│   └── print-agent/    # Local Print Agent Go (ESC/POS 58mm/80mm TCP/USB, BoltDB offline queue)
+│   └── print-agent/    # Local Print Agent Go (ESC/POS 58/80mm + TSPL Cup Sticker 40/50mm, BoltDB queue)
 ├── deploy/
 │   ├── docker-compose.dev.yml  # PostgreSQL 17 (port 5439) + Redis 8 (port 6379) untuk lokal
 │   ├── docker-compose.yml      # Stack produksi penuh (Postgres, Redis, API, Worker, Web, Caddy)

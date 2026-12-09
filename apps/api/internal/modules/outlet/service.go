@@ -53,6 +53,25 @@ type UpdateOrderIntakeInput struct {
 	PauseReason       string `json:"pause_reason" validate:"max=200"`
 }
 
+// UpdateBrandingInput updates outlet white-label identity, theme preset, WiFi/IG receipt info, PBJT label & stamp card.
+type UpdateBrandingInput struct {
+	BrandPrimaryHex string           `json:"brand_primary_hex" validate:"omitempty,max=16"`
+	LogoURL         string           `json:"logo_url" validate:"omitempty,max=300"`
+	CoverImageURL   string           `json:"cover_image_url" validate:"omitempty,max=300"`
+	ThemePreset     string           `json:"theme_preset" validate:"omitempty,oneof=CLASSIC ESPRESSO MATCHA TERRACOTTA"`
+	InstagramHandle string           `json:"instagram_handle" validate:"omitempty,max=64"`
+	WifiSSID        string           `json:"wifi_ssid" validate:"omitempty,max=64"`
+	WifiPassword    string           `json:"wifi_password" validate:"omitempty,max=64"`
+	TaxLabel        string           `json:"tax_label" validate:"omitempty,max=32"`
+	StampCard       *StampCardConfig `json:"stamp_card,omitempty"`
+}
+
+// BrandingUpdateResult returns the updated outlet metadata and settings.
+type BrandingUpdateResult struct {
+	Outlet   PublicOutletInfo `json:"outlet"`
+	Settings SettingsConfig   `json:"settings"`
+}
+
 // PaymentConfigSummary is returned to admins without exposing decrypted secrets.
 type PaymentConfigSummary struct {
 	Provider           string `json:"provider"`
@@ -190,6 +209,69 @@ func (s *Service) UpdateSettings(ctx context.Context, outletID uuid.UUID, cfg Se
 		return SettingsConfig{}, fmt.Errorf("outlet.UpdateSettings: upsert: %w", err)
 	}
 	return cfg, nil
+}
+
+// UpdateBranding updates outlet visual branding (logo, primary hex, cover, theme, WiFi/IG, PBJT label, stamp card).
+func (s *Service) UpdateBranding(ctx context.Context, outletID uuid.UUID, in UpdateBrandingInput) (*BrandingUpdateResult, error) {
+	hexVal := strings.TrimSpace(in.BrandPrimaryHex)
+	if hexVal != "" && !strings.HasPrefix(hexVal, "#") {
+		hexVal = "#" + hexVal
+	}
+	updatedOutlet, err := s.queries.UpdateOutletBranding(ctx, db.UpdateOutletBrandingParams{
+		OutletID:        outletID,
+		BrandPrimaryHex: hexVal,
+		LogoUrl:         strings.TrimSpace(in.LogoURL),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("outlet.UpdateBranding: update outlet row: %w", err)
+	}
+
+	cfg, err := s.GetSettings(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("outlet.UpdateBranding: load settings: %w", err)
+	}
+	cfg.CoverImageURL = strings.TrimSpace(in.CoverImageURL)
+	if strings.TrimSpace(in.ThemePreset) != "" {
+		cfg.ThemePreset = strings.ToUpper(strings.TrimSpace(in.ThemePreset))
+	}
+	cfg.InstagramHandle = strings.TrimSpace(in.InstagramHandle)
+	cfg.WifiSSID = strings.TrimSpace(in.WifiSSID)
+	cfg.WifiPassword = strings.TrimSpace(in.WifiPassword)
+	if strings.TrimSpace(in.TaxLabel) != "" {
+		cfg.TaxLabel = strings.TrimSpace(in.TaxLabel)
+	}
+	if in.StampCard != nil {
+		target := in.StampCard.TargetStamps
+		if target < 3 {
+			target = 10
+		}
+		if target > 30 {
+			target = 30
+		}
+		cfg.StampCard = StampCardConfig{
+			Enabled:      in.StampCard.Enabled,
+			TargetStamps: target,
+			RewardText:   strings.TrimSpace(in.StampCard.RewardText),
+		}
+	}
+
+	savedCfg, err := s.UpdateSettings(ctx, outletID, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &BrandingUpdateResult{
+		Outlet: PublicOutletInfo{
+			ID:              updatedOutlet.ID,
+			Name:            updatedOutlet.Name,
+			Slug:            updatedOutlet.Slug,
+			Timezone:        updatedOutlet.Timezone,
+			Address:         updatedOutlet.Address,
+			Phone:           updatedOutlet.Phone,
+			BrandPrimaryHex: updatedOutlet.BrandPrimaryHex,
+			LogoURL:         updatedOutlet.LogoUrl,
+		},
+		Settings: savedCfg,
+	}, nil
 }
 
 // CreateTableInput creates a new dining table in Admin.

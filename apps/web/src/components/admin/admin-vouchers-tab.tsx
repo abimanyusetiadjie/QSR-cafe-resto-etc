@@ -35,6 +35,9 @@ export function AdminVouchersTab({
   const [maxDiscount, setMaxDiscount] = useState("15000");
   const [minOrder, setMinOrder] = useState("20000");
   const [usageLimit, setUsageLimit] = useState("0");
+  const [autoApply, setAutoApply] = useState(false);
+  const [happyHourStart, setHappyHourStart] = useState("14:00");
+  const [happyHourEnd, setHappyHourEnd] = useState("17:00");
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -65,9 +68,13 @@ export function AdminVouchersTab({
         min_order_idr: minO,
         usage_limit: limit,
         is_active: true,
+        auto_apply: autoApply,
+        happy_hour_start: autoApply ? happyHourStart.trim() : "",
+        happy_hour_end: autoApply ? happyHourEnd.trim() : "",
       });
       setCode("");
       setName("");
+      setAutoApply(false);
       await onRefresh();
       onToast("Kode promo / voucher berhasil dibuat.");
     } catch (err) {
@@ -92,6 +99,9 @@ export function AdminVouchersTab({
         min_order_idr: v.min_order_idr,
         usage_limit: v.usage_limit,
         is_active: !v.is_active,
+        auto_apply: v.auto_apply,
+        happy_hour_start: v.happy_hour_start,
+        happy_hour_end: v.happy_hour_end,
       });
       await onRefresh();
       onToast(
@@ -241,6 +251,43 @@ export function AdminVouchersTab({
             />
           </div>
           <div className="flex items-end lg:col-span-2">
+            <label className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-orange-200 bg-orange-50/70 px-3 text-xs font-bold text-zinc-900">
+              <input
+                type="checkbox"
+                checked={autoApply}
+                onChange={(e) => setAutoApply(e.target.checked)}
+                className="h-4 w-4 accent-orange-600"
+              />
+              <span>Auto-Apply Happy Hour</span>
+            </label>
+          </div>
+          {autoApply ? (
+            <>
+              <div>
+                <label className="block text-xs font-bold text-zinc-700">
+                  Mulai Happy Hour
+                </label>
+                <input
+                  type="time"
+                  value={happyHourStart}
+                  onChange={(e) => setHappyHourStart(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-zinc-700">
+                  Selesai Happy Hour
+                </label>
+                <input
+                  type="time"
+                  value={happyHourEnd}
+                  onChange={(e) => setHappyHourEnd(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                />
+              </div>
+            </>
+          ) : null}
+          <div className="flex items-end lg:col-span-2">
             <button
               type="submit"
               disabled={creating}
@@ -287,6 +334,14 @@ export function AdminVouchersTab({
                       >
                         {v.is_active ? "AKTIF" : "NONAKTIF"}
                       </span>
+                      {v.auto_apply ? (
+                        <span className="rounded bg-orange-100 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-900">
+                          AUTO HAPPY HOUR
+                          {v.happy_hour_start && v.happy_hour_end
+                            ? ` ${v.happy_hour_start}–${v.happy_hour_end}`
+                            : " (SEHARIAN)"}
+                        </span>
+                      ) : null}
                     </div>
                     <p className="mt-1 text-xs text-zinc-500">
                       {v.discount_type === "PERCENT"

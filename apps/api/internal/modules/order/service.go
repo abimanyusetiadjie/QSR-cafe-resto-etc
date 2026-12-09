@@ -48,6 +48,7 @@ type CreatePublicOrderInput struct {
 	OrderChannel     string              `json:"order_channel" validate:"required,oneof=QR_DINE_IN QR_PICKUP"`
 	TableToken       string              `json:"table_token"`
 	SessionToken     string              `json:"session_token"`
+	TableSessionPin  string              `json:"table_session_pin" validate:"omitempty,max=10"`
 	CustomerName     string              `json:"customer_name" validate:"max=100"`
 	CustomerPhone    string              `json:"customer_phone" validate:"max=25"`
 	PickupETAMinutes int                 `json:"pickup_eta_minutes" validate:"gte=0,lte=240"`
@@ -322,7 +323,7 @@ func (s *Service) CreatePublicOrder(
 		}, nil
 	}
 
-	// 2. Resolve optional dining table / table session.
+	// 2. Resolve optional dining table / table session (enforcing DYNAMIC_SESSION_QR when enabled).
 	var tableID *uuid.UUID
 	var tableSessionID *uuid.UUID
 	tableLabel := ""
@@ -356,6 +357,45 @@ func (s *Service) CreatePublicOrder(
 			tid := tbl.ID
 			tableID = &tid
 			tableLabel = tbl.Label
+
+			if settingsCfg.TableSessionMode == "DYNAMIC_SESSION_QR" {
+				sess, sErr := qtx.GetOpenTableSessionByTableID(ctx, db.GetOpenTableSessionByTableIDParams{
+					OutletID: outletRow.ID,
+					TableID:  tbl.ID,
+				})
+				if sErr != nil {
+					if errors.Is(sErr, pgx.ErrNoRows) {
+						return nil, response.NewAppError(
+							http.StatusUnprocessableEntity,
+							"DYNAMIC_SESSION_REQUIRED",
+							"Meja ini memakai Sesi QR Dinamis dan belum dibuka oleh kasir. Silakan minta kasir/pramusaji membuka sesi meja terlebih dahulu.",
+							nil,
+							sErr,
+						)
+					}
+					return nil, fmt.Errorf("order.CreatePublicOrder: lookup open session for table: %w", sErr)
+				}
+				providedPin := strings.TrimSpace(in.TableSessionPin)
+				if providedPin == "" || providedPin != sess.PinCode {
+					return nil, response.NewAppError(
+						http.StatusUnprocessableEntity,
+						"DYNAMIC_SESSION_REQUIRED",
+						"Masukkan PIN Sesi Meja 4 digit yang diberikan kasir/pramusaji untuk melanjutkan pesanan.",
+						map[string]any{"requires_session_pin": true},
+						nil,
+					)
+				}
+				sid := sess.ID
+				tableSessionID = &sid
+			}
+		} else if settingsCfg.TableSessionMode == "DYNAMIC_SESSION_QR" {
+			return nil, response.NewAppError(
+				http.StatusUnprocessableEntity,
+				"DYNAMIC_SESSION_REQUIRED",
+				"Outlet ini mewajibkan QR Sesi Meja Dinamis dari kasir/pramusaji untuk pesanan Dine-In.",
+				nil,
+				nil,
+			)
 		}
 		if tableID != nil && tableLabel == "" {
 			if tbl, err := qtx.GetDiningTableByID(ctx, db.GetDiningTableByIDParams{
@@ -566,11 +606,11 @@ func (s *Service) CreatePublicOrder(
 		}
 	}
 
-	// 6. Apply optional Voucher + Loyalty Point Redemption & calculate exact int64 totals.
+	// 6. Apply optional Voucher (or active Happy Hour Auto-Promo) + Loyalty Point Redemption & calculate exact int64 totals.
 	var appliedVoucher *promo.AppliedVoucherResult
 	var voucherDiscIDR int64
-	if s.promoSvc != nil && strings.TrimSpace(in.VoucherCode) != "" {
-		appliedVoucher, err = s.promoSvc.ApplyVoucherTx(ctx, qtx, outletRow.ID, in.VoucherCode, subtotalIDR)
+	if s.promoSvc != nil {
+		appliedVoucher, err = s.promoSvc.ApplyVoucherTx(ctx, qtx, outletRow.ID, outletRow.Timezone, in.VoucherCode, subtotalIDR)
 		if err != nil {
 			return nil, err
 		}

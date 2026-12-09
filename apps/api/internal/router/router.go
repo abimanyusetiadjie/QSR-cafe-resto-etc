@@ -165,6 +165,7 @@ func New(deps Dependencies) http.Handler {
 				pub.Get("/orders/{order_number}", deps.OrderHandler.GetPublicOrder)
 				pub.Get("/table-bill", deps.OrderHandler.GetPublicTableBill)
 				if deps.PromoHandler != nil {
+					pub.Get("/vouchers/auto", deps.PromoHandler.PublicAutoPromo)
 					pub.With(loyaltyLimiter.Middleware).Post("/vouchers/validate", deps.PromoHandler.PublicValidate)
 				}
 				if deps.KitchenHandler != nil {
@@ -232,6 +233,7 @@ func New(deps Dependencies) http.Handler {
 					adm.Use(middleware.RequireRoles(deps.Log, "superadmin", "owner", "manager"))
 					adm.Get("/settings", deps.OutletHandler.GetSettings)
 					adm.Put("/settings", deps.OutletHandler.UpdateSettings)
+					adm.Put("/branding", deps.OutletHandler.UpdateBranding)
 					adm.Get("/payment-configs", deps.OutletHandler.ListPaymentConfigs)
 					adm.Put("/payment-configs", deps.OutletHandler.UpsertPaymentConfig)
 					adm.Get("/stations", deps.OutletHandler.ListStations)
@@ -290,6 +292,8 @@ func New(deps Dependencies) http.Handler {
 						adm.Get("/waha-config", deps.CRMHandler.GetWahaConfig)
 						adm.Put("/waha-config", deps.CRMHandler.UpsertWahaConfig)
 						adm.Post("/waha/test", deps.CRMHandler.TestWaha)
+						adm.Get("/customers", deps.CRMHandler.ListCustomers)
+						adm.Post("/customers/{customer_id}/anonymize", deps.CRMHandler.AnonymizeCustomer)
 					}
 					if deps.ShiftHandler != nil {
 						adm.Get("/reports/shifts", deps.ShiftHandler.ListReport)

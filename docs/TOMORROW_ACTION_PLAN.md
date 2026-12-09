@@ -1,7 +1,7 @@
 # Rencana Audit & Eksekusi Besok — Dari Release Candidate Menuju Sistem Komersial Profesional
 
-**Disusun pada:** 7 Desember 2026 (Penutupan Sesi Hari Ini)  
-**Tujuan Besok:** Mengaudit seluruh celah tersisa secara objektif, menyelesaikan validasi produksi nyata, dan menaikkan sistem ini dari **Release Candidate v1.2** menjadi **Produk Komersial Siap Jual & Siap Pakai di Klien Nyata** (bukan sekadar MVP).
+**Disusun pada:** 7 Desember 2026 — **Diperbarui:** 9 Desember 2026 (Pasca-Rilis **v1.3 Commercial Pro**)  
+**Status Terbaru:** Seluruh **Kelompok A (P0.4 UU PDP, P0.6 Strict Dynamic QR, P1-A Kafe Skena Branding + TSPL Cup Sticker + Stamp Card + Auto Happy Hour, serta P1-B KDS Speed Analytics & Pajak PBJT)** telah **SELESAI 100% & LULUS TES OTOMATIS**! Tersisa validasi eksternal/live (**Kelompok B**: Deploy Split Vercel + VPS 1 GB, Midtrans/Xendit Sandbox, Printer Fisik, & Backup Drill).
 
 ---
 
@@ -39,13 +39,13 @@ Seluruh celah yang ditemukan dari audit kode dan standar profesional hari ini di
   - Uji buat order QRIS dari HP sungguhan → bayar lewat simulator Midtrans/Xendit → pastikan webhook SHA-512/`x-callback-token` masuk `200 OK` dan KDS berbunyi real-time.
 - [ ] **P0.3 — Validasi Fisik Local Print Agent (`apps/print-agent`) + Printer Thermal:**
   - Jalankan binary `print-agent-windows-amd64.exe` di PC/laptop terhubung printer thermal 58mm/80mm LAN/USB → klik **Test Print** di `/admin` → pastikan potongan kertas, font, dan retry queue bekerja mulus.
-- [ ] **P0.4 — Kepatuhan Minimal UU PDP No. 27 Tahun 2022:**
-  - Tambahkan teks persetujuan privasi singkat (*"Dengan memasukkan nomor WhatsApp, Anda menyetujui penggunaannya untuk struk digital, notifikasi pesanan, dan poin loyalitas."*) di `CheckoutDrawer`.
-  - Tambahkan fitur **Anonimisasi Data Pelanggan** (hapus nama/WA pelanggan atas permintaan tanpa merusak angka order) di `/admin`.
+- [x] **P0.4 — Kepatuhan Minimal UU PDP No. 27 Tahun 2022:** *(SELESAI v1.3)*
+  - Pemberitahuan privasi eksplisit & hak anonimisasi telah ditambahkan di `CheckoutDrawer`.
+  - Direktori pelanggan bermasking (`GET /admin/customers`) & tombol 1-klik **Anonimkan (UU PDP)** (`POST /admin/customers/{id}/anonymize`) yang membersihkan PII di `customers` & `orders` tanpa merusak pembukuan akuntansi telah teruji di `TestV13_CommercialPro_EndToEnd`.
 - [ ] **P0.5 — Drill Backup & Restore PostgreSQL 17:**
   - Pasang cron harian `pg_dump | gzip` di VPS dan lakukan minimal 1x uji restore ke database kosong.
-- [ ] **P0.6 — Kunci Ketat `DYNAMIC_SESSION_QR` (Wajib jika Ambil Klien Resto/Saung Open Bill):**
-  - Perketat `order/service.go` (baris 329–360) agar ketika `table_session_mode == "DYNAMIC_SESSION_QR"`, pesanan QR meja menolak `table_token` statis tanpa `session_token` aktif (mencegah order fiktif dari luar gerai).
+- [x] **P0.6 — Kunci Ketat `DYNAMIC_SESSION_QR` (Wajib jika Ambil Klien Resto/Saung Open Bill):** *(SELESAI v1.3)*
+  - Backend `order/service.go` menolak `table_token` statis tanpa `session_token` aktif atau 4-digit `table_session_pin` (`422 DYNAMIC_SESSION_REQUIRED`), dan `CheckoutDrawer` menampilkan form PIN Sesi Meja 4 digit otomatis.
 
 ---
 
@@ -53,14 +53,14 @@ Seluruh celah yang ditemukan dari audit kode dan standar profesional hari ini di
 
 Pilih paket P1 sesuai target klien pertama yang Anda kunci besok:
 
-#### Paket P1-A: Jika Target Klien = **Kafe Modern / Kafe Skena** *(Naikkan skor 88 → 96/100)*
-- [ ] **White-Label Branding UI di `/admin`:** Upload **Logo Outlet** & **Cover Banner Hero**, pilih **Preset Tema Editorial** (*Warm Espresso / Clean Matcha / Monochrome*), serta input **Instagram Handle & Password WiFi** yang otomatis tercetak di E-Receipt pelanggan.
-- [ ] **Protokol TSPL Cup Sticker Printer (`40×30mm` / `50×30mm`):** Tambahkan peran printer `CUP_STICKER` + generator perintah TSPL (koordinat X-Y) di `apps/print-agent` agar barista mendapat stiker tempel gelas otomatis per cup lengkap dengan nama tamu & modifier (*Oat Milk • Less Ice • 50% Sugar*).
-- [ ] **Stamp Card Visual & Auto-Promo Happy Hour / Bundle:** Tampilkan progres stamp visual (*"7/10 Gelas — 3 Lagi Gratis 1 Kopi"*) di `LoyaltySheet` dan aturan promo otomatis berbasis jam (mis. diskon 15% pukul 14:00–17:00) atau paket *Coffee + Pastry*.
+#### Paket P1-A: Jika Target Klien = **Kafe Modern / Kafe Skena** *(Naikkan skor 88 → 96/100)* — **SELESAI v1.3**
+- [x] **White-Label Branding UI di `/admin`:** Upload **Logo Outlet** & **Cover Banner Hero**, pilih **Preset Tema Editorial** (`CLASSIC` / `ESPRESSO` / `MATCHA` / `TERRACOTTA`), custom hex, serta **Instagram Handle & Password WiFi** yang otomatis tampil di hero menu & tercetak di E-Receipt pelanggan (`PUT /admin/branding`).
+- [x] **Protokol TSPL Cup Sticker Printer (`40×30mm` / `50×30mm`):** Peran printer `CUP_STICKER` + dispatch otomatis per order/stasiun + generator koordinat TSPL 203 DPI di `apps/print-agent` (`1/N..N/N` stiker per gelas minuman, lulus unit test).
+- [x] **Stamp Card Visual & Auto-Promo Happy Hour:** Progres stempel visual (*"X/10 Gelas"*) di `LoyaltySheet` (`+1` stempel otomatis per order lunas) + voucher `auto_apply` berbasis jam (`happy_hour_start`–`happy_hour_end`, preview via `GET /vouchers/auto` & auto-apply di checkout).
 
 #### Paket P1-B: Peningkatan Universal Semua Sektor (QSR, Kafe, Resto, Food Court)
-- [ ] **Analitik Kecepatan Dapur (*KDS Avg Ticket Time*):** Hitung & tampilkan rata-rata waktu masak (`ready_at - queued_at`) per stasiun di `/admin → Analitik` (data timestamp sudah tersimpan di DB, tinggal query & chart!).
-- [ ] **Kepatuhan Pajak Daerah UU HKPD (PBJT/PB1):** Tambah pengaturan label pajak (`PB1` / `PBJT 10%`) di `outlet_settings` + tombol **Export Laporan Rekap Pajak PBJT & Service Charge Bulanan** di `/admin`.
+- [x] **Analitik Kecepatan Dapur (*KDS Avg Ticket Time*):** Rata-rata durasi persiapan (`ready_at - queued_at`), jumlah tiket selesai, & tiket overdue per stasiun dapur di `GET /admin/reports/sales` & `/admin → Analitik`. *(SELESAI v1.3)*
+- [x] **Kepatuhan Pajak Daerah UU HKPD (PBJT/PB1):** Pengaturan label pajak (`PB1` / `PBJT 10%`), tabel rekap pajak harian (`daily_tax_summary`), & tombol **Export Laporan Pajak PBJT (CSV)** di `/admin → Analitik`. *(SELESAI v1.3)*
 - [ ] **Monitoring Uptime & Alerting Gratis:** Sambungkan endpoint `https://api.../readyz` ke **UptimeRobot / Better Stack** + alert Telegram/WA jika VPS atau DB bermasalah.
 - [ ] **Uji Regresi Otomatis Playwright E2E:** Jalankan `apps/web/e2e/o2o-flow.spec.ts` terhadap URL staging Vercel + VPS.
 

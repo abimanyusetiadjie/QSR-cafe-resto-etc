@@ -106,3 +106,19 @@ Seluruh akun staf demo menggunakan:
 3. **KDS Test Suara & SLA (`/kds`):** Klik **Test Suara** di pojok kanan atas KDS untuk verifikasi audio speaker dapur; tiket yang melebihi `critical_minutes` akan memunculkan banner merah **Peringatan SLA Kritis**.
 4. **Multi-Cabang Owner, HPP/Laba & Voucher CRUD (`/admin`):** Login sebagai `owner@kedainusantara.id` → lihat strip **Ringkasan Multi-Cabang Owner** & dropdown pindah cabang di atas, lihat kartu **Total HPP, Estimasi Laba Kotor & Margin %**, kelola kode promo di tab **Promo & Voucher**, serta uji tombol **Edit** menu/HPP & CRUD Kategori.
 5. **Portal Tenant Food Court Terisolasi (`/vendor`):** Login sebagai `vendor-bakmi@kedainusantara.id` → otomatis diarahkan ke `/vendor` untuk melihat omzet booth *Bakmi Tiong Sim 1978*, potongan komisi, status settlement, kontrol stok menu booth, dan export CSV ledger.
+
+---
+
+### Skenario 8: Fitur Pro Komersial v1.3 (Kafe Skena, UU PDP, TSPL Cup Sticker, Strict Dynamic QR, KDS Speed & Pajak PBJT)
+1. **Branding Kafe Skena, WiFi/IG & Stamp Card (`/o/kopi-senja`):**
+   - Buka `http://localhost:3000/o/kopi-senja` — hero outlet langsung menampilkan tema **Espresso Roast (`#3B2417`)**, badge `@kopisenja.roastery`, dan `WiFi: KopiSenja_Guest`.
+   - Klik tombol **Stamp & Poin** → cek nomor WA pelanggan → tampil **Kartu Stempel Digital** visual (`X/10` gelas + hadiah *"Gratis 1 Kopi Susu Gula Aren"*).
+   - Masukkan kopi ke keranjang → buka Checkout → lihat pemberitahuan **Privasi Data (UU PDP No. 27/2022)**, label pajak **`PBJT 10%`**, serta banner **Happy Hour Aktif (Otomatis)** (`HAPPYCAFE15` pada pukul `14:00–17:00`).
+   - Selesaikan pembayaran simulasi → halaman E-Receipt menampilkan **WiFi Tamu + Password**, **Instagram**, dan label **`PBJT 10%`** (termasuk saat klik **Cetak / PDF** atau **Bagikan WA**).
+2. **Pengamanan Ketat `DYNAMIC_SESSION_QR` (`/o/saung-nusantara?table_token=qr-saung-s01`):**
+   - Tanpa sesi meja aktif di POS, checkout meminta **PIN Sesi Meja (4 Digit)** dan menolak PIN salah (`422 DYNAMIC_SESSION_REQUIRED`).
+   - Buka sesi meja di `/pos` → salin 4 digit PIN meja → masukkan PIN di HP pelanggan → pesanan masuk dapur dengan aman!
+3. **Admin v1.3 (`/admin` → `owner@kedainusantara.id`, lalu pindah cabang ke `Kopi Senja Roastery`):**
+   - **Tab Analitik & Laba:** Lihat kartu **Kecepatan Layanan Dapur (KDS Speed-of-Service)** (`mm:ss` per stasiun), tabel **Rekap Pajak Daerah Harian (PBJT)**, dan klik **Export Pajak PBJT (CSV)**.
+   - **Tab Promo & Voucher:** Buat promo baru dengan centang **Auto-Apply Happy Hour** + jam mulai/selesai.
+   - **Tab Pengaturan & Hardware:** Uji **Preset Tema Editorial**, upload Logo/Cover, tambah printer **`Label Gelas TSPL (Stiker Cup)` (`50×30mm`/`40×30mm`)**, dan uji tombol **Anonimkan (UU PDP)** pada **Direktori Pelanggan** bermasking.

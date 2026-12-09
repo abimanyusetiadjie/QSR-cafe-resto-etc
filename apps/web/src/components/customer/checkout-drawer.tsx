@@ -7,9 +7,11 @@ import {
   Check,
   Clock,
   CreditCard,
+  KeyRound,
   Minus,
   Pencil,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -22,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   ApiClientError,
   createPublicOrder,
+  fetchPublicAutoPromo,
   fetchPublicLoyalty,
   validatePublicVoucher,
 } from "@/lib/api";
@@ -95,12 +98,16 @@ export function CheckoutDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Tier 1 Commercial: Voucher & Loyalty Point Redemption
+  // Tier 1 Commercial: Voucher, Auto-Apply Happy Hour & Loyalty Point Redemption
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] =
     useState<ValidateVoucherResponse | null>(null);
+  const [autoPromo, setAutoPromo] = useState<ValidateVoucherResponse | null>(
+    null
+  );
   const [voucherBusy, setVoucherBusy] = useState(false);
   const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
+  const [tableSessionPin, setTableSessionPin] = useState("");
 
   const [loyaltyProfile, setLoyaltyProfile] = useState<PublicLoyalty | null>(
     null
@@ -110,6 +117,11 @@ export function CheckoutDrawer({
   const [redeemPoints, setRedeemPoints] = useState<number>(0);
 
   const isStoreOpen = bootstrap.store_status?.is_open !== false;
+  const taxLabel = bootstrap.settings.tax_label?.trim() || "PB1";
+  const needsDynamicSessionPin =
+    bootstrap.settings.table_session_mode === "DYNAMIC_SESSION_QR" &&
+    orderChannel === "QR_DINE_IN" &&
+    !sessionToken;
   const idrPerPoint =
     bootstrap.settings.loyalty_redeem_idr_per_point &&
     bootstrap.settings.loyalty_redeem_idr_per_point > 0
@@ -159,9 +171,30 @@ export function CheckoutDrawer({
     [items]
   );
 
+  // Check active Auto-Apply Happy Hour promo whenever no manual voucher is set.
+  useEffect(() => {
+    if (appliedVoucher || subtotalIDR <= 0) {
+      return;
+    }
+    let cancelled = false;
+    fetchPublicAutoPromo(bootstrap.outlet.slug, subtotalIDR)
+      .then((res) => {
+        if (!cancelled) setAutoPromo(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAutoPromo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedVoucher, bootstrap.outlet.slug, subtotalIDR]);
+
+  const activePromo = appliedVoucher ?? (autoPromo?.valid ? autoPromo : null);
+  const isUsingAutoPromo = !appliedVoucher && Boolean(autoPromo?.valid);
+
   const voucherDiscountIDR = useMemo(() => {
-    if (!appliedVoucher?.valid || !appliedVoucher.voucher) return 0;
-    const v = appliedVoucher.voucher;
+    if (!activePromo?.valid || !activePromo.voucher) return 0;
+    const v = activePromo.voucher;
     if (subtotalIDR < v.min_order_idr) return 0;
     if (v.discount_type === "PERCENT") {
       let disc = Math.floor((subtotalIDR * v.discount_value) / 10000);
@@ -171,7 +204,7 @@ export function CheckoutDrawer({
       return Math.min(subtotalIDR, Math.max(0, disc));
     }
     return Math.min(subtotalIDR, Math.max(0, v.discount_value));
-  }, [appliedVoucher, subtotalIDR]);
+  }, [activePromo, subtotalIDR]);
 
   const remainingAfterVoucherIDR = Math.max(0, subtotalIDR - voucherDiscountIDR);
   const maxRedeemablePoints = useMemo(() => {
@@ -290,16 +323,25 @@ export function CheckoutDrawer({
       return;
     }
 
+    const cleanSessionPin = tableSessionPin.trim();
+    if (needsDynamicSessionPin && cleanSessionPin.length < 4) {
+      setErrorMessage(
+        "Outlet ini mewajibkan 4 digit PIN Sesi Meja dari kasir/pelayan untuk keamanan pesanan meja."
+      );
+      return;
+    }
+
     saveGuestProfile({
       name: parsedForm.data.customerName,
       phone: parsedForm.data.customerPhone,
     });
 
+    // Only send explicit voucher_code if guest manually applied one; otherwise backend auto-applies Happy Hour.
     const appliedCode =
       appliedVoucher?.valid && voucherDiscountIDR > 0
         ? appliedVoucher.voucher?.code
         : undefined;
-    const fullSig = `${cartSignature}|${parsedForm.data.customerName}|${parsedForm.data.customerPhone}|${orderChannel}|${pickupEtaMinutes}|${appliedCode ?? ""}|${effectiveRedeemPoints}`;
+    const fullSig = `${cartSignature}|${parsedForm.data.customerName}|${parsedForm.data.customerPhone}|${orderChannel}|${pickupEtaMinutes}|${appliedCode ?? ""}|${effectiveRedeemPoints}|${cleanSessionPin}`;
     if (idemRef.current.sig !== fullSig || !idemRef.current.key) {
       idemRef.current = { sig: fullSig, key: generateIdempotencyKey() };
     }
@@ -312,6 +354,7 @@ export function CheckoutDrawer({
           order_channel: orderChannel,
           table_token: tableToken,
           session_token: sessionToken,
+          table_session_pin: needsDynamicSessionPin ? cleanSessionPin : undefined,
           customer_name: parsedForm.data.customerName || undefined,
           customer_phone: parsedForm.data.customerPhone || undefined,
           pickup_eta_minutes:
@@ -636,6 +679,39 @@ export function CheckoutDrawer({
                 </section>
               ) : null}
 
+              {/* Dynamic Table Session PIN Guard (P0.6 Resto/Saung Open Bill Security) */}
+              {needsDynamicSessionPin ? (
+                <section className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/75 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-900">
+                        <KeyRound className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-bold text-amber-950">
+                          PIN Sesi Meja (Wajib 4 Digit)
+                        </h3>
+                        <p className="text-[11px] leading-snug text-amber-900">
+                          Minta 4 digit PIN sesi meja yang sedang dibuka kepada kasir/pelayan.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    id="table-session-pin"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={tableSessionPin}
+                    onChange={(e) =>
+                      setTableSessionPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                    }
+                    placeholder="••••"
+                    className="min-h-12 w-full rounded-xl border border-amber-300 bg-surface px-4 text-center font-mono text-lg font-bold tracking-[0.45em] text-text-primary placeholder:tracking-widest focus:border-brand-primary focus:outline-none"
+                  />
+                </section>
+              ) : null}
+
               {/* Guest Info Card */}
               <section className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-4">
                 <div className="flex items-center justify-between">
@@ -686,9 +762,15 @@ export function CheckoutDrawer({
                     />
                   </div>
                 </div>
-                <p className="text-[11px] leading-relaxed text-text-secondary">
-                  Nomor WhatsApp dipakai untuk kirim struk digital, notifikasi pesanan siap, dan otomatis kumpulkan poin loyalitas.
-                </p>
+                <div className="flex items-start gap-2 rounded-xl border border-border-subtle bg-canvas/80 px-3 py-2.5 text-[11px] leading-relaxed text-text-secondary">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-status-success" />
+                  <p>
+                    <span className="font-semibold text-text-primary">
+                      Privasi Data (UU PDP No. 27/2022):
+                    </span>{" "}
+                    Nama &amp; WhatsApp hanya dipakai untuk struk digital, status pesanan, dan poin/stempel loyalitas outlet ini. Anda berhak meminta anonimisasi/penghapusan data kapan saja melalui kasir atau admin outlet.
+                  </p>
+                </div>
               </section>
 
               {/* Promo / Voucher & Loyalty WA Point Redemption */}
@@ -702,6 +784,44 @@ export function CheckoutDrawer({
                     1 Poin = {formatIDR(idrPerPoint)}
                   </span>
                 </div>
+
+                {/* Auto-Apply Happy Hour Banner (when no manual voucher overrides it) */}
+                {!appliedVoucher && autoPromo ? (
+                  <div
+                    className={`rounded-xl border px-3 py-2.5 ${
+                      autoPromo.valid
+                        ? "border-green-200 bg-green-50"
+                        : "border-orange-200 bg-orange-50/70"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-text-primary">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-accent" />
+                        <span>
+                          {autoPromo.valid
+                            ? "Happy Hour Aktif (Otomatis)"
+                            : "Promo Happy Hour Tersedia"}
+                        </span>
+                      </p>
+                      {autoPromo.voucher.happy_hour_start &&
+                      autoPromo.voucher.happy_hour_end ? (
+                        <span className="font-mono text-[11px] font-bold text-text-secondary tabular-nums">
+                          {autoPromo.voucher.happy_hour_start}–
+                          {autoPromo.voucher.happy_hour_end}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-text-secondary">
+                      <span className="font-mono font-bold text-text-primary">
+                        {autoPromo.voucher.code}
+                      </span>{" "}
+                      &middot;{" "}
+                      {autoPromo.valid && voucherDiscountIDR > 0
+                        ? `Otomatis hemat ${formatIDR(voucherDiscountIDR)}`
+                        : autoPromo.message}
+                    </p>
+                  </div>
+                ) : null}
 
                 {/* Voucher Input */}
                 {appliedVoucher?.valid && appliedVoucher.voucher ? (
@@ -862,7 +982,8 @@ export function CheckoutDrawer({
                 {voucherDiscountIDR > 0 ? (
                   <div className="flex justify-between font-semibold text-status-success">
                     <span>
-                      Voucher ({appliedVoucher?.voucher?.code})
+                      {isUsingAutoPromo ? "Happy Hour" : "Voucher"} (
+                      {activePromo?.voucher?.code})
                     </span>
                     <span className="font-mono tabular-nums">
                       -{formatIDR(voucherDiscountIDR)}
@@ -891,7 +1012,7 @@ export function CheckoutDrawer({
                 {totals.taxPB1IDR > 0 ? (
                   <div className="flex justify-between text-text-secondary">
                     <span>
-                      PB1 ({(bootstrap.settings.tax_pb1_bps / 100).toFixed(0)}%)
+                      {taxLabel} ({(bootstrap.settings.tax_pb1_bps / 100).toFixed(0)}%)
                       {bootstrap.settings.tax_inclusive ? " (incl.)" : ""}
                     </span>
                     <span className="font-mono tabular-nums">

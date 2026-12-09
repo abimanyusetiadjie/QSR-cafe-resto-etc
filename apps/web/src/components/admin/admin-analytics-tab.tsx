@@ -1,9 +1,25 @@
 "use client";
 
-import { BarChart3, CreditCard, Download, Receipt, ShieldAlert, TrendingUp } from "lucide-react";
+import {
+  BarChart3,
+  Clock,
+  CreditCard,
+  Download,
+  FileText,
+  Receipt,
+  ShieldAlert,
+  TrendingUp,
+} from "lucide-react";
 import { downloadCSV } from "@/lib/csv";
 import { formatIDR } from "@/lib/format";
 import type { SalesReport } from "@/lib/schemas";
+
+function formatPrepDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 interface AdminAnalyticsTabProps {
   sales: SalesReport | null;
@@ -24,6 +40,7 @@ export function AdminAnalyticsTab({
     );
   }
 
+  const taxLabel = sales.tax_label?.trim() || "PB1";
   const maxDailyGross = Math.max(
     1,
     ...sales.daily_trend.map((d) => d.gross_sales_idr)
@@ -45,6 +62,13 @@ export function AdminAnalyticsTab({
         sales.gross_margin_bps,
         sales.gross_profit_idr,
       ],
+      ["RINGKASAN", `Total ${taxLabel}`, sales.paid_orders, sales.total_tax_pb1_idr],
+      [
+        "RINGKASAN",
+        "Total Service Charge",
+        sales.paid_orders,
+        sales.total_service_charge_idr,
+      ],
     ];
     for (const d of sales.daily_trend) {
       rows.push(["TREN_HARIAN", d.sale_date, d.order_count, d.gross_sales_idr]);
@@ -58,6 +82,53 @@ export function AdminAnalyticsTab({
     downloadCSV(
       `laporan-penjualan-${rangeDays}hari.csv`,
       ["Kategori", "Label/Tanggal", "Jumlah/Qty", "Nominal (IDR)"],
+      rows
+    );
+  }
+
+  function handleExportPBJTTaxCSV() {
+    if (!sales) return;
+    const rows: Array<Array<string | number>> = sales.daily_tax_summary.map(
+      (row) => [
+        row.tax_date,
+        row.paid_orders,
+        row.subtotal_idr,
+        row.discount_idr,
+        row.service_charge_idr,
+        row.tax_pb1_idr,
+        row.rounding_idr,
+        row.grand_total_idr,
+      ]
+    );
+    const totOrders = sales.daily_tax_summary.reduce((s, r) => s + r.paid_orders, 0);
+    const totSub = sales.daily_tax_summary.reduce((s, r) => s + r.subtotal_idr, 0);
+    const totDisc = sales.daily_tax_summary.reduce((s, r) => s + r.discount_idr, 0);
+    const totSvc = sales.daily_tax_summary.reduce((s, r) => s + r.service_charge_idr, 0);
+    const totTax = sales.daily_tax_summary.reduce((s, r) => s + r.tax_pb1_idr, 0);
+    const totRnd = sales.daily_tax_summary.reduce((s, r) => s + r.rounding_idr, 0);
+    const totGrand = sales.daily_tax_summary.reduce((s, r) => s + r.grand_total_idr, 0);
+    rows.push([
+      "TOTAL_PERIODE",
+      totOrders,
+      totSub,
+      totDisc,
+      totSvc,
+      totTax,
+      totRnd,
+      totGrand,
+    ]);
+    downloadCSV(
+      `laporan-pajak-pbjt-${rangeDays}hari.csv`,
+      [
+        "Tanggal",
+        "Order Lunas",
+        "Subtotal (IDR)",
+        "Diskon (IDR)",
+        "Service Charge (IDR)",
+        `${taxLabel} (IDR)`,
+        "Pembulatan (IDR)",
+        "Total Bruto (IDR)",
+      ],
       rows
     );
   }
@@ -77,11 +148,19 @@ export function AdminAnalyticsTab({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleExportPBJTTaxCSV}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+          >
+            <FileText className="h-4 w-4" />
+            <span>Export Pajak {taxLabel} (CSV)</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportSalesCSV}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-bold text-zinc-800 hover:bg-zinc-100"
           >
             <Download className="h-4 w-4" />
-            <span>Export CSV</span>
+            <span>Export Penjualan CSV</span>
           </button>
           <div className="flex gap-1.5 rounded-xl border border-zinc-200 bg-white p-1">
             {(
@@ -143,7 +222,7 @@ export function AdminAnalyticsTab({
         <div className="rounded-xl border border-zinc-200 bg-white p-4">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-500">
             <CreditCard className="h-3.5 w-3.5 text-zinc-700" />
-            PB1 + Service Charge
+            {taxLabel} + Service Charge
           </p>
           <p className="mt-2 font-mono text-xl font-extrabold tabular-nums text-zinc-900">
             {formatIDR(sales.total_tax_pb1_idr + sales.total_service_charge_idr)}
@@ -280,6 +359,122 @@ export function AdminAnalyticsTab({
           )}
         </div>
       </div>
+
+      {/* KDS Speed-of-Service Analytics (Avg Ticket Time per Station) */}
+      <div className="rounded-xl border border-zinc-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+              <Clock className="h-4 w-4 text-orange-600" />
+              <span>Kecepatan Layanan Dapur (KDS Speed-of-Service)</span>
+            </h3>
+            <p className="text-xs text-zinc-500">
+              Rata-rata durasi persiapan tiket (masuk antrean sampai status READY) per stasiun dapur/bar.
+            </p>
+          </div>
+        </div>
+        {sales.kds_metrics.length === 0 ? (
+          <p className="mt-4 text-xs text-zinc-500">
+            Belum ada tiket KDS selesai (READY/SERVED) pada rentang waktu ini.
+          </p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {sales.kds_metrics.map((km) => (
+              <div
+                key={km.station_id}
+                className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-bold text-zinc-900">
+                    {km.station_name}
+                  </p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                      km.overdue_tickets > 0
+                        ? "bg-red-100 text-red-700"
+                        : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {km.overdue_tickets > 0
+                      ? `${km.overdue_tickets} Overdue`
+                      : "On SLA"}
+                  </span>
+                </div>
+                <p className="mt-2 font-mono text-2xl font-extrabold tabular-nums text-zinc-900">
+                  {formatPrepDuration(km.avg_prep_seconds)}
+                  <span className="ml-1 text-xs font-medium text-zinc-500">
+                    mnt:dtk
+                  </span>
+                </p>
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  <span className="font-mono font-bold text-zinc-800">
+                    {km.completed_tickets}
+                  </span>{" "}
+                  tiket selesai diproses
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Daily Regional Tax Summary Table (UU HKPD PBJT / PB1) */}
+      {sales.daily_tax_summary.length > 0 ? (
+        <div className="rounded-xl border border-zinc-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-zinc-900">
+                Rekap Pajak Daerah Harian ({taxLabel} &middot; UU HKPD)
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Siap lapor bulanan ke Bapenda — klik tombol Export Pajak {taxLabel} (CSV) di atas untuk mengunduh.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-zinc-200 font-bold uppercase tracking-wider text-zinc-500">
+                  <th className="py-2 pr-3">Tanggal</th>
+                  <th className="py-2 pr-3 text-right">Order</th>
+                  <th className="py-2 pr-3 text-right">Subtotal</th>
+                  <th className="py-2 pr-3 text-right">Diskon</th>
+                  <th className="py-2 pr-3 text-right">Service</th>
+                  <th className="py-2 pr-3 text-right">{taxLabel}</th>
+                  <th className="py-2 text-right">Total Bruto</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {sales.daily_tax_summary.map((row) => (
+                  <tr key={row.tax_date}>
+                    <td className="py-2 pr-3 font-mono font-semibold text-zinc-800">
+                      {row.tax_date}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-mono tabular-nums text-zinc-700">
+                      {row.paid_orders}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-mono tabular-nums text-zinc-700">
+                      {formatIDR(row.subtotal_idr)}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-mono tabular-nums text-zinc-600">
+                      {row.discount_idr > 0 ? `-${formatIDR(row.discount_idr)}` : "Rp0"}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-mono tabular-nums text-zinc-700">
+                      {formatIDR(row.service_charge_idr)}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-mono font-bold tabular-nums text-emerald-800">
+                      {formatIDR(row.tax_pb1_idr)}
+                    </td>
+                    <td className="py-2 text-right font-mono font-bold tabular-nums text-zinc-900">
+                      {formatIDR(row.grand_total_idr)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
       {/* Top 10 Products Table */}
       <div className="rounded-xl border border-zinc-200 bg-white p-5">

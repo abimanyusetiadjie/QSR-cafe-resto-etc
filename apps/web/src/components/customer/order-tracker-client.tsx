@@ -13,6 +13,7 @@ import {
   CreditCard,
   Download,
   Flame,
+  Instagram,
   PlusCircle,
   Printer,
   QrCode,
@@ -27,7 +28,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ApiClientError, fetchPublicOrder, simulateDevPay } from "@/lib/api";
 import { formatIDR } from "@/lib/format";
-import { kdsTicketCardSchema, type OrderDetail } from "@/lib/schemas";
+import {
+  kdsTicketCardSchema,
+  type OrderDetail,
+  type PublicBootstrap,
+} from "@/lib/schemas";
 import {
   buildWSUrl,
   createResilientWebSocket,
@@ -37,6 +42,7 @@ import {
 interface OrderTrackerClientProps {
   slug: string;
   initialOrder: OrderDetail;
+  bootstrap?: PublicBootstrap | null;
 }
 
 function formatCountdown(msRemaining: number): string {
@@ -92,7 +98,12 @@ const PROGRESS_STEPS = [
   { label: "Siap", Icon: BellRing },
 ];
 
-export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientProps) {
+export function OrderTrackerClient({
+  slug,
+  initialOrder,
+  bootstrap,
+}: OrderTrackerClientProps) {
+  const taxLabel = bootstrap?.settings.tax_label?.trim() || "PB1";
   const [order, setOrder] = useState<OrderDetail>(initialOrder);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -282,16 +293,27 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
         ? `\nDiskon${order.voucher_code ? ` (${order.voucher_code})` : ""}: -${formatIDR(order.discount_idr)}`
         : "";
     const text = [
-      `Struk Pesanan #${order.order_number}`,
+      bootstrap?.outlet.name
+        ? `${bootstrap.outlet.name} — Struk #${order.order_number}`
+        : `Struk Pesanan #${order.order_number}`,
       `Antrean: #${String(order.queue_number).padStart(3, "0")}`,
       order.table_label ? `Meja: ${order.table_label}` : "Channel: Ambil Sendiri",
       "",
       itemLines,
       "",
       `Subtotal: ${formatIDR(order.subtotal_idr)}${discountLine}`,
+      order.tax_pb1_idr > 0 ? `${taxLabel}: ${formatIDR(order.tax_pb1_idr)}` : "",
       `Total: ${formatIDR(order.grand_total_idr)}`,
       `Status Pembayaran: ${order.payment_status === "PAID" ? "LUNAS" : order.billing_mode === "OPEN_BILL" ? "OPEN BILL" : "MENUNGGU BAYAR"}`,
-    ].join("\n");
+      bootstrap?.settings.wifi_ssid
+        ? `WiFi: ${bootstrap.settings.wifi_ssid}${bootstrap.settings.wifi_password ? ` (Pass: ${bootstrap.settings.wifi_password})` : ""}`
+        : "",
+      bootstrap?.settings.instagram_handle
+        ? `Instagram: ${bootstrap.settings.instagram_handle}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
     window.open(
       `https://wa.me/?text=${encodeURIComponent(text)}`,
       "_blank",
@@ -617,6 +639,27 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
 
         {/* Itemized Receipt Breakdown */}
         <section className="rounded-3xl border border-border-subtle bg-surface p-5 shadow-xs">
+          {bootstrap ? (
+            <div className="mb-3 flex items-center gap-3 border-b border-border-subtle pb-3">
+              {bootstrap.outlet.logo_url?.trim() ? (
+                <img
+                  src={bootstrap.outlet.logo_url.trim()}
+                  alt={bootstrap.outlet.name}
+                  className="h-10 w-10 shrink-0 rounded-xl border border-border-subtle bg-canvas object-cover"
+                />
+              ) : null}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-text-primary">
+                  {bootstrap.outlet.name}
+                </p>
+                {bootstrap.outlet.address ? (
+                  <p className="truncate text-[11px] text-text-secondary">
+                    {bootstrap.outlet.address}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-text-primary">Struk Pesanan</h2>
             <span className="font-mono text-xs text-text-secondary tabular-nums">
@@ -686,7 +729,7 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
             ) : null}
             {order.tax_pb1_idr > 0 ? (
               <div className="flex justify-between text-text-secondary">
-                <span>PB1</span>
+                <span>{taxLabel}</span>
                 <span className="font-mono tabular-nums">
                   {formatIDR(order.tax_pb1_idr)}
                 </span>
@@ -707,6 +750,45 @@ export function OrderTrackerClient({ slug, initialOrder }: OrderTrackerClientPro
               </span>
             </div>
           </div>
+
+          {/* Cafe Skena E-Receipt Extras: Guest WiFi, Instagram & Footer */}
+          {bootstrap &&
+          (bootstrap.settings.wifi_ssid ||
+            bootstrap.settings.instagram_handle ||
+            bootstrap.settings.receipt_footer_text) ? (
+            <div className="mt-4 space-y-2 rounded-2xl border border-dashed border-border-subtle bg-canvas/70 px-3.5 py-3 text-xs">
+              {bootstrap.settings.wifi_ssid ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-text-secondary">
+                    <Wifi className="h-3.5 w-3.5 text-brand-primary" />
+                    <span>WiFi Tamu:</span>
+                    <span className="font-bold text-text-primary">
+                      {bootstrap.settings.wifi_ssid}
+                    </span>
+                  </span>
+                  {bootstrap.settings.wifi_password ? (
+                    <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 font-mono text-[11px] font-bold text-text-primary">
+                      Pass: {bootstrap.settings.wifi_password}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+              {bootstrap.settings.instagram_handle ? (
+                <p className="flex items-center gap-1.5 text-text-secondary">
+                  <Instagram className="h-3.5 w-3.5 text-brand-accent" />
+                  <span>Tag kami di Instagram:</span>
+                  <span className="font-bold text-text-primary">
+                    {bootstrap.settings.instagram_handle}
+                  </span>
+                </p>
+              ) : null}
+              {bootstrap.settings.receipt_footer_text ? (
+                <p className="border-t border-border-subtle/70 pt-2 text-center text-[11px] font-medium text-text-secondary">
+                  {bootstrap.settings.receipt_footer_text}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* E-Receipt Print / PDF & WhatsApp Share Actions */}
           <div className="no-print mt-4 grid grid-cols-2 gap-2.5 border-t border-border-subtle pt-4">

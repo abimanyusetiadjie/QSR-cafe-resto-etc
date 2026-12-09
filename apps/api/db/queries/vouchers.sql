@@ -1,17 +1,29 @@
 -- name: CreateVoucher :one
 INSERT INTO vouchers (
     outlet_id, code, name, discount_type, discount_value,
-    max_discount_idr, min_order_idr, usage_limit, starts_at, ends_at, is_active
+    max_discount_idr, min_order_idr, usage_limit, starts_at, ends_at, is_active,
+    auto_apply, happy_hour_start, happy_hour_end
 ) VALUES (
     $1, UPPER(TRIM(sqlc.arg(code)::text)), $2, $3, $4,
-    $5, $6, $7, $8, $9, $10
+    $5, $6, $7, $8, $9, $10,
+    $11, $12, $13
 )
 RETURNING *;
 
 -- name: ListVouchersByOutlet :many
 SELECT * FROM vouchers
 WHERE outlet_id = $1
-ORDER BY is_active DESC, created_at DESC;
+ORDER BY is_active DESC, auto_apply DESC, created_at DESC;
+
+-- name: ListAutoApplyVouchersByOutlet :many
+SELECT * FROM vouchers
+WHERE outlet_id = $1
+  AND is_active = TRUE
+  AND auto_apply = TRUE
+  AND (usage_limit = 0 OR used_count < usage_limit)
+  AND (starts_at IS NULL OR starts_at <= NOW())
+  AND (ends_at IS NULL OR ends_at >= NOW())
+ORDER BY created_at DESC;
 
 -- name: GetVoucherByCodeAndOutlet :one
 SELECT * FROM vouchers
@@ -35,6 +47,9 @@ SET
     starts_at = $9,
     ends_at = $10,
     is_active = $11,
+    auto_apply = $12,
+    happy_hour_start = $13,
+    happy_hour_end = $14,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
 RETURNING *;

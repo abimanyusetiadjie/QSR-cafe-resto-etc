@@ -118,3 +118,43 @@ func TestFormatDocument_KitchenTicketHighlightsModifiers(t *testing.T) {
 		t.Fatalf("expected highlighted note in kitchen ticket:\n%s", preview)
 	}
 }
+
+func TestFormatDocument_CupStickerTSPL_40And50mm(t *testing.T) {
+	doc := Document{
+		OutletName:   "Kopi Senja Roastery",
+		OrderNumber:  "ORD-20261209-0014-CAFE",
+		QueueNumber:  14,
+		CustomerName: "Nadia",
+		Items: []LineItem{
+			{
+				Name:      "Es Kopi Susu Gula Aren",
+				Quantity:  2,
+				Modifiers: []string{"Oat Milk", "Less Ice", "50% Sugar"},
+				Notes:     "Dipisah es",
+			},
+		},
+		CreatedAt: time.Date(2026, 12, 9, 8, 15, 0, 0, time.UTC),
+	}
+
+	for _, width := range []int16{40, 50} {
+		raw, preview := FormatDocument("CUP_STICKER", width, doc)
+		rawStr := string(raw)
+
+		wantSize := "SIZE 50 mm, 30 mm"
+		if width == 40 {
+			wantSize = "SIZE 40 mm, 30 mm"
+		}
+		if !strings.Contains(rawStr, wantSize) {
+			t.Fatalf("width %dmm: missing TSPL %q in:\n%s", width, wantSize, rawStr)
+		}
+		if strings.Count(rawStr, "PRINT 1,1") != 2 {
+			t.Fatalf("width %dmm: expected 2 individual cup labels (qty=2), got %d", width, strings.Count(rawStr, "PRINT 1,1"))
+		}
+		if !strings.Contains(rawStr, "#014 (1/2) Nadia") || !strings.Contains(rawStr, "#014 (2/2) Nadia") {
+			t.Fatalf("width %dmm: missing cup counter headers in TSPL:\n%s", width, rawStr)
+		}
+		if !strings.Contains(preview, "Oat Milk") {
+			t.Fatalf("width %dmm: missing modifier in preview:\n%s", width, preview)
+		}
+	}
+}

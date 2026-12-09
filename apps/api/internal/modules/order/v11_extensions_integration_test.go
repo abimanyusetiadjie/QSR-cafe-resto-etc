@@ -494,12 +494,28 @@ func TestV11_OpenBillTableSummary_ModifiersUpload_StaffRBAC_And_Superadmin(t *te
 		t.Fatalf("attach modifier group: %v", err)
 	}
 
-	// 5. Public Open Bill Table Running Summary across 2 sequential orders on starter table M-01.
+	// 5. Public Open Bill Table Running Summary across 2 sequential orders on starter table M-01
+	// (open an active dynamic table session first, enforcing DYNAMIC_SESSION_QR).
 	tableToken := fmt.Sprintf("qr-%s-m01", outletSlug)
+	tablesList, err := q.ListDiningTablesByOutlet(ctx, newOutletID)
+	if err != nil || len(tablesList) == 0 {
+		t.Fatalf("expected starter dining table, err=%v len=%d", err, len(tablesList))
+	}
+	sessRow, err := q.CreateTableSession(ctx, db.CreateTableSessionParams{
+		OutletID:       newOutletID,
+		TableID:        tablesList[0].ID,
+		SessionToken:   "sess-v11-" + suffix,
+		PinCode:        "4821",
+		GuestCount:     2,
+		OpenedByUserID: &saUser.ID,
+	})
+	if err != nil {
+		t.Fatalf("open table session: %v", err)
+	}
 	for batch := 1; batch <= 2; batch++ {
 		_, ordErr := orderSvc.CreatePublicOrder(ctx, outletSlug, fmt.Sprintf("ob-%s-%d", suffix, batch), order.CreatePublicOrderInput{
 			OrderChannel: "QR_DINE_IN",
-			TableToken:   tableToken,
+			SessionToken: sessRow.SessionToken,
 			CustomerName: "Tamu Open Bill",
 			Items: []order.CheckoutItemInput{
 				{

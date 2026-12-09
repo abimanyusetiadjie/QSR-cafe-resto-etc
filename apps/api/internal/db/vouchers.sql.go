@@ -15,12 +15,14 @@ import (
 const createVoucher = `-- name: CreateVoucher :one
 INSERT INTO vouchers (
     outlet_id, code, name, discount_type, discount_value,
-    max_discount_idr, min_order_idr, usage_limit, starts_at, ends_at, is_active
+    max_discount_idr, min_order_idr, usage_limit, starts_at, ends_at, is_active,
+    auto_apply, happy_hour_start, happy_hour_end
 ) VALUES (
-    $1, UPPER(TRIM($11::text)), $2, $3, $4,
-    $5, $6, $7, $8, $9, $10
+    $1, UPPER(TRIM($14::text)), $2, $3, $4,
+    $5, $6, $7, $8, $9, $10,
+    $11, $12, $13
 )
-RETURNING id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at
+RETURNING id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end
 `
 
 type CreateVoucherParams struct {
@@ -34,6 +36,9 @@ type CreateVoucherParams struct {
 	StartsAt       *time.Time `json:"starts_at"`
 	EndsAt         *time.Time `json:"ends_at"`
 	IsActive       bool       `json:"is_active"`
+	AutoApply      bool       `json:"auto_apply"`
+	HappyHourStart string     `json:"happy_hour_start"`
+	HappyHourEnd   string     `json:"happy_hour_end"`
 	Code           string     `json:"code"`
 }
 
@@ -49,6 +54,9 @@ func (q *Queries) CreateVoucher(ctx context.Context, arg CreateVoucherParams) (V
 		arg.StartsAt,
 		arg.EndsAt,
 		arg.IsActive,
+		arg.AutoApply,
+		arg.HappyHourStart,
+		arg.HappyHourEnd,
 		arg.Code,
 	)
 	var i Voucher
@@ -68,6 +76,9 @@ func (q *Queries) CreateVoucher(ctx context.Context, arg CreateVoucherParams) (V
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoApply,
+		&i.HappyHourStart,
+		&i.HappyHourEnd,
 	)
 	return i, err
 }
@@ -91,7 +102,7 @@ func (q *Queries) DeleteVoucherByOutlet(ctx context.Context, arg DeleteVoucherBy
 }
 
 const getVoucherByCodeAndOutlet = `-- name: GetVoucherByCodeAndOutlet :one
-SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at FROM vouchers
+SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end FROM vouchers
 WHERE outlet_id = $1 AND UPPER(code) = UPPER(TRIM($2::text))
 LIMIT 1
 `
@@ -120,12 +131,15 @@ func (q *Queries) GetVoucherByCodeAndOutlet(ctx context.Context, arg GetVoucherB
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoApply,
+		&i.HappyHourStart,
+		&i.HappyHourEnd,
 	)
 	return i, err
 }
 
 const getVoucherByIDAndOutlet = `-- name: GetVoucherByIDAndOutlet :one
-SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at FROM vouchers
+SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end FROM vouchers
 WHERE outlet_id = $1 AND id = $2
 LIMIT 1
 `
@@ -154,6 +168,9 @@ func (q *Queries) GetVoucherByIDAndOutlet(ctx context.Context, arg GetVoucherByI
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoApply,
+		&i.HappyHourStart,
+		&i.HappyHourEnd,
 	)
 	return i, err
 }
@@ -169,7 +186,7 @@ WHERE outlet_id = $1
   AND (usage_limit = 0 OR used_count < usage_limit)
   AND (starts_at IS NULL OR starts_at <= NOW())
   AND (ends_at IS NULL OR ends_at >= NOW())
-RETURNING id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at
+RETURNING id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end
 `
 
 type IncrementVoucherUsedAtomicParams struct {
@@ -196,14 +213,67 @@ func (q *Queries) IncrementVoucherUsedAtomic(ctx context.Context, arg IncrementV
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoApply,
+		&i.HappyHourStart,
+		&i.HappyHourEnd,
 	)
 	return i, err
 }
 
-const listVouchersByOutlet = `-- name: ListVouchersByOutlet :many
-SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at FROM vouchers
+const listAutoApplyVouchersByOutlet = `-- name: ListAutoApplyVouchersByOutlet :many
+SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end FROM vouchers
 WHERE outlet_id = $1
-ORDER BY is_active DESC, created_at DESC
+  AND is_active = TRUE
+  AND auto_apply = TRUE
+  AND (usage_limit = 0 OR used_count < usage_limit)
+  AND (starts_at IS NULL OR starts_at <= NOW())
+  AND (ends_at IS NULL OR ends_at >= NOW())
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListAutoApplyVouchersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Voucher, error) {
+	rows, err := q.db.Query(ctx, listAutoApplyVouchersByOutlet, outletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Voucher{}
+	for rows.Next() {
+		var i Voucher
+		if err := rows.Scan(
+			&i.ID,
+			&i.OutletID,
+			&i.Code,
+			&i.Name,
+			&i.DiscountType,
+			&i.DiscountValue,
+			&i.MaxDiscountIdr,
+			&i.MinOrderIdr,
+			&i.UsageLimit,
+			&i.UsedCount,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.IsActive,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AutoApply,
+			&i.HappyHourStart,
+			&i.HappyHourEnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVouchersByOutlet = `-- name: ListVouchersByOutlet :many
+SELECT id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end FROM vouchers
+WHERE outlet_id = $1
+ORDER BY is_active DESC, auto_apply DESC, created_at DESC
 `
 
 func (q *Queries) ListVouchersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Voucher, error) {
@@ -231,6 +301,9 @@ func (q *Queries) ListVouchersByOutlet(ctx context.Context, outletID uuid.UUID) 
 			&i.IsActive,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AutoApply,
+			&i.HappyHourStart,
+			&i.HappyHourEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -254,9 +327,12 @@ SET
     starts_at = $9,
     ends_at = $10,
     is_active = $11,
+    auto_apply = $12,
+    happy_hour_start = $13,
+    happy_hour_end = $14,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
-RETURNING id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at
+RETURNING id, outlet_id, code, name, discount_type, discount_value, max_discount_idr, min_order_idr, usage_limit, used_count, starts_at, ends_at, is_active, created_at, updated_at, auto_apply, happy_hour_start, happy_hour_end
 `
 
 type UpdateVoucherByOutletParams struct {
@@ -271,6 +347,9 @@ type UpdateVoucherByOutletParams struct {
 	StartsAt       *time.Time `json:"starts_at"`
 	EndsAt         *time.Time `json:"ends_at"`
 	IsActive       bool       `json:"is_active"`
+	AutoApply      bool       `json:"auto_apply"`
+	HappyHourStart string     `json:"happy_hour_start"`
+	HappyHourEnd   string     `json:"happy_hour_end"`
 }
 
 func (q *Queries) UpdateVoucherByOutlet(ctx context.Context, arg UpdateVoucherByOutletParams) (Voucher, error) {
@@ -286,6 +365,9 @@ func (q *Queries) UpdateVoucherByOutlet(ctx context.Context, arg UpdateVoucherBy
 		arg.StartsAt,
 		arg.EndsAt,
 		arg.IsActive,
+		arg.AutoApply,
+		arg.HappyHourStart,
+		arg.HappyHourEnd,
 	)
 	var i Voucher
 	err := row.Scan(
@@ -304,6 +386,9 @@ func (q *Queries) UpdateVoucherByOutlet(ctx context.Context, arg UpdateVoucherBy
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AutoApply,
+		&i.HappyHourStart,
+		&i.HappyHourEnd,
 	)
 	return i, err
 }

@@ -9,7 +9,29 @@ import (
 	"github.com/google/uuid"
 
 	"qsr-o2o/api/internal/db"
+	"qsr-o2o/api/internal/modules/outlet"
 )
+
+// KDSStationMetric reports Speed-of-Service (average ticket prep time in seconds) per kitchen station.
+type KDSStationMetric struct {
+	StationID        uuid.UUID `json:"station_id"`
+	StationName      string    `json:"station_name"`
+	CompletedTickets int64     `json:"completed_tickets"`
+	AvgPrepSeconds   int64     `json:"avg_prep_seconds"`
+	OverdueTickets   int64     `json:"overdue_tickets"`
+}
+
+// DailyTaxSummaryRow aggregates daily PBJT/PB1 & Service Charge for Indonesian local tax reporting.
+type DailyTaxSummaryRow struct {
+	TaxDate          string `json:"tax_date"`
+	PaidOrders       int64  `json:"paid_orders"`
+	SubtotalIDR      int64  `json:"subtotal_idr"`
+	DiscountIDR      int64  `json:"discount_idr"`
+	ServiceChargeIDR int64  `json:"service_charge_idr"`
+	TaxPB1IDR        int64  `json:"tax_pb1_idr"`
+	RoundingIDR      int64  `json:"rounding_idr"`
+	GrandTotalIDR    int64  `json:"grand_total_idr"`
+}
 
 // PaymentMethodStat aggregates paid amount per payment method strictly in int64.
 type PaymentMethodStat struct {
@@ -48,11 +70,14 @@ type SalesReportResponse struct {
 	GrossProfitIDR        int64               `json:"gross_profit_idr"`
 	GrossMarginBPS        int64               `json:"gross_margin_bps"`
 	AverageOrderValueIDR  int64               `json:"average_order_value_idr"`
-	VoidCount             int64               `json:"void_count"`
-	VoidAmountIDR         int64               `json:"void_amount_idr"`
-	PaymentMethods        []PaymentMethodStat `json:"payment_methods"`
-	TopProducts           []TopProductStat    `json:"top_products"`
-	DailyTrend            []DailyTrendPoint   `json:"daily_trend"`
+	VoidCount             int64                `json:"void_count"`
+	VoidAmountIDR         int64                `json:"void_amount_idr"`
+	TaxLabel              string               `json:"tax_label"`
+	PaymentMethods        []PaymentMethodStat  `json:"payment_methods"`
+	TopProducts           []TopProductStat     `json:"top_products"`
+	DailyTrend            []DailyTrendPoint    `json:"daily_trend"`
+	KDSMetrics            []KDSStationMetric   `json:"kds_metrics"`
+	DailyTaxSummary       []DailyTaxSummaryRow `json:"daily_tax_summary"`
 }
 
 // OwnerOutletBranchSummary summarizes one branch for multi-outlet owner switching.
@@ -150,6 +175,60 @@ func (s *Service) GetSalesReport(ctx context.Context, outletID uuid.UUID, from, 
 		return nil, fmt.Errorf("analytics.GetSalesReport: cogs: %w", err)
 	}
 
+	settingsCfg := outlet.DefaultQSRConfig()
+	if settingsRow, sErr := s.queries.GetOutletSettings(ctx, outletID); sErr == nil {
+		if parsed, pErr := outlet.ParseSettingsConfig(settingsRow.Config); pErr == nil {
+			settingsCfg = parsed
+		}
+	}
+	criticalSec := int64(settingsCfg.KDSThresholds.CriticalMinutes) * 60
+	if criticalSec <= 0 {
+		criticalSec = 1200
+	}
+
+	kdsRows, err := s.queries.ListKDSStationMetricsByOutlet(ctx, db.ListKDSStationMetricsByOutletParams{
+		OutletID:        outletID,
+		FromTs:          from,
+		ToTs:            to,
+		CriticalSeconds: criticalSec,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: kds metrics: %w", err)
+	}
+	kdsStats := make([]KDSStationMetric, 0, len(kdsRows))
+	for _, kr := range kdsRows {
+		kdsStats = append(kdsStats, KDSStationMetric{
+			StationID:        kr.StationID,
+			StationName:      kr.StationName,
+			CompletedTickets: kr.CompletedTickets,
+			AvgPrepSeconds:   kr.AvgPrepSeconds,
+			OverdueTickets:   kr.OverdueTickets,
+		})
+	}
+
+	taxRows, err := s.queries.ListDailyTaxSummaryByOutlet(ctx, db.ListDailyTaxSummaryByOutletParams{
+		OutletID: outletID,
+		Tz:       tz,
+		FromTs:   from,
+		ToTs:     to,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("analytics.GetSalesReport: daily tax summary: %w", err)
+	}
+	taxStats := make([]DailyTaxSummaryRow, 0, len(taxRows))
+	for _, txr := range taxRows {
+		taxStats = append(taxStats, DailyTaxSummaryRow{
+			TaxDate:          txr.TaxDate,
+			PaidOrders:       txr.PaidOrders,
+			SubtotalIDR:      txr.SubtotalIdr,
+			DiscountIDR:      txr.DiscountIdr,
+			ServiceChargeIDR: txr.ServiceChargeIdr,
+			TaxPB1IDR:        txr.TaxPb1Idr,
+			RoundingIDR:      txr.RoundingIdr,
+			GrandTotalIDR:    txr.GrandTotalIdr,
+		})
+	}
+
 	netSalesBeforeTax := overview.SubtotalSalesIdr - overview.TotalDiscountIdr
 	if netSalesBeforeTax < 0 {
 		netSalesBeforeTax = 0
@@ -209,9 +288,12 @@ func (s *Service) GetSalesReport(ctx context.Context, outletID uuid.UUID, from, 
 		AverageOrderValueIDR:  aovIDR,
 		VoidCount:             voidSummary.VoidCount,
 		VoidAmountIDR:         voidSummary.VoidAmountIdr,
+		TaxLabel:              settingsCfg.EffectiveTaxLabel(),
 		PaymentMethods:        methodStats,
 		TopProducts:           topStats,
 		DailyTrend:            trendStats,
+		KDSMetrics:            kdsStats,
+		DailyTaxSummary:       taxStats,
 	}, nil
 }
 

@@ -38,6 +38,13 @@ type FoodcourtRules struct {
 	DefaultCommissionBPS int32 `json:"default_commission_bps"`
 }
 
+// StampCardConfig controls optional visual coffee/QSR stamp card progression.
+type StampCardConfig struct {
+	Enabled      bool   `json:"enabled"`
+	TargetStamps int    `json:"target_stamps"`
+	RewardText   string `json:"reward_text"`
+}
+
 // KDSThresholds defines warning and critical kitchen wait times in minutes.
 type KDSThresholds struct {
 	WarningMinutes  int `json:"warning_minutes"`
@@ -64,6 +71,22 @@ type SettingsConfig struct {
 	PauseReason              string               `json:"pause_reason,omitempty"`
 	OperatingHours           OperatingHoursConfig `json:"operating_hours"`
 	LoyaltyRedeemIDRPerPoint int64                `json:"loyalty_redeem_idr_per_point"`
+	TaxLabel                 string               `json:"tax_label,omitempty"`
+	CoverImageURL            string               `json:"cover_image_url,omitempty"`
+	ThemePreset              string               `json:"theme_preset,omitempty"`
+	InstagramHandle          string               `json:"instagram_handle,omitempty"`
+	WifiSSID                 string               `json:"wifi_ssid,omitempty"`
+	WifiPassword             string               `json:"wifi_password,omitempty"`
+	StampCard                StampCardConfig      `json:"stamp_card"`
+}
+
+// EffectiveTaxLabel returns the configured Indonesian tax label (PB1 or PBJT 10%).
+func (c SettingsConfig) EffectiveTaxLabel() string {
+	trimmed := strings.TrimSpace(c.TaxLabel)
+	if trimmed == "" {
+		return "PB1"
+	}
+	return trimmed
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -182,6 +205,13 @@ func DefaultQSRConfig() SettingsConfig {
 			CloseTime: "22:00",
 		},
 		LoyaltyRedeemIDRPerPoint: 100,
+		TaxLabel:                 "PB1",
+		ThemePreset:              "CLASSIC",
+		StampCard: StampCardConfig{
+			Enabled:      false,
+			TargetStamps: 10,
+			RewardText:   "Gratis 1 Menu Pilihan",
+		},
 	}
 }
 
@@ -227,6 +257,12 @@ func (c SettingsConfig) Validate() error {
 
 	if c.KDSThresholds.WarningMinutes <= 0 || c.KDSThresholds.CriticalMinutes <= c.KDSThresholds.WarningMinutes {
 		return response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "kds_thresholds tidak valid (critical harus lebih besar dari warning).", nil, nil)
+	}
+
+	switch strings.ToUpper(strings.TrimSpace(c.ThemePreset)) {
+	case "", "CLASSIC", "ESPRESSO", "MATCHA", "TERRACOTTA":
+	default:
+		return response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "theme_preset harus CLASSIC, ESPRESSO, MATCHA, atau TERRACOTTA.", nil, nil)
 	}
 
 	return nil

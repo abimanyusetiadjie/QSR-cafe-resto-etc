@@ -58,7 +58,7 @@ ORDER BY name ASC;
 
 -- name: ListActivePrintersByStation :many
 SELECT * FROM printers
-WHERE outlet_id = $1 AND station_id = $2 AND role = 'KITCHEN_TICKET' AND is_active = TRUE
+WHERE outlet_id = $1 AND station_id = $2 AND role IN ('KITCHEN_TICKET', 'CUP_STICKER') AND is_active = TRUE
 ORDER BY name ASC;
 
 -- name: CreatePrintJob :one

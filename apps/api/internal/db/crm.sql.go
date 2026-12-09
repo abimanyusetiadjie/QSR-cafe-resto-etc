@@ -11,6 +11,64 @@ import (
 	"github.com/google/uuid"
 )
 
+const anonymizeCustomerByOutlet = `-- name: AnonymizeCustomerByOutlet :one
+UPDATE customers
+SET
+    name = 'Pelanggan Teranonimisasi',
+    phone_e164 = 'ANON-' || id::text,
+    anonymized_at = NOW(),
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at
+`
+
+type AnonymizeCustomerByOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) AnonymizeCustomerByOutlet(ctx context.Context, arg AnonymizeCustomerByOutletParams) (Customer, error) {
+	row := q.db.QueryRow(ctx, anonymizeCustomerByOutlet, arg.OutletID, arg.ID)
+	var i Customer
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.PhoneE164,
+		&i.Name,
+		&i.PointsBalance,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
+	)
+	return i, err
+}
+
+const anonymizeOrderCustomerPII = `-- name: AnonymizeOrderCustomerPII :exec
+UPDATE orders
+SET
+    customer_name = 'Pelanggan Teranonimisasi',
+    customer_phone = '',
+    updated_at = NOW()
+WHERE outlet_id = $1::uuid
+  AND (
+    customer_id = $2::uuid
+    OR ($3::text <> '' AND customer_phone = $3::text)
+  )
+`
+
+type AnonymizeOrderCustomerPIIParams struct {
+	OutletID   uuid.UUID  `json:"outlet_id"`
+	CustomerID *uuid.UUID `json:"customer_id"`
+	PhoneE164  string     `json:"phone_e164"`
+}
+
+func (q *Queries) AnonymizeOrderCustomerPII(ctx context.Context, arg AnonymizeOrderCustomerPIIParams) error {
+	_, err := q.db.Exec(ctx, anonymizeOrderCustomerPII, arg.OutletID, arg.CustomerID, arg.PhoneE164)
+	return err
+}
+
 const decrementCustomerPointsAtomic = `-- name: DecrementCustomerPointsAtomic :one
 UPDATE customers
 SET
@@ -18,7 +76,7 @@ SET
     updated_at = NOW()
 WHERE id = $2::uuid
   AND points_balance >= $1::bigint
-RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at
+RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at
 `
 
 type DecrementCustomerPointsAtomicParams struct {
@@ -38,12 +96,43 @@ func (q *Queries) DecrementCustomerPointsAtomic(ctx context.Context, arg Decreme
 		&i.PointsBalance,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
+	)
+	return i, err
+}
+
+const getCustomerByIDAndOutlet = `-- name: GetCustomerByIDAndOutlet :one
+SELECT id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at FROM customers
+WHERE outlet_id = $1 AND id = $2
+LIMIT 1
+`
+
+type GetCustomerByIDAndOutletParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) GetCustomerByIDAndOutlet(ctx context.Context, arg GetCustomerByIDAndOutletParams) (Customer, error) {
+	row := q.db.QueryRow(ctx, getCustomerByIDAndOutlet, arg.OutletID, arg.ID)
+	var i Customer
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.PhoneE164,
+		&i.Name,
+		&i.PointsBalance,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
 
 const getCustomerByTenantAndPhone = `-- name: GetCustomerByTenantAndPhone :one
-SELECT id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at FROM customers
+SELECT id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at FROM customers
 WHERE tenant_id = $1 AND phone_e164 = $2
 LIMIT 1
 `
@@ -65,6 +154,8 @@ func (q *Queries) GetCustomerByTenantAndPhone(ctx context.Context, arg GetCustom
 		&i.PointsBalance,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -95,7 +186,7 @@ SET
     points_balance = points_balance + $1::bigint,
     updated_at = NOW()
 WHERE id = $2::uuid
-RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at
+RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at
 `
 
 type IncrementCustomerPointsParams struct {
@@ -115,6 +206,40 @@ func (q *Queries) IncrementCustomerPoints(ctx context.Context, arg IncrementCust
 		&i.PointsBalance,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
+	)
+	return i, err
+}
+
+const incrementCustomerStamps = `-- name: IncrementCustomerStamps :one
+UPDATE customers
+SET
+    stamps_count = stamps_count + $1::integer,
+    updated_at = NOW()
+WHERE id = $2::uuid
+RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at
+`
+
+type IncrementCustomerStampsParams struct {
+	DeltaStamps int32     `json:"delta_stamps"`
+	CustomerID  uuid.UUID `json:"customer_id"`
+}
+
+func (q *Queries) IncrementCustomerStamps(ctx context.Context, arg IncrementCustomerStampsParams) (Customer, error) {
+	row := q.db.QueryRow(ctx, incrementCustomerStamps, arg.DeltaStamps, arg.CustomerID)
+	var i Customer
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.OutletID,
+		&i.PhoneE164,
+		&i.Name,
+		&i.PointsBalance,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }
@@ -152,6 +277,44 @@ func (q *Queries) InsertPointLedger(ctx context.Context, arg InsertPointLedgerPa
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listCustomersByOutlet = `-- name: ListCustomersByOutlet :many
+SELECT id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at FROM customers
+WHERE outlet_id = $1
+ORDER BY updated_at DESC
+LIMIT 100
+`
+
+func (q *Queries) ListCustomersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Customer, error) {
+	rows, err := q.db.Query(ctx, listCustomersByOutlet, outletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Customer{}
+	for rows.Next() {
+		var i Customer
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.OutletID,
+			&i.PhoneE164,
+			&i.Name,
+			&i.PointsBalance,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StampsCount,
+			&i.AnonymizedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPointLedgersByCustomer = `-- name: ListPointLedgersByCustomer :many
@@ -201,7 +364,7 @@ ON CONFLICT (tenant_id, phone_e164)
 DO UPDATE SET
     name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE customers.name END,
     updated_at = NOW()
-RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at
+RETURNING id, tenant_id, outlet_id, phone_e164, name, points_balance, created_at, updated_at, stamps_count, anonymized_at
 `
 
 type UpsertCustomerByPhoneParams struct {
@@ -228,6 +391,8 @@ func (q *Queries) UpsertCustomerByPhone(ctx context.Context, arg UpsertCustomerB
 		&i.PointsBalance,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StampsCount,
+		&i.AnonymizedAt,
 	)
 	return i, err
 }

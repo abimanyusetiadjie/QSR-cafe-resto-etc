@@ -236,6 +236,146 @@ func (q *Queries) ListDailySalesTrendByOutlet(ctx context.Context, arg ListDaily
 	return items, nil
 }
 
+const listDailyTaxSummaryByOutlet = `-- name: ListDailyTaxSummaryByOutlet :many
+SELECT
+    TO_CHAR(created_at AT TIME ZONE $1::text, 'YYYY-MM-DD') AS tax_date,
+    COUNT(*)::bigint AS paid_orders,
+    COALESCE(SUM(subtotal_idr), 0)::bigint AS subtotal_idr,
+    COALESCE(SUM(discount_idr), 0)::bigint AS discount_idr,
+    COALESCE(SUM(service_charge_idr), 0)::bigint AS service_charge_idr,
+    COALESCE(SUM(tax_pb1_idr), 0)::bigint AS tax_pb1_idr,
+    COALESCE(SUM(rounding_idr), 0)::bigint AS rounding_idr,
+    COALESCE(SUM(grand_total_idr), 0)::bigint AS grand_total_idr
+FROM orders
+WHERE outlet_id = $2
+  AND payment_status = 'PAID'
+  AND status NOT IN ('CANCELLED', 'EXPIRED')
+  AND created_at >= $3::timestamptz
+  AND created_at <= $4::timestamptz
+GROUP BY tax_date
+ORDER BY tax_date ASC
+`
+
+type ListDailyTaxSummaryByOutletParams struct {
+	Tz       string    `json:"tz"`
+	OutletID uuid.UUID `json:"outlet_id"`
+	FromTs   time.Time `json:"from_ts"`
+	ToTs     time.Time `json:"to_ts"`
+}
+
+type ListDailyTaxSummaryByOutletRow struct {
+	TaxDate          string `json:"tax_date"`
+	PaidOrders       int64  `json:"paid_orders"`
+	SubtotalIdr      int64  `json:"subtotal_idr"`
+	DiscountIdr      int64  `json:"discount_idr"`
+	ServiceChargeIdr int64  `json:"service_charge_idr"`
+	TaxPb1Idr        int64  `json:"tax_pb1_idr"`
+	RoundingIdr      int64  `json:"rounding_idr"`
+	GrandTotalIdr    int64  `json:"grand_total_idr"`
+}
+
+func (q *Queries) ListDailyTaxSummaryByOutlet(ctx context.Context, arg ListDailyTaxSummaryByOutletParams) ([]ListDailyTaxSummaryByOutletRow, error) {
+	rows, err := q.db.Query(ctx, listDailyTaxSummaryByOutlet,
+		arg.Tz,
+		arg.OutletID,
+		arg.FromTs,
+		arg.ToTs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDailyTaxSummaryByOutletRow{}
+	for rows.Next() {
+		var i ListDailyTaxSummaryByOutletRow
+		if err := rows.Scan(
+			&i.TaxDate,
+			&i.PaidOrders,
+			&i.SubtotalIdr,
+			&i.DiscountIdr,
+			&i.ServiceChargeIdr,
+			&i.TaxPb1Idr,
+			&i.RoundingIdr,
+			&i.GrandTotalIdr,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKDSStationMetricsByOutlet = `-- name: ListKDSStationMetricsByOutlet :many
+SELECT
+    ks.id AS station_id,
+    ks.name AS station_name,
+    COUNT(kt.id) FILTER (WHERE kt.ready_at IS NOT NULL)::bigint AS completed_tickets,
+    COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (kt.ready_at - kt.queued_at))) FILTER (WHERE kt.ready_at IS NOT NULL)), 0)::bigint AS avg_prep_seconds,
+    COUNT(kt.id) FILTER (
+        WHERE kt.ready_at IS NOT NULL
+          AND EXTRACT(EPOCH FROM (kt.ready_at - kt.queued_at)) > $1::bigint
+    )::bigint AS overdue_tickets
+FROM kitchen_stations ks
+LEFT JOIN kitchen_tickets kt
+    ON kt.station_id = ks.id
+   AND kt.outlet_id = ks.outlet_id
+   AND kt.queued_at >= $2::timestamptz
+   AND kt.queued_at <= $3::timestamptz
+WHERE ks.outlet_id = $4
+  AND ks.is_active = TRUE
+GROUP BY ks.id, ks.name, ks.sort_order
+ORDER BY ks.sort_order ASC, ks.name ASC
+`
+
+type ListKDSStationMetricsByOutletParams struct {
+	CriticalSeconds int64     `json:"critical_seconds"`
+	FromTs          time.Time `json:"from_ts"`
+	ToTs            time.Time `json:"to_ts"`
+	OutletID        uuid.UUID `json:"outlet_id"`
+}
+
+type ListKDSStationMetricsByOutletRow struct {
+	StationID        uuid.UUID `json:"station_id"`
+	StationName      string    `json:"station_name"`
+	CompletedTickets int64     `json:"completed_tickets"`
+	AvgPrepSeconds   int64     `json:"avg_prep_seconds"`
+	OverdueTickets   int64     `json:"overdue_tickets"`
+}
+
+func (q *Queries) ListKDSStationMetricsByOutlet(ctx context.Context, arg ListKDSStationMetricsByOutletParams) ([]ListKDSStationMetricsByOutletRow, error) {
+	rows, err := q.db.Query(ctx, listKDSStationMetricsByOutlet,
+		arg.CriticalSeconds,
+		arg.FromTs,
+		arg.ToTs,
+		arg.OutletID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKDSStationMetricsByOutletRow{}
+	for rows.Next() {
+		var i ListKDSStationMetricsByOutletRow
+		if err := rows.Scan(
+			&i.StationID,
+			&i.StationName,
+			&i.CompletedTickets,
+			&i.AvgPrepSeconds,
+			&i.OverdueTickets,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOutletPaymentConfigsByOutlet = `-- name: ListOutletPaymentConfigsByOutlet :many
 SELECT id, outlet_id, provider, is_production, is_active, encrypted_server_key, encrypted_client_key, encrypted_webhook_token, qris_acquirer, created_at, updated_at FROM outlet_payment_configs
 WHERE outlet_id = $1

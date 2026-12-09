@@ -32,6 +32,9 @@ type VoucherView struct {
 	StartsAt       *time.Time `json:"starts_at,omitempty"`
 	EndsAt         *time.Time `json:"ends_at,omitempty"`
 	IsActive       bool       `json:"is_active"`
+	AutoApply      bool       `json:"auto_apply"`
+	HappyHourStart string     `json:"happy_hour_start,omitempty"`
+	HappyHourEnd   string     `json:"happy_hour_end,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 }
 
@@ -47,6 +50,9 @@ type UpsertVoucherInput struct {
 	StartsAt       *time.Time `json:"starts_at"`
 	EndsAt         *time.Time `json:"ends_at"`
 	IsActive       bool       `json:"is_active"`
+	AutoApply      bool       `json:"auto_apply"`
+	HappyHourStart string     `json:"happy_hour_start" validate:"omitempty,max=5"`
+	HappyHourEnd   string     `json:"happy_hour_end" validate:"omitempty,max=5"`
 }
 
 // ValidateVoucherInput checks a promo code against a guest's cart subtotal.
@@ -96,8 +102,47 @@ func toVoucherView(v db.Voucher) VoucherView {
 		StartsAt:       v.StartsAt,
 		EndsAt:         v.EndsAt,
 		IsActive:       v.IsActive,
+		AutoApply:      v.AutoApply,
+		HappyHourStart: v.HappyHourStart,
+		HappyHourEnd:   v.HappyHourEnd,
 		CreatedAt:      v.CreatedAt,
 	}
+}
+
+func parseHHMM(hhmm string) (int, bool) {
+	parts := strings.Split(strings.TrimSpace(hhmm), ":")
+	if len(parts) != 2 {
+		return 0, false
+	}
+	var h, m int
+	if _, err := fmt.Sscanf(parts[0], "%d", &h); err != nil || h < 0 || h > 23 {
+		return 0, false
+	}
+	if _, err := fmt.Sscanf(parts[1], "%d", &m); err != nil || m < 0 || m > 59 {
+		return 0, false
+	}
+	return h*60 + m, true
+}
+
+func isWithinHappyHour(v db.Voucher, now time.Time, tz string) bool {
+	if strings.TrimSpace(v.HappyHourStart) == "" || strings.TrimSpace(v.HappyHourEnd) == "" {
+		return true
+	}
+	startMin, okStart := parseHHMM(v.HappyHourStart)
+	endMin, okEnd := parseHHMM(v.HappyHourEnd)
+	if !okStart || !okEnd || startMin == endMin {
+		return true
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		loc = time.FixedZone("WIB", 7*3600)
+	}
+	localNow := now.In(loc)
+	curMin := localNow.Hour()*60 + localNow.Minute()
+	if startMin < endMin {
+		return curMin >= startMin && curMin < endMin
+	}
+	return curMin >= startMin || curMin < endMin
 }
 
 // ComputeDiscountIDR calculates exact integer discount in IDR (zero floats).
@@ -125,7 +170,7 @@ func ComputeDiscountIDR(v db.Voucher, subtotalIDR int64) int64 {
 	return disc
 }
 
-func checkVoucherEligibility(v db.Voucher, subtotalIDR int64, now time.Time) error {
+func checkVoucherEligibility(v db.Voucher, subtotalIDR int64, now time.Time, tz string) error {
 	if !v.IsActive {
 		return response.NewAppError(http.StatusUnprocessableEntity, "VOUCHER_INVALID", "Kode promo sedang tidak aktif.", nil, nil)
 	}
@@ -134,6 +179,15 @@ func checkVoucherEligibility(v db.Voucher, subtotalIDR int64, now time.Time) err
 	}
 	if v.EndsAt != nil && now.After(*v.EndsAt) {
 		return response.NewAppError(http.StatusUnprocessableEntity, "VOUCHER_INVALID", "Kode promo sudah kedaluwarsa.", nil, nil)
+	}
+	if !isWithinHappyHour(v, now, tz) {
+		return response.NewAppError(
+			http.StatusUnprocessableEntity,
+			"VOUCHER_OUTSIDE_HAPPY_HOUR",
+			fmt.Sprintf("Promo %s hanya berlaku pada jam Happy Hour %s – %s.", v.Code, v.HappyHourStart, v.HappyHourEnd),
+			nil,
+			nil,
+		)
 	}
 	if v.UsageLimit > 0 && v.UsedCount >= v.UsageLimit {
 		return response.NewAppError(http.StatusUnprocessableEntity, "VOUCHER_EXHAUSTED", "Kuota kode promo sudah habis.", nil, nil)
@@ -169,7 +223,7 @@ func (s *Service) ValidatePublic(ctx context.Context, slug string, in ValidateVo
 		}
 		return nil, fmt.Errorf("promo.ValidatePublic: lookup voucher: %w", err)
 	}
-	if err := checkVoucherEligibility(v, in.SubtotalIDR, time.Now().UTC()); err != nil {
+	if err := checkVoucherEligibility(v, in.SubtotalIDR, time.Now().UTC(), o.Timezone); err != nil {
 		return nil, err
 	}
 	disc := ComputeDiscountIDR(v, in.SubtotalIDR)
@@ -181,11 +235,58 @@ func (s *Service) ValidatePublic(ctx context.Context, slug string, in ValidateVo
 	}, nil
 }
 
+// GetActiveAutoPromoPublic returns the best currently-active Happy Hour / Auto-Apply promo for an outlet.
+func (s *Service) GetActiveAutoPromoPublic(ctx context.Context, slug string, subtotalIDR int64) (*ValidateVoucherResponse, error) {
+	o, err := s.queries.GetOutletBySlug(ctx, strings.TrimSpace(slug))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Outlet tidak ditemukan.", nil, err)
+		}
+		return nil, fmt.Errorf("promo.GetActiveAutoPromoPublic: lookup outlet: %w", err)
+	}
+	list, err := s.queries.ListAutoApplyVouchersByOutlet(ctx, o.ID)
+	if err != nil {
+		return nil, fmt.Errorf("promo.GetActiveAutoPromoPublic: list auto vouchers: %w", err)
+	}
+	now := time.Now().UTC()
+	var best *db.Voucher
+	var bestDisc int64 = -1
+	for i := range list {
+		v := list[i]
+		if !isWithinHappyHour(v, now, o.Timezone) {
+			continue
+		}
+		disc := int64(0)
+		if subtotalIDR >= v.MinOrderIdr {
+			disc = ComputeDiscountIDR(v, subtotalIDR)
+		}
+		if best == nil || disc > bestDisc {
+			vCopy := v
+			best = &vCopy
+			bestDisc = disc
+		}
+	}
+	if best == nil {
+		return nil, nil
+	}
+	eligible := subtotalIDR >= best.MinOrderIdr && bestDisc > 0
+	msg := fmt.Sprintf("Happy Hour aktif: %s", best.Name)
+	if !eligible && best.MinOrderIdr > 0 {
+		msg = fmt.Sprintf("Happy Hour %s — minimal belanja Rp%d", best.Name, best.MinOrderIdr)
+	}
+	return &ValidateVoucherResponse{
+		Valid:       eligible,
+		DiscountIDR: bestDisc,
+		Message:     msg,
+		Voucher:     toVoucherView(*best),
+	}, nil
+}
+
 // ApplyVoucherTx atomically validates & consumes 1 quota slot inside an active pgx.Tx.
-func (s *Service) ApplyVoucherTx(ctx context.Context, qtx *db.Queries, outletID uuid.UUID, rawCode string, subtotalIDR int64) (*AppliedVoucherResult, error) {
+func (s *Service) ApplyVoucherTx(ctx context.Context, qtx *db.Queries, outletID uuid.UUID, tz, rawCode string, subtotalIDR int64) (*AppliedVoucherResult, error) {
 	code := strings.ToUpper(strings.TrimSpace(rawCode))
 	if code == "" {
-		return nil, nil
+		return s.ApplyBestAutoVoucherTx(ctx, qtx, outletID, tz, subtotalIDR)
 	}
 	v, err := qtx.GetVoucherByCodeAndOutlet(ctx, db.GetVoucherByCodeAndOutletParams{
 		OutletID: outletID,
@@ -197,7 +298,7 @@ func (s *Service) ApplyVoucherTx(ctx context.Context, qtx *db.Queries, outletID 
 		}
 		return nil, fmt.Errorf("promo.ApplyVoucherTx: lookup voucher: %w", err)
 	}
-	if err := checkVoucherEligibility(v, subtotalIDR, time.Now().UTC()); err != nil {
+	if err := checkVoucherEligibility(v, subtotalIDR, time.Now().UTC(), tz); err != nil {
 		return nil, err
 	}
 	consumed, err := qtx.IncrementVoucherUsedAtomic(ctx, db.IncrementVoucherUsedAtomicParams{
@@ -215,6 +316,47 @@ func (s *Service) ApplyVoucherTx(ctx context.Context, qtx *db.Queries, outletID 
 		VoucherID:   consumed.ID,
 		Code:        consumed.Code,
 		DiscountIDR: disc,
+	}, nil
+}
+
+// ApplyBestAutoVoucherTx automatically applies the highest-value active Happy Hour promo when no manual voucher was given.
+func (s *Service) ApplyBestAutoVoucherTx(ctx context.Context, qtx *db.Queries, outletID uuid.UUID, tz string, subtotalIDR int64) (*AppliedVoucherResult, error) {
+	list, err := qtx.ListAutoApplyVouchersByOutlet(ctx, outletID)
+	if err != nil {
+		return nil, fmt.Errorf("promo.ApplyBestAutoVoucherTx: list auto vouchers: %w", err)
+	}
+	now := time.Now().UTC()
+	var best *db.Voucher
+	var bestDisc int64
+	for i := range list {
+		v := list[i]
+		if err := checkVoucherEligibility(v, subtotalIDR, now, tz); err != nil {
+			continue
+		}
+		disc := ComputeDiscountIDR(v, subtotalIDR)
+		if disc > bestDisc {
+			vCopy := v
+			best = &vCopy
+			bestDisc = disc
+		}
+	}
+	if best == nil || bestDisc <= 0 {
+		return nil, nil
+	}
+	consumed, err := qtx.IncrementVoucherUsedAtomic(ctx, db.IncrementVoucherUsedAtomicParams{
+		OutletID: outletID,
+		ID:       best.ID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("promo.ApplyBestAutoVoucherTx: consume quota: %w", err)
+	}
+	return &AppliedVoucherResult{
+		VoucherID:   consumed.ID,
+		Code:        consumed.Code,
+		DiscountIDR: ComputeDiscountIDR(consumed, subtotalIDR),
 	}, nil
 }
 
@@ -248,6 +390,9 @@ func (s *Service) Create(ctx context.Context, outletID uuid.UUID, in UpsertVouch
 		StartsAt:       in.StartsAt,
 		EndsAt:         in.EndsAt,
 		IsActive:       in.IsActive,
+		AutoApply:      in.AutoApply,
+		HappyHourStart: strings.TrimSpace(in.HappyHourStart),
+		HappyHourEnd:   strings.TrimSpace(in.HappyHourEnd),
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -276,6 +421,9 @@ func (s *Service) Update(ctx context.Context, outletID, voucherID uuid.UUID, in 
 		StartsAt:       in.StartsAt,
 		EndsAt:         in.EndsAt,
 		IsActive:       in.IsActive,
+		AutoApply:      in.AutoApply,
+		HappyHourStart: strings.TrimSpace(in.HappyHourStart),
+		HappyHourEnd:   strings.TrimSpace(in.HappyHourEnd),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -59,3 +59,44 @@ SELECT * FROM point_ledgers
 WHERE outlet_id = $1 AND customer_id = $2
 ORDER BY created_at DESC
 LIMIT 20;
+
+-- name: IncrementCustomerStamps :one
+UPDATE customers
+SET
+    stamps_count = stamps_count + sqlc.arg(delta_stamps)::integer,
+    updated_at = NOW()
+WHERE id = sqlc.arg(customer_id)::uuid
+RETURNING *;
+
+-- name: ListCustomersByOutlet :many
+SELECT * FROM customers
+WHERE outlet_id = $1
+ORDER BY updated_at DESC
+LIMIT 100;
+
+-- name: GetCustomerByIDAndOutlet :one
+SELECT * FROM customers
+WHERE outlet_id = $1 AND id = $2
+LIMIT 1;
+
+-- name: AnonymizeCustomerByOutlet :one
+UPDATE customers
+SET
+    name = 'Pelanggan Teranonimisasi',
+    phone_e164 = 'ANON-' || id::text,
+    anonymized_at = NOW(),
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING *;
+
+-- name: AnonymizeOrderCustomerPII :exec
+UPDATE orders
+SET
+    customer_name = 'Pelanggan Teranonimisasi',
+    customer_phone = '',
+    updated_at = NOW()
+WHERE outlet_id = sqlc.arg(outlet_id)::uuid
+  AND (
+    customer_id = sqlc.narg(customer_id)::uuid
+    OR (sqlc.arg(phone_e164)::text <> '' AND customer_phone = sqlc.arg(phone_e164)::text)
+  );

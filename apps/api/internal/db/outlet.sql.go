@@ -478,6 +478,42 @@ func (q *Queries) ListKitchenStationsByOutlet(ctx context.Context, outletID uuid
 	return items, nil
 }
 
+const updateOutletBranding = `-- name: UpdateOutletBranding :one
+UPDATE outlets
+SET
+    brand_primary_hex = CASE WHEN $1::text <> '' THEN $1::text ELSE brand_primary_hex END,
+    logo_url = $2::text,
+    updated_at = NOW()
+WHERE id = $3::uuid AND is_active = TRUE
+RETURNING id, tenant_id, name, slug, timezone, address, phone, brand_primary_hex, logo_url, is_active, created_at, updated_at
+`
+
+type UpdateOutletBrandingParams struct {
+	BrandPrimaryHex string    `json:"brand_primary_hex"`
+	LogoUrl         string    `json:"logo_url"`
+	OutletID        uuid.UUID `json:"outlet_id"`
+}
+
+func (q *Queries) UpdateOutletBranding(ctx context.Context, arg UpdateOutletBrandingParams) (Outlet, error) {
+	row := q.db.QueryRow(ctx, updateOutletBranding, arg.BrandPrimaryHex, arg.LogoUrl, arg.OutletID)
+	var i Outlet
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.Slug,
+		&i.Timezone,
+		&i.Address,
+		&i.Phone,
+		&i.BrandPrimaryHex,
+		&i.LogoUrl,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const upsertOutletPaymentConfig = `-- name: UpsertOutletPaymentConfig :one
 INSERT INTO outlet_payment_configs (
     outlet_id, provider, is_production, is_active,

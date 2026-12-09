@@ -11,6 +11,8 @@ import (
 )
 
 type Querier interface {
+	AnonymizeCustomerByOutlet(ctx context.Context, arg AnonymizeCustomerByOutletParams) (Customer, error)
+	AnonymizeOrderCustomerPII(ctx context.Context, arg AnonymizeOrderCustomerPIIParams) error
 	AttachModifierGroupToProduct(ctx context.Context, arg AttachModifierGroupToProductParams) error
 	CancelOrderByOutlet(ctx context.Context, arg CancelOrderByOutletParams) (Order, error)
 	ClearProductModifierGroups(ctx context.Context, productID uuid.UUID) error
@@ -55,6 +57,7 @@ type Querier interface {
 	GetActiveShiftByCashierAndOutlet(ctx context.Context, arg GetActiveShiftByCashierAndOutletParams) (Shift, error)
 	GetActiveTableSessionByToken(ctx context.Context, arg GetActiveTableSessionByTokenParams) (TableSession, error)
 	GetCOGSOverviewByOutlet(ctx context.Context, arg GetCOGSOverviewByOutletParams) (int64, error)
+	GetCustomerByIDAndOutlet(ctx context.Context, arg GetCustomerByIDAndOutletParams) (Customer, error)
 	GetCustomerByTenantAndPhone(ctx context.Context, arg GetCustomerByTenantAndPhoneParams) (Customer, error)
 	GetDiningTableByID(ctx context.Context, arg GetDiningTableByIDParams) (DiningTable, error)
 	GetDiningTableByStaticToken(ctx context.Context, arg GetDiningTableByStaticTokenParams) (DiningTable, error)
@@ -95,6 +98,7 @@ type Querier interface {
 	GetVoucherByCodeAndOutlet(ctx context.Context, arg GetVoucherByCodeAndOutletParams) (Voucher, error)
 	GetVoucherByIDAndOutlet(ctx context.Context, arg GetVoucherByIDAndOutletParams) (Voucher, error)
 	IncrementCustomerPoints(ctx context.Context, arg IncrementCustomerPointsParams) (Customer, error)
+	IncrementCustomerStamps(ctx context.Context, arg IncrementCustomerStampsParams) (Customer, error)
 	IncrementProductStockAtomic(ctx context.Context, arg IncrementProductStockAtomicParams) (IncrementProductStockAtomicRow, error)
 	IncrementVoucherUsedAtomic(ctx context.Context, arg IncrementVoucherUsedAtomicParams) (Voucher, error)
 	InsertFoodcourtLedger(ctx context.Context, arg InsertFoodcourtLedgerParams) (FoodcourtLedger, error)
@@ -112,11 +116,15 @@ type Querier interface {
 	ListActiveUnpaidOrdersByTableID(ctx context.Context, arg ListActiveUnpaidOrdersByTableIDParams) ([]Order, error)
 	ListAllOutletsWithTenant(ctx context.Context) ([]ListAllOutletsWithTenantRow, error)
 	ListAllTenantsWithOutletCount(ctx context.Context) ([]ListAllTenantsWithOutletCountRow, error)
+	ListAutoApplyVouchersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Voucher, error)
 	ListCategoriesByOutlet(ctx context.Context, outletID uuid.UUID) ([]Category, error)
+	ListCustomersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Customer, error)
 	ListDailySalesTrendByOutlet(ctx context.Context, arg ListDailySalesTrendByOutletParams) ([]ListDailySalesTrendByOutletRow, error)
+	ListDailyTaxSummaryByOutlet(ctx context.Context, arg ListDailyTaxSummaryByOutletParams) ([]ListDailyTaxSummaryByOutletRow, error)
 	ListDiningTablesByOutlet(ctx context.Context, outletID uuid.UUID) ([]DiningTable, error)
 	ListFoodcourtLedgersByOutlet(ctx context.Context, arg ListFoodcourtLedgersByOutletParams) ([]ListFoodcourtLedgersByOutletRow, error)
 	ListFoodcourtVendorsByOutlet(ctx context.Context, outletID uuid.UUID) ([]FoodcourtVendor, error)
+	ListKDSStationMetricsByOutlet(ctx context.Context, arg ListKDSStationMetricsByOutletParams) ([]ListKDSStationMetricsByOutletRow, error)
 	ListKitchenStationsByOutlet(ctx context.Context, outletID uuid.UUID) ([]KitchenStation, error)
 	ListKitchenTicketItemsByTicketIDs(ctx context.Context, arg ListKitchenTicketItemsByTicketIDsParams) ([]ListKitchenTicketItemsByTicketIDsRow, error)
 	ListKitchenTicketsByOrder(ctx context.Context, arg ListKitchenTicketsByOrderParams) ([]ListKitchenTicketsByOrderRow, error)
@@ -176,6 +184,7 @@ type Querier interface {
 	UpdateOrderStatusByOutlet(ctx context.Context, arg UpdateOrderStatusByOutletParams) (Order, error)
 	UpdateOrderTotals(ctx context.Context, arg UpdateOrderTotalsParams) (Order, error)
 	UpdateOrdersTableForSession(ctx context.Context, arg UpdateOrdersTableForSessionParams) error
+	UpdateOutletBranding(ctx context.Context, arg UpdateOutletBrandingParams) (Outlet, error)
 	UpdatePrintAgentStatus(ctx context.Context, arg UpdatePrintAgentStatusParams) (PrintAgent, error)
 	UpdatePrintJobAck(ctx context.Context, arg UpdatePrintJobAckParams) (PrintJob, error)
 	UpdateProductAvailabilityAndStock(ctx context.Context, arg UpdateProductAvailabilityAndStockParams) (Product, error)

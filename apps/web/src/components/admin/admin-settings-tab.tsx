@@ -3,18 +3,23 @@
 import { useState } from "react";
 import QRCode from "qrcode";
 import {
+  Coffee,
   Download,
   KeyRound,
   MessageSquare,
+  Palette,
   Plus,
   Printer,
   QrCode,
   Save,
   Settings2,
+  ShieldCheck,
   Trash2,
+  Upload,
 } from "lucide-react";
 import {
   ApiClientError,
+  anonymizeAdminCustomer,
   createAdminPrintAgent,
   createAdminPrinter,
   createAdminTable,
@@ -22,23 +27,39 @@ import {
   deleteAdminTable,
   testAdminWaha,
   triggerAdminTestPrint,
+  updateAdminBranding,
   updateAdminSettings,
+  uploadAdminProductImage,
   upsertAdminPaymentConfig,
   upsertAdminWahaConfig,
 } from "@/lib/api";
 import type {
+  CustomerSummary,
   DiningTable,
   KitchenStation,
   OutletSettings,
   PaymentConfigSummary,
   PrintAgentView,
   PrinterView,
+  PublicOutletInfo,
   WahaConfigSummary,
 } from "@/lib/schemas";
+
+const THEME_PRESETS: Array<{
+  id: "CLASSIC" | "ESPRESSO" | "MATCHA" | "TERRACOTTA";
+  label: string;
+  hex: string;
+}> = [
+  { id: "CLASSIC", label: "Classic Editorial", hex: "#18181B" },
+  { id: "ESPRESSO", label: "Espresso Roast", hex: "#3B2417" },
+  { id: "MATCHA", label: "Matcha Kyoto", hex: "#1F4D36" },
+  { id: "TERRACOTTA", label: "Terracotta Bake", hex: "#9A3412" },
+];
 
 interface AdminSettingsTabProps {
   outletId: string;
   outletSlug: string;
+  outletInfo: PublicOutletInfo | null;
   accessToken: string;
   initialSettings: OutletSettings | null;
   paymentConfigs: PaymentConfigSummary[];
@@ -47,6 +68,7 @@ interface AdminSettingsTabProps {
   tables: DiningTable[];
   printAgents: PrintAgentView[];
   printers: PrinterView[];
+  customers: CustomerSummary[];
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
 }
@@ -54,6 +76,7 @@ interface AdminSettingsTabProps {
 export function AdminSettingsTab({
   outletId,
   outletSlug,
+  outletInfo,
   accessToken,
   initialSettings,
   paymentConfigs,
@@ -62,12 +85,50 @@ export function AdminSettingsTab({
   tables,
   printAgents,
   printers,
+  customers,
   onRefresh,
   onToast,
 }: AdminSettingsTabProps) {
   const [settings, setSettings] = useState<OutletSettings | null>(
     initialSettings
   );
+
+  // White-Label Branding, PBJT & Stamp Card form (v1.3)
+  const [brandHex, setBrandHex] = useState(
+    outletInfo?.brand_primary_hex || "#18181B"
+  );
+  const [logoUrl, setLogoUrl] = useState(outletInfo?.logo_url || "");
+  const [coverUrl, setCoverUrl] = useState(
+    initialSettings?.cover_image_url || ""
+  );
+  const [themePreset, setThemePreset] = useState<
+    "CLASSIC" | "ESPRESSO" | "MATCHA" | "TERRACOTTA"
+  >(
+    (initialSettings?.theme_preset as
+      | "CLASSIC"
+      | "ESPRESSO"
+      | "MATCHA"
+      | "TERRACOTTA"
+      | undefined) || "CLASSIC"
+  );
+  const [instagramHandle, setInstagramHandle] = useState(
+    initialSettings?.instagram_handle || ""
+  );
+  const [wifiSsid, setWifiSsid] = useState(initialSettings?.wifi_ssid || "");
+  const [wifiPassword, setWifiPassword] = useState(
+    initialSettings?.wifi_password || ""
+  );
+  const [taxLabel, setTaxLabel] = useState(initialSettings?.tax_label || "PB1");
+  const [stampEnabled, setStampEnabled] = useState(
+    initialSettings?.stamp_card?.enabled ?? false
+  );
+  const [stampTarget, setStampTarget] = useState(
+    String(initialSettings?.stamp_card?.target_stamps ?? 10)
+  );
+  const [stampReward, setStampReward] = useState(
+    initialSettings?.stamp_card?.reward_text || "Gratis 1 Menu Pilihan"
+  );
+  const [confirmAnonId, setConfirmAnonId] = useState<string | null>(null);
 
   // Payment config form
   const [provider, setProvider] = useState<"MIDTRANS" | "XENDIT">("MIDTRANS");
@@ -89,14 +150,14 @@ export function AdminSettingsTab({
   const [newAgentName, setNewAgentName] = useState("");
   const [oneTimeAgentKey, setOneTimeAgentKey] = useState<string | null>(null);
   const [prName, setPrName] = useState("");
-  const [prRole, setPrRole] = useState<"CASHIER_RECEIPT" | "KITCHEN_TICKET">(
-    "CASHIER_RECEIPT"
-  );
+  const [prRole, setPrRole] = useState<
+    "CASHIER_RECEIPT" | "KITCHEN_TICKET" | "CUP_STICKER"
+  >("CASHIER_RECEIPT");
   const [prAgentId, setPrAgentId] = useState(printAgents[0]?.id ?? "");
   const [prStationId, setPrStationId] = useState(stations[0]?.id ?? "");
   const [prConnType, setPrConnType] = useState<"TCP_LAN" | "USB">("TCP_LAN");
   const [prTarget, setPrTarget] = useState("192.168.1.55:9100");
-  const [prWidth, setPrWidth] = useState<58 | 80>(80);
+  const [prWidth, setPrWidth] = useState<40 | 50 | 58 | 80>(80);
 
   // Dining Table & QR export form
   const [tblCode, setTblCode] = useState("");
@@ -235,6 +296,95 @@ export function AdminSettingsTab({
     }
   };
 
+  const handleSaveBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusySection("BRANDING");
+    setErrorMsg(null);
+    try {
+      const targetNum = Math.min(
+        30,
+        Math.max(3, Number.parseInt(stampTarget, 10) || 10)
+      );
+      const updated = await updateAdminBranding(outletId, accessToken, {
+        brand_primary_hex: brandHex.trim() || "#18181B",
+        logo_url: logoUrl.trim(),
+        cover_image_url: coverUrl.trim(),
+        theme_preset: themePreset,
+        instagram_handle: instagramHandle.trim(),
+        wifi_ssid: wifiSsid.trim(),
+        wifi_password: wifiPassword.trim(),
+        tax_label: taxLabel.trim() || "PB1",
+        stamp_card: {
+          enabled: stampEnabled,
+          target_stamps: targetNum,
+          reward_text: stampReward.trim() || "Gratis 1 Menu Pilihan",
+        },
+      });
+      setSettings(updated.settings);
+      await onRefresh();
+      onToast(
+        "Branding White-Label, WiFi/IG, Pajak PBJT & Stamp Card berhasil disimpan."
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal menyimpan branding outlet."
+      );
+    } finally {
+      setBusySection(null);
+    }
+  };
+
+  const handleUploadBrandAsset = async (
+    kind: "LOGO" | "COVER",
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    setBusySection(`UPLOAD_${kind}`);
+    setErrorMsg(null);
+    try {
+      const res = await uploadAdminProductImage(outletId, accessToken, file);
+      if (kind === "LOGO") {
+        setLogoUrl(res.url);
+      } else {
+        setCoverUrl(res.url);
+      }
+      onToast(
+        `${kind === "LOGO" ? "Logo" : "Cover banner"} berhasil diunggah — klik Simpan Branding untuk menerapkan.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal mengunggah gambar branding."
+      );
+    } finally {
+      setBusySection(null);
+    }
+  };
+
+  const handleAnonymizeCustomer = async (cust: CustomerSummary) => {
+    setBusySection(`ANON_${cust.id}`);
+    setErrorMsg(null);
+    try {
+      await anonymizeAdminCustomer(outletId, cust.id, accessToken);
+      setConfirmAnonId(null);
+      await onRefresh();
+      onToast(
+        `Data PII pelanggan ${cust.name || cust.phone_masked} telah dianonimkan sesuai UU PDP.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal menganonimkan data pelanggan."
+      );
+    } finally {
+      setBusySection(null);
+    }
+  };
+
   const handleCreatePrinter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prName.trim() || !prTarget.trim()) return;
@@ -244,7 +394,7 @@ export function AdminSettingsTab({
       await createAdminPrinter(outletId, accessToken, {
         print_agent_id: prAgentId || printAgents[0]?.id || null,
         station_id:
-          prRole === "KITCHEN_TICKET"
+          prRole === "KITCHEN_TICKET" || prRole === "CUP_STICKER"
             ? prStationId || stations[0]?.id || null
             : null,
         name: prName.trim(),
@@ -256,7 +406,11 @@ export function AdminSettingsTab({
       });
       setPrName("");
       await onRefresh();
-      onToast("Printer thermal ESC/POS berhasil ditambahkan.");
+      onToast(
+        prRole === "CUP_STICKER"
+          ? "Printer Label Gelas TSPL berhasil ditambahkan."
+          : "Printer thermal ESC/POS berhasil ditambahkan."
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError ? err.message : "Gagal menambah printer."
@@ -447,6 +601,34 @@ export function AdminSettingsTab({
                 }
                 className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Keamanan QR Meja (Anti-Order Fiktif)
+              </label>
+              <select
+                value={settings.table_session_mode}
+                onChange={(e) =>
+                  setSettings((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          table_session_mode: e.target
+                            .value as OutletSettings["table_session_mode"],
+                        }
+                      : prev
+                  )
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-900"
+              >
+                <option value="STATIC_QR">
+                  STATIC_QR (Scan Meja Langsung Pesan)
+                </option>
+                <option value="DYNAMIC_SESSION_QR">
+                  DYNAMIC_SESSION_QR (Wajib Sesi/PIN 4 Digit dari Kasir)
+                </option>
+              </select>
             </div>
 
             <div>
@@ -665,6 +847,231 @@ export function AdminSettingsTab({
           </button>
         </form>
       ) : null}
+
+      {/* 1B. White-Label Branding, Tema Kafe Skena, WiFi/IG, PBJT & Stamp Card (v1.3) */}
+      <form
+        onSubmit={(e) => void handleSaveBranding(e)}
+        className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
+      >
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+            <Palette className="h-4 w-4 text-orange-600" />
+            White-Label Branding, Tema Kafe Skena, Pajak PBJT &amp; Kartu Stempel
+          </h3>
+          <p className="text-xs text-zinc-500">
+            Atur warna utama, logo, cover banner, WiFi &amp; Instagram pada E-Receipt pelanggan, label pajak UU HKPD (PBJT), serta Stamp Card kopi.
+          </p>
+        </div>
+
+        {/* Theme Presets */}
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-zinc-700">Preset Tema Editorial</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {THEME_PRESETS.map((preset) => {
+              const active = themePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setThemePreset(preset.id);
+                    setBrandHex(preset.hex);
+                  }}
+                  className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-3 text-left text-xs font-bold transition ${
+                    active
+                      ? "border-zinc-900 bg-zinc-900 text-white"
+                      : "border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100"
+                  }`}
+                >
+                  <span
+                    className="h-5 w-5 shrink-0 rounded-full border border-white/40"
+                    style={{ backgroundColor: preset.hex }}
+                  />
+                  <span className="truncate">{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Warna Utama Brand (Hex)
+            </label>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                type="color"
+                value={/^#[0-9a-fA-F]{6}$/.test(brandHex) ? brandHex : "#18181B"}
+                onChange={(e) => setBrandHex(e.target.value)}
+                className="h-11 w-12 cursor-pointer rounded-lg border border-zinc-300 bg-white p-1"
+              />
+              <input
+                type="text"
+                value={brandHex}
+                onChange={(e) => setBrandHex(e.target.value)}
+                placeholder="#3B2417"
+                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 font-mono text-xs font-bold text-zinc-900"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Logo Outlet URL / Upload
+            </label>
+            <div className="mt-1 flex gap-1.5">
+              <input
+                type="text"
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                placeholder="/images/... atau upload"
+                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              />
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100">
+                <Upload className="h-3.5 w-3.5" />
+                <span>{busySection === "UPLOAD_LOGO" ? "..." : "Upload"}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) =>
+                    void handleUploadBrandAsset("LOGO", e.target.files?.[0])
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Cover Banner URL / Upload
+            </label>
+            <div className="mt-1 flex gap-1.5">
+              <input
+                type="text"
+                value={coverUrl}
+                onChange={(e) => setCoverUrl(e.target.value)}
+                placeholder="/images/... atau upload"
+                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              />
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100">
+                <Upload className="h-3.5 w-3.5" />
+                <span>{busySection === "UPLOAD_COVER" ? "..." : "Upload"}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) =>
+                    void handleUploadBrandAsset("COVER", e.target.files?.[0])
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Instagram Handle (tampil di Menu &amp; E-Receipt)
+            </label>
+            <input
+              type="text"
+              value={instagramHandle}
+              onChange={(e) => setInstagramHandle(e.target.value)}
+              placeholder="@kopisenja.roastery"
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Nama WiFi Tamu (SSID)
+            </label>
+            <input
+              type="text"
+              value={wifiSsid}
+              onChange={(e) => setWifiSsid(e.target.value)}
+              placeholder="KopiSenja_Guest"
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Password WiFi Tamu
+            </label>
+            <input
+              type="text"
+              value={wifiPassword}
+              onChange={(e) => setWifiPassword(e.target.value)}
+              placeholder="ngopidulu2026"
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Label Pajak Daerah (UU HKPD)
+            </label>
+            <input
+              type="text"
+              value={taxLabel}
+              onChange={(e) => setTaxLabel(e.target.value)}
+              placeholder="PBJT 10% atau PB1"
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs font-bold text-zinc-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Target Kartu Stempel (3–30)
+            </label>
+            <input
+              type="number"
+              min={3}
+              max={30}
+              value={stampTarget}
+              onChange={(e) => setStampTarget(e.target.value)}
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Hadiah Kartu Stempel
+            </label>
+            <input
+              type="text"
+              value={stampReward}
+              onChange={(e) => setStampReward(e.target.value)}
+              placeholder="Gratis 1 Kopi Susu Gula Aren"
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            />
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs font-bold text-zinc-800">
+          <input
+            type="checkbox"
+            checked={stampEnabled}
+            onChange={(e) => setStampEnabled(e.target.checked)}
+            className="h-4 w-4 accent-orange-600"
+          />
+          <Coffee className="h-4 w-4 text-orange-600" />
+          Aktifkan Kartu Stempel Digital (pelanggan dapat +1 stempel setiap transaksi lunas)
+        </label>
+
+        <button
+          type="submit"
+          disabled={busySection === "BRANDING"}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-zinc-900 px-5 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+        >
+          <Save className="h-4 w-4" />
+          {busySection === "BRANDING"
+            ? "Menyimpan Branding..."
+            : "Simpan Branding & Stamp Card"}
+        </button>
+      </form>
 
       {/* 2. BYO Payment Gateway (AES-256-GCM) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -941,13 +1348,23 @@ export function AdminSettingsTab({
           />
           <select
             value={prRole}
-            onChange={(e) =>
-              setPrRole(e.target.value as "CASHIER_RECEIPT" | "KITCHEN_TICKET")
-            }
+            onChange={(e) => {
+              const nextRole = e.target.value as
+                | "CASHIER_RECEIPT"
+                | "KITCHEN_TICKET"
+                | "CUP_STICKER";
+              setPrRole(nextRole);
+              if (nextRole === "CUP_STICKER" && prWidth > 50) {
+                setPrWidth(50);
+              } else if (nextRole !== "CUP_STICKER" && prWidth < 58) {
+                setPrWidth(80);
+              }
+            }}
             className="min-h-10 rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
           >
-            <option value="CASHIER_RECEIPT">Struk Kasir</option>
-            <option value="KITCHEN_TICKET">Tiket Dapur</option>
+            <option value="CASHIER_RECEIPT">Struk Kasir (ESC/POS)</option>
+            <option value="KITCHEN_TICKET">Tiket Dapur (ESC/POS)</option>
+            <option value="CUP_STICKER">Label Gelas TSPL (Stiker Cup)</option>
           </select>
           <select
             value={prConnType}
@@ -968,11 +1385,23 @@ export function AdminSettingsTab({
           <div className="flex gap-1.5">
             <select
               value={prWidth}
-              onChange={(e) => setPrWidth(e.target.value === "58" ? 58 : 80)}
-              className="min-h-10 w-20 rounded-lg border border-zinc-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+              onChange={(e) => {
+                const parsed = Number.parseInt(e.target.value, 10);
+                if (
+                  parsed === 40 ||
+                  parsed === 50 ||
+                  parsed === 58 ||
+                  parsed === 80
+                ) {
+                  setPrWidth(parsed);
+                }
+              }}
+              className="min-h-10 w-24 rounded-lg border border-zinc-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
             >
               <option value={80}>80mm</option>
               <option value={58}>58mm</option>
+              <option value={50}>50x30mm</option>
+              <option value={40}>40x30mm</option>
             </select>
             <button
               type="submit"
@@ -982,7 +1411,8 @@ export function AdminSettingsTab({
               <Plus className="h-3.5 w-3.5" /> Tambah
             </button>
           </div>
-          {prRole === "KITCHEN_TICKET" && stations.length > 0 ? (
+          {(prRole === "KITCHEN_TICKET" || prRole === "CUP_STICKER") &&
+          stations.length > 0 ? (
             <div className="sm:col-span-2 lg:col-span-3">
               <select
                 value={prStationId}
@@ -1100,6 +1530,92 @@ export function AdminSettingsTab({
             </div>
           ))}
         </div>
+      </div>
+
+      {/* 6. Direktori Pelanggan & Kepatuhan Privasi UU PDP No. 27/2022 */}
+      <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+            <ShieldCheck className="h-4 w-4 text-emerald-700" />
+            Direktori Pelanggan &amp; Privasi UU PDP No. 27/2022 ({customers.length})
+          </h3>
+          <p className="text-xs text-zinc-500">
+            Nomor WhatsApp otomatis dimasking (data minimization). Gunakan tombol Anonimkan untuk memenuhi hak penghapusan data pribadi pelanggan tanpa merusak pembukuan akuntansi transaksi.
+          </p>
+        </div>
+
+        {customers.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            Belum ada data member pelanggan WhatsApp tercatat di outlet ini.
+          </p>
+        ) : (
+          <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+            {customers.map((c) => {
+              const busy = busySection === `ANON_${c.id}`;
+              return (
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-zinc-900">
+                        {c.name || "Tanpa Nama"}
+                      </span>
+                      <span className="font-mono text-zinc-600">
+                        {c.phone_masked}
+                      </span>
+                      <span
+                        className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                          c.is_anonymized
+                            ? "bg-zinc-200 text-zinc-700"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {c.is_anonymized ? "TERANONIMISASI" : "AKTIF"}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
+                      Poin: <strong className="text-zinc-800">{c.points_balance}</strong>{" "}
+                      &middot; Stempel:{" "}
+                      <strong className="text-zinc-800">{c.stamps_count}</strong>
+                    </p>
+                  </div>
+
+                  {!c.is_anonymized ? (
+                    confirmAnonId === c.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleAnonymizeCustomer(c)}
+                          className="min-h-9 rounded-lg bg-red-600 px-3 text-[11px] font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {busy ? "Memproses..." : "Ya, Hapus PII Permanen"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAnonId(null)}
+                          className="min-h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAnonId(c.id)}
+                        className="min-h-9 rounded-lg border border-red-200 bg-red-50 px-3 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                      >
+                        Anonimkan (UU PDP)
+                      </button>
+                    )
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -23,14 +23,16 @@ type Category struct {
 }
 
 type Customer struct {
-	ID            uuid.UUID `json:"id"`
-	TenantID      uuid.UUID `json:"tenant_id"`
-	OutletID      uuid.UUID `json:"outlet_id"`
-	PhoneE164     string    `json:"phone_e164"`
-	Name          string    `json:"name"`
-	PointsBalance int64     `json:"points_balance"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	OutletID      uuid.UUID  `json:"outlet_id"`
+	PhoneE164     string     `json:"phone_e164"`
+	Name          string     `json:"name"`
+	PointsBalance int64      `json:"points_balance"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	StampsCount   int32      `json:"stamps_count"`
+	AnonymizedAt  *time.Time `json:"anonymized_at"`
 }
 
 type DiningTable struct {
@@ -473,6 +475,9 @@ type Voucher struct {
 	IsActive       bool       `json:"is_active"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	AutoApply      bool       `json:"auto_apply"`
+	HappyHourStart string     `json:"happy_hour_start"`
+	HappyHourEnd   string     `json:"happy_hour_end"`
 }
 
 type WebhookEvent struct {

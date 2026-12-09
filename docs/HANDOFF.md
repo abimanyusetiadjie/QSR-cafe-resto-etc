@@ -1,9 +1,9 @@
-# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.2 Complete)
+# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.3 Commercial Pro)
 
-**Disusun pada:** 7 Desember 2026 (13:06 WIB)  
-**Status:** Seluruh roadmap **v1.1 + v1.2 (Tier 1–3)**, konfigurasi **Arsitektur Split Vercel + VPS 1 GB**, serta **Riset Standar Profesional & Audit Sektor** telah selesai dan lulus verifikasi penuh secara lokal.
+**Disusun pada:** 9 Desember 2026  
+**Status:** Seluruh roadmap **v1.1 + v1.2 + v1.3 Commercial Pro** (P0.4 UU PDP, P0.6 Strict `DYNAMIC_SESSION_QR`, P1-A Kafe Skena Branding/TSPL Cup Sticker/Stamp Card/Auto Happy Hour, P1-B KDS Speed Analytics & Pajak PBJT UU HKPD) serta konfigurasi **Arsitektur Split Vercel + VPS 1 GB** telah selesai, lulus full automated test suite, dan dipush ke GitHub (`v1.3.0`).
 
-> **Mulai Besok Pagi dari Sini:** Buka **[docs/TOMORROW_ACTION_PLAN.md](TOMORROW_ACTION_PLAN.md)** untuk checklist audit P0/P1/P2 lengkap beserta referensi **[QSR_PROFESSIONAL_STANDARDS.md](QSR_PROFESSIONAL_STANDARDS.md)** dan **[SECTOR_AUDIT.md](SECTOR_AUDIT.md)**.
+> **Langkah Selanjutnya (Go-Live Eksternal):** Buka **[docs/TOMORROW_ACTION_PLAN.md](TOMORROW_ACTION_PLAN.md)** & **[docs/DEPLOYMENT.md](DEPLOYMENT.md)** untuk eksekusi **Deploy Split Vercel + VPS sisa 1 GB RAM**, uji **Midtrans/Xendit Sandbox**, dan uji **Printer Thermal / TSPL Fisik**.
 
 ---
 
@@ -44,7 +44,7 @@ Seluruh langkah uji pihak ketiga & perangkat fisik terdokumentasi rinci di **[do
 
 ## 3. Catatan Teknis Penting
 
-- **Database Migrasi:** Goose saat ini berada di **versi `2`** (`00002_v12_commercial_and_ops.sql`). Jalankan `goose -dir db/migrations postgres "<DATABASE_URL>" up` saat deploy server baru.
+- **Database Migrasi:** Goose saat ini berada di **versi `3`** (`00003_v13_commercial_pro.sql`). Jalankan `goose -dir db/migrations postgres "<DATABASE_URL>" up` saat deploy server baru.
 - **PostgreSQL Dev:** `localhost:5439` (`qsr-postgres-dev`), **Redis Dev:** `localhost:6379` (`qsr-redis-dev`).
 - **Diskon Persentase Voucher:** Disimpan dalam basis points (`1000 = 10%`, `10000 = 100%`) untuk 100% aritmetika integer exact tanpa `float`.
 - **Kompresi Media Upload:** Upload foto menu otomatis di-resize ke maks `640×640` dan dikompres JPEG `q=80` (pure Go stdlib) ke `UPLOAD_DIR`.
