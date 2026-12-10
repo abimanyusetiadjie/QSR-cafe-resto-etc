@@ -12,6 +12,7 @@ import {
   GitMerge,
   Plus,
   Printer,
+  Scale,
   Scissors,
   ShieldAlert,
   Sparkles,
@@ -31,11 +32,13 @@ import {
   printPOSProformaBill,
   reprintPOSOrder,
   splitPOSOrder,
+  toggleOrderItemServed,
+  updateOrderItemWeight,
   updatePOSTableSessionDeposit,
   voidPOSOrder,
 } from "@/lib/api";
-import { formatIDR } from "@/lib/format";
-import type { OrderDetail, POSTableView } from "@/lib/schemas";
+import { formatIDR, formatWeightLabel } from "@/lib/format";
+import type { OrderDetail, OrderItemView, POSTableView } from "@/lib/schemas";
 
 function formatSeatedDuration(openedAtISO: string): string {
   const diffMin = Math.max(
@@ -120,6 +123,74 @@ export function POSTablesBillsPanel({
   } | null>(null);
   const [managerPin, setManagerPin] = useState("");
   const [voidReason, setVoidReason] = useState("");
+
+  // Scale Weight Modal state (PER_100G confirmation)
+  const [weightTarget, setWeightTarget] = useState<{
+    order: OrderDetail;
+    item: OrderItemView;
+  } | null>(null);
+  const [weightGramsInput, setWeightGramsInput] = useState("");
+
+  const handleToggleItemServed = async (ord: OrderDetail, item: OrderItemView) => {
+    setBusyId(`SERVE_${item.id}`);
+    setErrorMsg(null);
+    try {
+      await toggleOrderItemServed(
+        outletId,
+        ord.id,
+        item.id,
+        !item.served_at,
+        accessToken,
+        "pos"
+      );
+      await onRefreshAll();
+      onToast(
+        !item.served_at
+          ? `✓ ${item.product_name} ditandai sudah diantar.`
+          : `Status antar ${item.product_name} dibatalkan.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal mengubah status antar item."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmWeight = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!weightTarget) return;
+    const grams = Number.parseInt(weightGramsInput.replace(/\D/g, ""), 10);
+    if (!Number.isFinite(grams) || grams < 50 || grams > 20000) {
+      setErrorMsg("Berat aktual harus antara 50g hingga 20.000g.");
+      return;
+    }
+    setBusyId(`WEIGHT_${weightTarget.item.id}`);
+    setErrorMsg(null);
+    try {
+      await updateOrderItemWeight(
+        outletId,
+        weightTarget.order.id,
+        weightTarget.item.id,
+        grams,
+        accessToken,
+        "pos"
+      );
+      setWeightTarget(null);
+      setWeightGramsInput("");
+      await onRefreshAll();
+      onToast(
+        `Berat aktual ${weightTarget.item.product_name} diperbarui ke ${formatWeightLabel(grams)} & total bill terhitung ulang.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal memperbarui berat aktual."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const availableTables = tables.filter((t) => t.status === "AVAILABLE");
   const occupiedTables = tables.filter(
@@ -799,18 +870,61 @@ export function POSTablesBillsPanel({
                       className="flex items-center justify-between gap-2 py-2 text-sm"
                     >
                       <div className="min-w-0 flex-1">
-                        <p
-                          className={`font-medium ${
-                            it.status === "VOIDED"
-                              ? "text-zinc-400 line-through"
-                              : "text-zinc-900"
-                          }`}
-                        >
-                          <span className="font-mono font-bold tabular-nums">
-                            {it.quantity}x
-                          </span>{" "}
-                          {it.product_name}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p
+                            className={`font-medium ${
+                              it.status === "VOIDED"
+                                ? "text-zinc-400 line-through"
+                                : "text-zinc-900"
+                            }`}
+                          >
+                            <span className="font-mono font-bold tabular-nums">
+                              {it.quantity}x
+                            </span>{" "}
+                            {it.product_name}
+                          </p>
+                          {it.status === "ACTIVE" ? (
+                            <button
+                              type="button"
+                              disabled={busyId === `SERVE_${it.id}`}
+                              onClick={() => void handleToggleItemServed(ord, it)}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                                it.served_at
+                                  ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                                  : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+                              }`}
+                            >
+                              {it.served_at ? "✓ Diantar" : "Tandai Antar"}
+                            </button>
+                          ) : null}
+                        </div>
+                        {it.pricing_unit === "PER_100G" && it.weight_grams > 0 ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold ${
+                                it.weight_confirmed
+                                  ? "bg-emerald-50 text-emerald-800"
+                                  : "bg-amber-100 text-amber-900"
+                              }`}
+                            >
+                              <Scale className="h-3 w-3" />
+                              {formatWeightLabel(it.weight_grams)} •{" "}
+                              {it.weight_confirmed ? "Aktual" : "Estimasi"}
+                            </span>
+                            {it.status === "ACTIVE" && ord.payment_status !== "PAID" ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWeightTarget({ order: ord, item: it });
+                                  setWeightGramsInput(String(it.weight_grams));
+                                }}
+                                className="rounded border border-amber-300 bg-white px-2 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-50"
+                              >
+                                Timbang / Ubah Berat
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {it.modifiers.length > 0 || it.notes ? (
                           <p className="mt-0.5 text-xs text-zinc-500">
                             {[
@@ -1385,6 +1499,88 @@ export function POSTablesBillsPanel({
                 className="min-h-11 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-red-300"
               >
                 {busyId ? "Memverifikasi..." : "Otorisasi & Void"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Scale Weight Confirmation Modal (PER_100G) */}
+      {weightTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleConfirmWeight}
+            className="w-full max-w-md space-y-4 rounded-xl border border-zinc-200 bg-white p-5 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+                  <Scale className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-zinc-900">
+                    Konfirmasi Berat Timbangan
+                  </h3>
+                  <p className="text-xs text-zinc-500">
+                    {weightTarget.item.product_name} ({formatIDR(weightTarget.item.unit_price_idr)} / 100g)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWeightTarget(null)}
+                className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Berat Aktual Hasil Timbangan (Gram)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={weightGramsInput}
+                onChange={(e) =>
+                  setWeightGramsInput(e.target.value.replace(/\D/g, ""))
+                }
+                placeholder="Contoh: 725"
+                className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-lg font-bold text-zinc-900 focus:border-zinc-900 focus:outline-none"
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[450, 550, 650, 725, 850, 1000].map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setWeightGramsInput(String(g))}
+                    className="min-h-8 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 font-mono text-xs font-bold text-zinc-800 hover:bg-zinc-200"
+                  >
+                    {g}g
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setWeightTarget(null)}
+                className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyId !== null}
+                className="min-h-11 rounded-lg bg-zinc-900 px-4 text-sm font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              >
+                {busyId ? "Menghitung..." : "Simpan Berat & Recalculate"}
               </button>
             </div>
           </form>

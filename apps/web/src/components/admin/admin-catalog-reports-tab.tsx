@@ -70,6 +70,10 @@ export function AdminCatalogTab({
   const [stationId, setStationId] = useState(stations[0]?.id ?? "");
   const [vendorId, setVendorId] = useState("");
   const [dailyStock, setDailyStock] = useState("25");
+  const [pricingUnit, setPricingUnit] = useState<"PORTION" | "PER_100G">("PORTION");
+  const [defaultWeightInput, setDefaultWeightInput] = useState("600");
+  const [minWeightInput, setMinWeightInput] = useState("400");
+  const [weightStepInput, setWeightStepInput] = useState("50");
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingNewImg, setUploadingNewImg] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -95,6 +99,10 @@ export function AdminCatalogTab({
   const [editProdStationId, setEditProdStationId] = useState("");
   const [editProdVendorId, setEditProdVendorId] = useState("");
   const [editProdUpsell, setEditProdUpsell] = useState(false);
+  const [editProdPricingUnit, setEditProdPricingUnit] = useState<"PORTION" | "PER_100G">("PORTION");
+  const [editProdDefWeight, setEditProdDefWeight] = useState("600");
+  const [editProdMinWeight, setEditProdMinWeight] = useState("400");
+  const [editProdStepWeight, setEditProdStepWeight] = useState("50");
 
   async function handleUploadNewImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -139,6 +147,10 @@ export function AdminCatalogTab({
         daily_stock: product.daily_stock,
         is_available: product.is_available,
         is_upsell_recommended: product.is_upsell_recommended,
+        pricing_unit: product.pricing_unit,
+        default_weight_grams: product.default_weight_grams,
+        min_weight_grams: product.min_weight_grams,
+        weight_step_grams: product.weight_step_grams,
       });
       await onRefresh();
       onToast(`Foto "${product.name}" berhasil diperbarui.`);
@@ -182,11 +194,25 @@ export function AdminCatalogTab({
         track_stock: true,
         daily_stock: Number.isFinite(stock) ? stock : 20,
         is_available: true,
+        pricing_unit: pricingUnit,
+        default_weight_grams:
+          pricingUnit === "PER_100G"
+            ? Number.parseInt(defaultWeightInput.replace(/\D/g, ""), 10) || 500
+            : 0,
+        min_weight_grams:
+          pricingUnit === "PER_100G"
+            ? Number.parseInt(minWeightInput.replace(/\D/g, ""), 10) || 200
+            : 0,
+        weight_step_grams:
+          pricingUnit === "PER_100G"
+            ? Number.parseInt(weightStepInput.replace(/\D/g, ""), 10) || 50
+            : 100,
       });
       setSku("");
       setName("");
       setDescription("");
       setImageUrl("");
+      setPricingUnit("PORTION");
       await onRefresh();
       onToast("Menu baru ditambahkan & cache Redis katalog otomatis di-refresh.");
     } catch (err) {
@@ -319,6 +345,10 @@ export function AdminCatalogTab({
     setEditProdStationId(p.station_id ?? "");
     setEditProdVendorId(p.vendor_id ?? "");
     setEditProdUpsell(p.is_upsell_recommended);
+    setEditProdPricingUnit(p.pricing_unit === "PER_100G" ? "PER_100G" : "PORTION");
+    setEditProdDefWeight(String(p.default_weight_grams || 600));
+    setEditProdMinWeight(String(p.min_weight_grams || 400));
+    setEditProdStepWeight(String(p.weight_step_grams || 50));
     setErrorMsg(null);
   }
 
@@ -346,6 +376,19 @@ export function AdminCatalogTab({
         daily_stock: p.daily_stock,
         is_available: p.is_available,
         is_upsell_recommended: editProdUpsell,
+        pricing_unit: editProdPricingUnit,
+        default_weight_grams:
+          editProdPricingUnit === "PER_100G"
+            ? Number.parseInt(editProdDefWeight.replace(/\D/g, ""), 10) || 500
+            : 0,
+        min_weight_grams:
+          editProdPricingUnit === "PER_100G"
+            ? Number.parseInt(editProdMinWeight.replace(/\D/g, ""), 10) || 200
+            : 0,
+        weight_step_grams:
+          editProdPricingUnit === "PER_100G"
+            ? Number.parseInt(editProdStepWeight.replace(/\D/g, ""), 10) || 50
+            : 100,
       });
       setEditingProductId(null);
       await onRefresh();
@@ -545,6 +588,69 @@ export function AdminCatalogTab({
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-bold text-zinc-700">
+              Satuan Harga
+            </label>
+            <select
+              value={pricingUnit}
+              onChange={(e) =>
+                setPricingUnit(e.target.value as "PORTION" | "PER_100G")
+              }
+              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+            >
+              <option value="PORTION">Per Porsi / Item</option>
+              <option value="PER_100G">Timbangan (Per 100g / Ons)</option>
+            </select>
+          </div>
+
+          {pricingUnit === "PER_100G" ? (
+            <div className="grid grid-cols-3 gap-2 lg:col-span-2">
+              <div>
+                <label className="block text-[11px] font-bold text-amber-900">
+                  Default (g)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={defaultWeightInput}
+                  onChange={(e) =>
+                    setDefaultWeightInput(e.target.value.replace(/\D/g, ""))
+                  }
+                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-zinc-900"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-amber-900">
+                  Min (g)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={minWeightInput}
+                  onChange={(e) =>
+                    setMinWeightInput(e.target.value.replace(/\D/g, ""))
+                  }
+                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-zinc-900"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-amber-900">
+                  Step (g)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={weightStepInput}
+                  onChange={(e) =>
+                    setWeightStepInput(e.target.value.replace(/\D/g, ""))
+                  }
+                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-zinc-900"
+                />
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex items-end">
             <button
               type="submit"
@@ -679,7 +785,13 @@ export function AdminCatalogTab({
                         <span className="font-bold text-zinc-900">{p.name}</span>
                         <span className="font-mono text-xs font-bold tabular-nums text-zinc-700">
                           {formatIDR(p.price_idr)}
+                          {p.pricing_unit === "PER_100G" ? " / 100g" : ""}
                         </span>
+                        {p.pricing_unit === "PER_100G" ? (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            Timbangan ({p.default_weight_grams}g)
+                          </span>
+                        ) : null}
                         {p.cost_idr > 0 ? (
                           <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-emerald-800">
                             HPP {formatIDR(p.cost_idr)}
@@ -905,6 +1017,75 @@ export function AdminCatalogTab({
                           ))}
                         </select>
                       </div>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700">
+                          Satuan Harga
+                        </label>
+                        <select
+                          value={editProdPricingUnit}
+                          onChange={(e) =>
+                            setEditProdPricingUnit(
+                              e.target.value as "PORTION" | "PER_100G"
+                            )
+                          }
+                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+                        >
+                          <option value="PORTION">Per Porsi</option>
+                          <option value="PER_100G">Per 100g (Timbangan)</option>
+                        </select>
+                      </div>
+                      {editProdPricingUnit === "PER_100G" ? (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <div>
+                            <label className="block text-[10px] font-bold text-amber-900">
+                              Default (g)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editProdDefWeight}
+                              onChange={(e) =>
+                                setEditProdDefWeight(
+                                  e.target.value.replace(/\D/g, "")
+                                )
+                              }
+                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-amber-900">
+                              Min (g)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editProdMinWeight}
+                              onChange={(e) =>
+                                setEditProdMinWeight(
+                                  e.target.value.replace(/\D/g, "")
+                                )
+                              }
+                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-amber-900">
+                              Step (g)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editProdStepWeight}
+                              onChange={(e) =>
+                                setEditProdStepWeight(
+                                  e.target.value.replace(/\D/g, "")
+                                )
+                              }
+                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+                            />
+                          </div>
+                        </div>
+                      ) : null}
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-zinc-700">
                           Deskripsi

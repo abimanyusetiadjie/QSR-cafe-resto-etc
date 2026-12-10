@@ -89,10 +89,10 @@ func main() {
 	ensureDemoSuperadmin(ctx, q, string(passHash), string(pinHash), log)
 	ensureDemoV12CommercialData(ctx, pool, q, string(passHash), log)
 	ensureDemoV13CommercialProData(ctx, q, log)
-	ensureDemoSaungProData(ctx, pool, q, log)
+	ensureDemoSaungProData(ctx, pool, q, string(passHash), log)
 }
 
-func ensureDemoSaungProData(ctx context.Context, pool *pgxpool.Pool, q *db.Queries, log *slog.Logger) {
+func ensureDemoSaungProData(ctx context.Context, pool *pgxpool.Pool, q *db.Queries, passHash string, log *slog.Logger) {
 	saung, err := q.GetOutletBySlug(ctx, "saung-nusantara")
 	if err != nil {
 		return
@@ -171,6 +171,102 @@ func ensureDemoSaungProData(ctx context.Context, pool *pgxpool.Pool, q *db.Queri
 			if !hasCode[vt.Code] {
 				if _, cErr := q.CreateDiningTable(ctx, vt); cErr != nil {
 					log.Warn("seed: failed creating VIP pendopo", "code", vt.Code, "err", cErr)
+				}
+			}
+		}
+	}
+
+	// 3. Seed dedicated Waiter / Pramusaji account for Saung Nusantara (/waiter portal demo).
+	const waiterEmail = "pramusaji@saungnusantara.id"
+	if _, wErr := q.GetUserByEmail(ctx, waiterEmail); errors.Is(wErr, pgx.ErrNoRows) {
+		tid := saung.TenantID
+		oid := saung.ID
+		if _, cErr := q.CreateUser(ctx, db.CreateUserParams{
+			TenantID:     &tid,
+			OutletID:     &oid,
+			FullName:     "Asep Pramusaji Saung",
+			Email:        waiterEmail,
+			PasswordHash: passHash,
+			Role:         "waiter",
+		}); cErr != nil {
+			log.Warn("seed: failed creating saung waiter user", "err", cErr)
+		} else {
+			log.Info("seed: created demo saung waiter user", "email", waiterEmail)
+		}
+	}
+
+	// 4. Upgrade Gurame Bakar Madu (SNG-01) to live-weighted PER_100G pricing & ensure Udang Galah (SNG-08).
+	if _, uErr := pool.Exec(
+		ctx,
+		`UPDATE products
+		 SET name = 'Gurame Bakar Madu (Timbangan)',
+		     description = 'Ikan gurame hidup dari kolam, dibakar oles madu kecap & lalapan. Harga per ons (100g), ditimbang aktual sebelum pelunasan.',
+		     price_idr = 18000,
+		     cost_idr = 8500,
+		     pricing_unit = 'PER_100G',
+		     default_weight_grams = 600,
+		     min_weight_grams = 400,
+		     weight_step_grams = 50,
+		     updated_at = NOW()
+		 WHERE outlet_id = $1 AND sku = 'SNG-01' AND pricing_unit = 'PORTION'`,
+		saung.ID,
+	); uErr != nil {
+		log.Warn("seed: failed upgrading SNG-01 to PER_100G", "err", uErr)
+	}
+
+	existingProducts, pErr := q.ListProductsByOutlet(ctx, saung.ID)
+	if pErr == nil {
+		hasUdang := false
+		for _, p := range existingProducts {
+			if p.Sku == "SNG-08" {
+				hasUdang = true
+				break
+			}
+		}
+		if !hasUdang {
+			cats, cErr := q.ListCategoriesByOutlet(ctx, saung.ID)
+			stations, stErr := q.ListKitchenStationsByOutlet(ctx, saung.ID)
+			if cErr == nil && len(cats) > 0 {
+				var grillStationID *uuid.UUID
+				if stErr == nil {
+					for _, st := range stations {
+						if st.Code == "GRILL" {
+							id := st.ID
+							grillStationID = &id
+							break
+						}
+					}
+				}
+				createdUdang, crErr := q.CreateProduct(ctx, db.CreateProductParams{
+					OutletID:            saung.ID,
+					CategoryID:          cats[0].ID,
+					StationID:           grillStationID,
+					Sku:                 "SNG-08",
+					Name:                "Udang Galah Bakar Jimbaran (Timbangan)",
+					Description:         "Udang galah segar ukuran jumbo dibakar bumbu rempah Jimbaran. Harga per 100g (ons).",
+					ImageWebpUrl:        "/images/menu/sate-grill.webp",
+					PriceIdr:            28000,
+					CostIdr:             13500,
+					TrackStock:          true,
+					DailyStock:          18,
+					IsAvailable:         true,
+					IsUpsellRecommended: true,
+					SortOrder:           2,
+					PricingUnit:         "PER_100G",
+					DefaultWeightGrams:  300,
+					MinWeightGrams:      200,
+					WeightStepGrams:     50,
+				})
+				if crErr != nil {
+					log.Warn("seed: failed creating SNG-08 udang galah", "err", crErr)
+				} else if mgList, mErr := q.ListModifierGroupsByOutlet(ctx, saung.ID); mErr == nil && len(mgList) > 0 {
+					if aErr := q.AttachModifierGroupToProduct(ctx, db.AttachModifierGroupToProductParams{
+						ProductID:       createdUdang.ID,
+						ModifierGroupID: mgList[0].ID,
+						SortOrder:       1,
+					}); aErr != nil {
+						log.Warn("seed: failed attaching sambal to SNG-08", "err", aErr)
+					}
 				}
 			}
 		}

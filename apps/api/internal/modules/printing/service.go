@@ -95,6 +95,17 @@ type Service struct {
 	log     *slog.Logger
 }
 
+// formatPrintableItemName appends gram weight for PER_100G items on thermal receipts, KDS slips, and checker slips.
+func formatPrintableItemName(it db.OrderItem) string {
+	if it.PricingUnitSnapshot == "PER_100G" && it.WeightGrams > 0 {
+		if !it.WeightConfirmed {
+			return fmt.Sprintf("%s (%dg EST)", it.ProductNameSnapshot, it.WeightGrams)
+		}
+		return fmt.Sprintf("%s (%dg)", it.ProductNameSnapshot, it.WeightGrams)
+	}
+	return it.ProductNameSnapshot
+}
+
 // NewService creates a printing Service.
 func NewService(queries db.Querier, hub *ws.Hub, log *slog.Logger) *Service {
 	return &Service{
@@ -162,7 +173,7 @@ func (s *Service) EnqueuePaidOrderJobsTx(
 				continue
 			}
 			receiptLines = append(receiptLines, PrintLineItem{
-				Name:      it.ProductNameSnapshot,
+				Name:      formatPrintableItemName(it),
 				Quantity:  it.Quantity,
 				LineTotal: it.LineTotalIdr,
 				Modifiers: modsByItem[it.ID],
@@ -255,7 +266,7 @@ func (s *Service) EnqueuePaidOrderJobsTx(
 		lines := make([]PrintLineItem, 0, len(stItems))
 		for _, it := range stItems {
 			lines = append(lines, PrintLineItem{
-				Name:      it.ProductNameSnapshot,
+				Name:      formatPrintableItemName(it),
 				Quantity:  it.Quantity,
 				Modifiers: modsByItem[it.ID],
 				Notes:     it.Notes,
@@ -317,7 +328,7 @@ func (s *Service) EnqueuePaidOrderJobsTx(
 				continue
 			}
 			cupLines = append(cupLines, PrintLineItem{
-				Name:      it.ProductNameSnapshot,
+				Name:      formatPrintableItemName(it),
 				Quantity:  it.Quantity,
 				Modifiers: modsByItem[it.ID],
 				Notes:     it.Notes,
@@ -434,7 +445,7 @@ func (s *Service) EnqueueKitchenTicketsOnlyTx(
 		lines := make([]PrintLineItem, 0, len(stItems))
 		for _, it := range stItems {
 			lines = append(lines, PrintLineItem{
-				Name:      it.ProductNameSnapshot,
+				Name:      formatPrintableItemName(it),
 				Quantity:  it.Quantity,
 				Modifiers: modsByItem[it.ID],
 				Notes:     it.Notes,
@@ -485,7 +496,7 @@ func (s *Service) EnqueueKitchenTicketsOnlyTx(
 			continue
 		}
 		checkerLines = append(checkerLines, PrintLineItem{
-			Name:      it.ProductNameSnapshot,
+			Name:      formatPrintableItemName(it),
 			Quantity:  it.Quantity,
 			Modifiers: modsByItem[it.ID],
 			Notes:     it.Notes,
@@ -587,7 +598,7 @@ func (s *Service) EnqueueProformaBill(
 			continue
 		}
 		lines = append(lines, PrintLineItem{
-			Name:      it.ProductNameSnapshot,
+			Name:      formatPrintableItemName(it),
 			Quantity:  it.Quantity,
 			LineTotal: it.LineTotalIdr,
 			Modifiers: modsByItem[it.ID],
@@ -702,7 +713,7 @@ func (s *Service) EnqueueCheckerSlip(ctx context.Context, orderRow db.Order, bat
 			continue
 		}
 		lines = append(lines, PrintLineItem{
-			Name:      it.ProductNameSnapshot,
+			Name:      formatPrintableItemName(it),
 			Quantity:  it.Quantity,
 			Modifiers: modsByItem[it.ID],
 			Notes:     it.Notes,

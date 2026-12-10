@@ -49,7 +49,8 @@ ORDER BY kt.queued_at ASC, kt.sequence_id ASC;
 
 -- name: ListKitchenTicketItemsByTicketIDs :many
 SELECT kti.kitchen_ticket_id, oi.id AS order_item_id, oi.product_id, oi.product_name_snapshot,
-       oi.quantity, oi.notes, oi.status
+       oi.quantity, oi.notes, oi.status,
+       oi.pricing_unit_snapshot, oi.weight_grams, oi.weight_confirmed, oi.served_at
 FROM kitchen_ticket_items kti
 INNER JOIN order_items oi ON oi.id = kti.order_item_id
 WHERE kti.outlet_id = $1

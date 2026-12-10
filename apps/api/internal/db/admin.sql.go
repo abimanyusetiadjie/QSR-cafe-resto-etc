@@ -692,9 +692,13 @@ SET
     is_available = $13,
     is_upsell_recommended = $14,
     sort_order = $15,
+    pricing_unit = COALESCE(NULLIF($17::text, ''), 'PORTION'),
+    default_weight_grams = $18::int,
+    min_weight_grams = $19::int,
+    weight_step_grams = CASE WHEN $20::int > 0 THEN $20::int ELSE 100 END,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
 `
 
 type UpdateProductDetailsParams struct {
@@ -714,6 +718,10 @@ type UpdateProductDetailsParams struct {
 	IsUpsellRecommended bool       `json:"is_upsell_recommended"`
 	SortOrder           int32      `json:"sort_order"`
 	ImageWebpUrl        string     `json:"image_webp_url"`
+	PricingUnit         string     `json:"pricing_unit"`
+	DefaultWeightGrams  int32      `json:"default_weight_grams"`
+	MinWeightGrams      int32      `json:"min_weight_grams"`
+	WeightStepGrams     int32      `json:"weight_step_grams"`
 }
 
 func (q *Queries) UpdateProductDetails(ctx context.Context, arg UpdateProductDetailsParams) (Product, error) {
@@ -734,6 +742,10 @@ func (q *Queries) UpdateProductDetails(ctx context.Context, arg UpdateProductDet
 		arg.IsUpsellRecommended,
 		arg.SortOrder,
 		arg.ImageWebpUrl,
+		arg.PricingUnit,
+		arg.DefaultWeightGrams,
+		arg.MinWeightGrams,
+		arg.WeightStepGrams,
 	)
 	var i Product
 	err := row.Scan(
@@ -756,6 +768,10 @@ func (q *Queries) UpdateProductDetails(ctx context.Context, arg UpdateProductDet
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CostIdr,
+		&i.PricingUnit,
+		&i.DefaultWeightGrams,
+		&i.MinWeightGrams,
+		&i.WeightStepGrams,
 	)
 	return i, err
 }

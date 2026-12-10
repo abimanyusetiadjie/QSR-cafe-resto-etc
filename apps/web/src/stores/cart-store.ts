@@ -15,6 +15,8 @@ export interface CartLineItem {
   productId: string;
   productName: string;
   imageUrl: string;
+  pricingUnit: "PORTION" | "PER_100G";
+  weightGrams: number;
   unitPriceIDR: number;
   modifiers: CartModifierSelection[];
   modifierTotalIDR: number;
@@ -30,14 +32,16 @@ interface CartStoreState {
     product: ProductView,
     modifiers: ModifierItem[],
     quantity: number,
-    notes: string
+    notes: string,
+    weightGrams?: number
   ) => void;
   replaceItem: (
     oldLineKey: string,
     product: ProductView,
     modifiers: ModifierItem[],
     quantity: number,
-    notes: string
+    notes: string,
+    weightGrams?: number
   ) => void;
   decrementProduct: (productId: string) => void;
   updateQuantity: (lineKey: string, delta: number) => void;
@@ -45,9 +49,14 @@ interface CartStoreState {
   clearCart: () => void;
 }
 
-function buildLineKey(productId: string, modifierIds: string[], notes: string): string {
+function buildLineKey(
+  productId: string,
+  modifierIds: string[],
+  notes: string,
+  weightGrams: number
+): string {
   const sortedIds = [...modifierIds].sort().join(",");
-  return `${productId}|${sortedIds}|${notes.trim().toLowerCase()}`;
+  return `${productId}|${weightGrams}|${sortedIds}|${notes.trim().toLowerCase()}`;
 }
 
 export const useCartStore = create<CartStoreState>((set) => ({
@@ -62,9 +71,18 @@ export const useCartStore = create<CartStoreState>((set) => ({
       return { outletSlug: slug };
     }),
 
-  addItem: (product, modifiers, quantity, notes) =>
+  addItem: (product, modifiers, quantity, notes, weightGrams) =>
     set((state) => {
       const cleanNotes = notes.trim();
+      const pricingUnit: "PORTION" | "PER_100G" =
+        product.pricing_unit === "PER_100G" ? "PER_100G" : "PORTION";
+      const resolvedWeight =
+        pricingUnit === "PER_100G"
+          ? Math.max(
+              50,
+              Math.trunc(weightGrams || product.default_weight_grams || 500)
+            )
+          : 0;
       const modSelections: CartModifierSelection[] = modifiers.map((m) => ({
         id: m.id,
         name: m.name,
@@ -77,7 +95,8 @@ export const useCartStore = create<CartStoreState>((set) => ({
       const lineKey = buildLineKey(
         product.id,
         modSelections.map((m) => m.id),
-        cleanNotes
+        cleanNotes,
+        resolvedWeight
       );
 
       const existingIdx = state.items.findIndex((it) => it.lineKey === lineKey);
@@ -98,6 +117,8 @@ export const useCartStore = create<CartStoreState>((set) => ({
             productId: product.id,
             productName: product.name,
             imageUrl: resolveProductImage(product),
+            pricingUnit,
+            weightGrams: resolvedWeight,
             unitPriceIDR: product.price_idr,
             modifiers: modSelections,
             modifierTotalIDR,
@@ -108,9 +129,18 @@ export const useCartStore = create<CartStoreState>((set) => ({
       };
     }),
 
-  replaceItem: (oldLineKey, product, modifiers, quantity, notes) =>
+  replaceItem: (oldLineKey, product, modifiers, quantity, notes, weightGrams) =>
     set((state) => {
       const cleanNotes = notes.trim();
+      const pricingUnit: "PORTION" | "PER_100G" =
+        product.pricing_unit === "PER_100G" ? "PER_100G" : "PORTION";
+      const resolvedWeight =
+        pricingUnit === "PER_100G"
+          ? Math.max(
+              50,
+              Math.trunc(weightGrams || product.default_weight_grams || 500)
+            )
+          : 0;
       const modSelections: CartModifierSelection[] = modifiers.map((m) => ({
         id: m.id,
         name: m.name,
@@ -123,7 +153,8 @@ export const useCartStore = create<CartStoreState>((set) => ({
       const newLineKey = buildLineKey(
         product.id,
         modSelections.map((m) => m.id),
-        cleanNotes
+        cleanNotes,
+        resolvedWeight
       );
       const clampedQty = Math.max(1, Math.min(99, quantity));
 
@@ -145,6 +176,8 @@ export const useCartStore = create<CartStoreState>((set) => ({
         productId: product.id,
         productName: product.name,
         imageUrl: resolveProductImage(product),
+        pricingUnit,
+        weightGrams: resolvedWeight,
         unitPriceIDR: product.price_idr,
         modifiers: modSelections,
         modifierTotalIDR,

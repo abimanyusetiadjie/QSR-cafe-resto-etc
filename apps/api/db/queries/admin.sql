@@ -20,6 +20,10 @@ SET
     is_available = $13,
     is_upsell_recommended = $14,
     sort_order = $15,
+    pricing_unit = COALESCE(NULLIF(sqlc.arg(pricing_unit)::text, ''), 'PORTION'),
+    default_weight_grams = sqlc.arg(default_weight_grams)::int,
+    min_weight_grams = sqlc.arg(min_weight_grams)::int,
+    weight_step_grams = CASE WHEN sqlc.arg(weight_step_grams)::int > 0 THEN sqlc.arg(weight_step_grams)::int ELSE 100 END,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING *;

@@ -165,11 +165,16 @@ const createProduct = `-- name: CreateProduct :one
 INSERT INTO products (
     outlet_id, category_id, station_id, vendor_id, sku, name, description,
     image_webp_url, price_idr, cost_idr, track_stock, daily_stock, is_available,
-    is_upsell_recommended, sort_order
+    is_upsell_recommended, sort_order,
+    pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+    COALESCE(NULLIF($16::text, ''), 'PORTION'),
+    $17::int,
+    $18::int,
+    CASE WHEN $19::int > 0 THEN $19::int ELSE 100 END
 )
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
 `
 
 type CreateProductParams struct {
@@ -188,6 +193,10 @@ type CreateProductParams struct {
 	IsAvailable         bool       `json:"is_available"`
 	IsUpsellRecommended bool       `json:"is_upsell_recommended"`
 	SortOrder           int32      `json:"sort_order"`
+	PricingUnit         string     `json:"pricing_unit"`
+	DefaultWeightGrams  int32      `json:"default_weight_grams"`
+	MinWeightGrams      int32      `json:"min_weight_grams"`
+	WeightStepGrams     int32      `json:"weight_step_grams"`
 }
 
 func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error) {
@@ -207,6 +216,10 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		arg.IsAvailable,
 		arg.IsUpsellRecommended,
 		arg.SortOrder,
+		arg.PricingUnit,
+		arg.DefaultWeightGrams,
+		arg.MinWeightGrams,
+		arg.WeightStepGrams,
 	)
 	var i Product
 	err := row.Scan(
@@ -229,6 +242,10 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CostIdr,
+		&i.PricingUnit,
+		&i.DefaultWeightGrams,
+		&i.MinWeightGrams,
+		&i.WeightStepGrams,
 	)
 	return i, err
 }
@@ -420,7 +437,7 @@ func (q *Queries) GetModifiersByIDs(ctx context.Context, arg GetModifiersByIDsPa
 }
 
 const getProductByID = `-- name: GetProductByID :one
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams FROM products
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
 LIMIT 1
 `
@@ -453,12 +470,16 @@ func (q *Queries) GetProductByID(ctx context.Context, arg GetProductByIDParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CostIdr,
+		&i.PricingUnit,
+		&i.DefaultWeightGrams,
+		&i.MinWeightGrams,
+		&i.WeightStepGrams,
 	)
 	return i, err
 }
 
 const getProductsByIDs = `-- name: GetProductsByIDs :many
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams FROM products
 WHERE outlet_id = $1
   AND id = ANY($2::uuid[])
   AND deleted_at IS NULL
@@ -498,6 +519,10 @@ func (q *Queries) GetProductsByIDs(ctx context.Context, arg GetProductsByIDsPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CostIdr,
+			&i.PricingUnit,
+			&i.DefaultWeightGrams,
+			&i.MinWeightGrams,
+			&i.WeightStepGrams,
 		); err != nil {
 			return nil, err
 		}
@@ -680,7 +705,7 @@ func (q *Queries) ListProductModifierGroupsByOutlet(ctx context.Context, outletI
 }
 
 const listProductsByOutlet = `-- name: ListProductsByOutlet :many
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams FROM products
 WHERE outlet_id = $1 AND deleted_at IS NULL
 ORDER BY sort_order ASC, name ASC
 `
@@ -714,6 +739,10 @@ func (q *Queries) ListProductsByOutlet(ctx context.Context, outletID uuid.UUID) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CostIdr,
+			&i.PricingUnit,
+			&i.DefaultWeightGrams,
+			&i.MinWeightGrams,
+			&i.WeightStepGrams,
 		); err != nil {
 			return nil, err
 		}
@@ -726,7 +755,7 @@ func (q *Queries) ListProductsByOutlet(ctx context.Context, outletID uuid.UUID) 
 }
 
 const listProductsByVendorAndOutlet = `-- name: ListProductsByVendorAndOutlet :many
-SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr FROM products
+SELECT id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams FROM products
 WHERE outlet_id = $1 AND vendor_id = $2 AND deleted_at IS NULL
 ORDER BY sort_order ASC, name ASC
 `
@@ -765,6 +794,10 @@ func (q *Queries) ListProductsByVendorAndOutlet(ctx context.Context, arg ListPro
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CostIdr,
+			&i.PricingUnit,
+			&i.DefaultWeightGrams,
+			&i.MinWeightGrams,
+			&i.WeightStepGrams,
 		); err != nil {
 			return nil, err
 		}
@@ -774,6 +807,66 @@ func (q *Queries) ListProductsByVendorAndOutlet(ctx context.Context, arg ListPro
 		return nil, err
 	}
 	return items, nil
+}
+
+const quickToggleProductAvailability = `-- name: QuickToggleProductAvailability :one
+UPDATE products
+SET
+    is_available = $1::boolean,
+    daily_stock = CASE
+        WHEN $1::boolean = TRUE
+         AND track_stock = TRUE
+         AND daily_stock = 0
+         AND $2::int > 0
+        THEN $2::int
+        ELSE daily_stock
+    END,
+    updated_at = NOW()
+WHERE outlet_id = $3 AND id = $4 AND deleted_at IS NULL
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
+`
+
+type QuickToggleProductAvailabilityParams struct {
+	IsAvailable bool      `json:"is_available"`
+	RestockQty  int32     `json:"restock_qty"`
+	OutletID    uuid.UUID `json:"outlet_id"`
+	ID          uuid.UUID `json:"id"`
+}
+
+func (q *Queries) QuickToggleProductAvailability(ctx context.Context, arg QuickToggleProductAvailabilityParams) (Product, error) {
+	row := q.db.QueryRow(ctx, quickToggleProductAvailability,
+		arg.IsAvailable,
+		arg.RestockQty,
+		arg.OutletID,
+		arg.ID,
+	)
+	var i Product
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.CategoryID,
+		&i.StationID,
+		&i.VendorID,
+		&i.Sku,
+		&i.Name,
+		&i.Description,
+		&i.ImageWebpUrl,
+		&i.PriceIdr,
+		&i.TrackStock,
+		&i.DailyStock,
+		&i.IsAvailable,
+		&i.IsUpsellRecommended,
+		&i.SortOrder,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CostIdr,
+		&i.PricingUnit,
+		&i.DefaultWeightGrams,
+		&i.MinWeightGrams,
+		&i.WeightStepGrams,
+	)
+	return i, err
 }
 
 const updateCategoryByOutlet = `-- name: UpdateCategoryByOutlet :one
@@ -855,7 +948,7 @@ SET
     is_available = $5,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
 `
 
 type UpdateProductAvailabilityAndStockParams struct {
@@ -895,6 +988,10 @@ func (q *Queries) UpdateProductAvailabilityAndStock(ctx context.Context, arg Upd
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CostIdr,
+		&i.PricingUnit,
+		&i.DefaultWeightGrams,
+		&i.MinWeightGrams,
+		&i.WeightStepGrams,
 	)
 	return i, err
 }
@@ -907,7 +1004,7 @@ SET
     is_available = $6,
     updated_at = NOW()
 WHERE outlet_id = $1 AND vendor_id = $2 AND id = $3 AND deleted_at IS NULL
-RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr
+RETURNING id, outlet_id, category_id, station_id, vendor_id, sku, name, description, image_webp_url, price_idr, track_stock, daily_stock, is_available, is_upsell_recommended, sort_order, deleted_at, created_at, updated_at, cost_idr, pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
 `
 
 type UpdateVendorProductStockParams struct {
@@ -949,6 +1046,10 @@ func (q *Queries) UpdateVendorProductStock(ctx context.Context, arg UpdateVendor
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CostIdr,
+		&i.PricingUnit,
+		&i.DefaultWeightGrams,
+		&i.MinWeightGrams,
+		&i.WeightStepGrams,
 	)
 	return i, err
 }

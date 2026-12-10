@@ -107,6 +107,7 @@ func main() {
 	authSvc := auth.NewService(queries, cfg)
 	outletSvc := outlet.NewService(queries, cryptoHelper)
 	catalogSvc := catalog.NewService(queries, rdb, log)
+	catalogSvc.SetHub(wsHub)
 	printingSvc := printing.NewService(queries, wsHub, log)
 	crmSvc := crm.NewService(queries, cryptoHelper, asynqClient, log)
 	shiftSvc := shift.NewService(pool, log)

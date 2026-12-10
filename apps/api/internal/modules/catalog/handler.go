@@ -76,6 +76,31 @@ func (h *Handler) UpdateProductStock(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, r, http.StatusOK, updated)
 }
 
+// QuickToggleAvailability handles PATCH /api/v1/outlets/:outlet_id/{kds|waiter|pos}/products/:product_id/availability.
+func (h *Handler) QuickToggleAvailability(w http.ResponseWriter, r *http.Request) {
+	outletID, ok := middleware.OutletIDFromContext(r.Context())
+	if !ok {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusForbidden, "FORBIDDEN", "Outlet scope tidak ditemukan.", nil, nil))
+		return
+	}
+	productID, err := uuid.Parse(chi.URLParam(r, "product_id"))
+	if err != nil {
+		response.Error(w, r, h.log, response.NewAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Format product_id tidak valid.", nil, err))
+		return
+	}
+	req, err := validator.DecodeAndValidate[QuickToggleAvailabilityInput](r)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	updated, err := h.svc.QuickToggleAvailability(r.Context(), outletID, productID, req)
+	if err != nil {
+		response.Error(w, r, h.log, err)
+		return
+	}
+	response.JSON(w, r, http.StatusOK, updated)
+}
+
 // CreateCategory handles POST /api/v1/outlets/:outlet_id/admin/categories.
 func (h *Handler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 	outletID, ok := middleware.OutletIDFromContext(r.Context())

@@ -91,3 +91,49 @@ export function calculateEstimatedTotals(input: EstimatedTotalsInput): Estimated
     grandTotalIDR: rounded,
   };
 }
+
+/**
+ * Exact integer IDR calculation for PER_100G (per ons) weighted items,
+ * mirroring Go money.CalculateWeightedUnitPriceIDR: (pricePer100g * grams + 50) / 100.
+ */
+export function calculateWeightedUnitPriceIDR(
+  pricePer100gIDR: number,
+  weightGrams: number
+): number {
+  const p = Math.max(0, Math.trunc(pricePer100gIDR));
+  const g = Math.max(0, Math.trunc(weightGrams));
+  if (p === 0 || g === 0) return 0;
+  return Math.floor((p * g + 50) / 100);
+}
+
+/**
+ * Computes exact integer line total for either PORTION or PER_100G items.
+ */
+export function calculateItemLineTotalIDR(
+  pricingUnit: "PORTION" | "PER_100G" | string,
+  unitPriceIDR: number,
+  modifierTotalIDR: number,
+  quantity: number,
+  weightGrams = 0
+): number {
+  const qty = Math.max(0, Math.trunc(quantity));
+  if (qty === 0) return 0;
+  const baseUnit =
+    pricingUnit === "PER_100G"
+      ? calculateWeightedUnitPriceIDR(unitPriceIDR, weightGrams)
+      : Math.max(0, Math.trunc(unitPriceIDR));
+  const mods = Math.max(0, Math.trunc(modifierTotalIDR));
+  return (baseUnit + mods) * qty;
+}
+
+/**
+ * Formats integer grams into an Indonesian culinary label, e.g. 650 -> "650g (6,5 ons)".
+ */
+export function formatWeightLabel(grams: number): string {
+  const g = Math.max(0, Math.trunc(grams));
+  if (g === 0) return "0g";
+  const onsWhole = Math.floor(g / 100);
+  const onsTenths = Math.floor((g % 100) / 10);
+  const onsText = onsTenths > 0 ? `${onsWhole},${onsTenths} ons` : `${onsWhole} ons`;
+  return `${g.toLocaleString("id-ID")}g (${onsText})`;
+}

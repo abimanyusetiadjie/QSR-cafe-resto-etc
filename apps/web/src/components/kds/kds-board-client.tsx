@@ -5,29 +5,39 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Ban,
   Bell,
   BellOff,
+  CheckCircle2,
   ChefHat,
   Clock,
   LogOut,
   MonitorPlay,
   Printer,
   RefreshCw,
+  Scale,
+  Search,
   Volume2,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   ApiClientError,
   fetchKDSTickets,
+  fetchScopedCatalog,
+  quickToggleProduct86,
   updateKDSTicketStatus,
+  updateOrderItemWeight,
 } from "@/lib/api";
+import { formatWeightLabel } from "@/lib/format";
 import {
   kdsTicketCardSchema,
   type KDSBoardResponse,
   type KDSTicketCard,
+  type PublicCatalog,
 } from "@/lib/schemas";
 import {
   buildWSUrl,
@@ -157,7 +167,25 @@ export function KDSBoardClient() {
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [recentTicketIds, setRecentTicketIds] = useState<Record<string, number>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // 1-Tap 86 / Habis Drawer state
+  const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
+  const [stock86Open, setStock86Open] = useState(false);
+  const [stock86Search, setStock86Search] = useState("");
+  const [busyProductId, setBusyProductId] = useState<string | null>(null);
+
+  // KDS Pond/Grill Scale Weight Confirmation Modal state
+  const [weighTarget, setWeighTarget] = useState<{
+    orderId: string;
+    orderNumber: string;
+    itemId: string;
+    productName: string;
+    currentGrams: number;
+  } | null>(null);
+  const [weighInput, setWeighInput] = useState("");
+  const [savingWeight, setSavingWeight] = useState(false);
 
   const wsHandleRef = useRef<{ close: () => void; updateLastSequence: (seq: number) => void } | null>(null);
   const fetchCounterRef = useRef<number>(0);
@@ -213,10 +241,24 @@ export function KDSBoardClient() {
   const loadBoardRef = useRef(loadBoard);
   loadBoardRef.current = loadBoard;
 
+  const loadCatalog = useCallback(async () => {
+    if (!outletId || !accessToken) return;
+    try {
+      const cat = await fetchScopedCatalog(outletId, accessToken, "kds");
+      setCatalog(cat);
+    } catch {
+      // Non-blocking: KDS tickets remain usable even if catalog fails temporarily.
+    }
+  }, [accessToken, outletId]);
+
+  const loadCatalogRef = useRef(loadCatalog);
+  loadCatalogRef.current = loadCatalog;
+
   // Initial load + 20-second resilient fallback polling (mandated by docs/Rules.md).
   useEffect(() => {
     if (!outletId || !accessToken) return;
     void loadBoardRef.current(false);
+    void loadCatalogRef.current();
     const pollId = window.setInterval(() => {
       void loadBoardRef.current(true);
     }, 20000);
@@ -272,6 +314,19 @@ export function KDSBoardClient() {
           if (st === "ONLINE" || st === "OFFLINE") {
             setPrintAgentOnline(st === "ONLINE");
           }
+          return;
+        }
+
+        if (evt.type === "MENU_AVAILABILITY_UPDATED") {
+          void loadCatalogRef.current();
+          return;
+        }
+
+        if (
+          evt.type === "ORDER_ITEM_SERVED" ||
+          evt.type === "ORDER_ITEM_WEIGHT_UPDATED"
+        ) {
+          void loadBoardRef.current(true);
           return;
         }
 
@@ -338,6 +393,85 @@ export function KDSBoardClient() {
       setBusyTicketId(null);
     }
   }
+
+  async function handleToggle86(productId: string, productName: string, nextAvail: boolean) {
+    if (!outletId || !accessToken || busyProductId) return;
+    setBusyProductId(productId);
+    setErrorMsg(null);
+    try {
+      await quickToggleProduct86(
+        outletId,
+        productId,
+        accessToken,
+        { is_available: nextAvail, restock_qty: nextAvail ? 10 : 0 },
+        "kds"
+      );
+      await loadCatalog();
+      setToastMsg(
+        nextAvail
+          ? `Tersedia kembali: ${productName}`
+          : `86 / HABIS: ${productName} (langsung tertutup di QR & POS)`
+      );
+      window.setTimeout(() => setToastMsg(null), 3200);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal mengubah status 86 menu."
+      );
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  async function handleConfirmScaleWeight(e: React.FormEvent) {
+    e.preventDefault();
+    if (!outletId || !accessToken || !weighTarget || savingWeight) return;
+    const grams = Number.parseInt(weighInput.replace(/\D/g, ""), 10);
+    if (!Number.isFinite(grams) || grams < 50 || grams > 20000) {
+      setErrorMsg("Berat aktual harus antara 50g hingga 20.000g.");
+      return;
+    }
+    setSavingWeight(true);
+    setErrorMsg(null);
+    try {
+      await updateOrderItemWeight(
+        outletId,
+        weighTarget.orderId,
+        weighTarget.itemId,
+        grams,
+        accessToken,
+        "kds"
+      );
+      setWeighTarget(null);
+      setWeighInput("");
+      await loadBoard(true);
+      setToastMsg(`⚖️ Berat aktual ${weighTarget.productName} dicatat: ${formatWeightLabel(grams)}`);
+      window.setTimeout(() => setToastMsg(null), 3200);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal menyimpan berat timbangan."
+      );
+    } finally {
+      setSavingWeight(false);
+    }
+  }
+
+  const soldOut86Count = useMemo(
+    () =>
+      (catalog?.products ?? []).filter(
+        (p) => !p.is_available || (p.track_stock && p.daily_stock <= 0)
+      ).length,
+    [catalog?.products]
+  );
+
+  const filteredStockProducts = useMemo(() => {
+    const q = stock86Search.trim().toLowerCase();
+    return (catalog?.products ?? []).filter((p) => {
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)
+      );
+    });
+  }, [catalog?.products, stock86Search]);
 
   const allTickets = useMemo(() => board?.tickets ?? [], [board?.tickets]);
 
@@ -511,13 +645,45 @@ export function KDSBoardClient() {
               <span>Test Suara</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setStock86Open(true);
+                void loadCatalog();
+              }}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
+                soldOut86Count > 0
+                  ? "border-red-300 bg-red-50 text-status-danger hover:bg-red-100"
+                  : "border-border-subtle bg-canvas text-text-primary hover:bg-border-subtle/50"
+              }`}
+              title="1-Tap 86 / Habis menu langsung dari dapur"
+            >
+              <Ban className="h-4 w-4" />
+              <span>Stok 86</span>
+              {soldOut86Count > 0 ? (
+                <span className="rounded-full bg-status-danger px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-white tabular-nums">
+                  {soldOut86Count}
+                </span>
+              ) : null}
+            </button>
+
             {user.role !== "kitchen" ? (
-              <Link
-                href="/pos"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-primary bg-surface px-3 text-xs font-bold text-brand-primary hover:bg-canvas"
-              >
-                <span>POS Kasir</span>
-              </Link>
+              <>
+                <Link
+                  href="/waiter"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                >
+                  <span>Pramusaji</span>
+                </Link>
+                {user.role !== "waiter" ? (
+                  <Link
+                    href="/pos"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-primary bg-surface px-3 text-xs font-bold text-brand-primary hover:bg-canvas"
+                  >
+                    <span>POS Kasir</span>
+                  </Link>
+                ) : null}
+              </>
             ) : null}
 
             <Link
@@ -571,6 +737,12 @@ export function KDSBoardClient() {
               </div>
             </div>
             <Badge tone="danger">PRIORITAS TINGGI</Badge>
+          </div>
+        ) : null}
+
+        {toastMsg ? (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+            {toastMsg}
           </div>
         ) : null}
 
@@ -697,12 +869,46 @@ export function KDSBoardClient() {
                   <div className="flex-1 divide-y divide-border-subtle px-4 py-2">
                     {ticket.items.map((item) => (
                       <div key={item.order_item_id} className="py-2.5">
-                        <p className="text-base font-bold text-text-primary">
-                          <span className="mr-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-brand-primary px-1.5 font-mono text-sm text-white tabular-nums">
-                            {item.quantity}x
-                          </span>
-                          {item.product_name}
-                        </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-base font-bold text-text-primary">
+                            <span className="mr-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-brand-primary px-1.5 font-mono text-sm text-white tabular-nums">
+                              {item.quantity}x
+                            </span>
+                            {item.product_name}
+                          </p>
+                          {item.served_at ? (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Diantar
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {item.pricing_unit === "PER_100G" && item.weight_grams > 0 ? (
+                          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5">
+                            <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-amber-950">
+                              <Scale className="h-3.5 w-3.5 text-amber-800" />
+                              {formatWeightLabel(item.weight_grams)} •{" "}
+                              {item.weight_confirmed ? "Aktual ✓" : "ESTIMASI"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWeighTarget({
+                                  orderId: ticket.order_id,
+                                  orderNumber: ticket.order_number,
+                                  itemId: item.order_item_id,
+                                  productName: item.product_name,
+                                  currentGrams: item.weight_grams,
+                                });
+                                setWeighInput(String(item.weight_grams));
+                              }}
+                              className="min-h-8 rounded-md bg-amber-800 px-2.5 text-[11px] font-bold text-white hover:bg-amber-900"
+                            >
+                              Input Timbangan
+                            </button>
+                          </div>
+                        ) : null}
 
                         {item.modifiers.length > 0 ? (
                           <div className="mt-2 space-y-1">
@@ -744,6 +950,163 @@ export function KDSBoardClient() {
           </div>
         )}
       </main>
+
+      {/* 1-Tap 86 / Habis Kitchen Drawer */}
+      {stock86Open ? (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-text-primary/45"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setStock86Open(false);
+          }}
+        >
+          <div className="flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+              <div>
+                <h2 className="text-base font-bold text-text-primary">
+                  Kontrol Stok Cepat (1-Tap 86 / Habis)
+                </h2>
+                <p className="text-xs text-text-secondary">
+                  Ketuk menu untuk langsung mematikan / mengaktifkan di QR Tamu, POS, &amp; Pramusaji.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStock86Open(false)}
+                aria-label="Tutup kontrol stok 86"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-text-primary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="border-b border-border-subtle px-5 py-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+                <input
+                  type="text"
+                  value={stock86Search}
+                  onChange={(e) => setStock86Search(e.target.value)}
+                  placeholder="Cari menu, misal Gurame, Udang..."
+                  className="min-h-11 w-full rounded-xl border border-border-subtle bg-canvas pr-3 pl-9 text-sm text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 divide-y divide-border-subtle overflow-y-auto px-5 py-2">
+              {filteredStockProducts.map((p) => {
+                const isSoldOut =
+                  !p.is_available || (p.track_stock && p.daily_stock <= 0);
+                const busy = busyProductId === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-text-primary">
+                        {p.name}
+                      </p>
+                      <p className="text-xs text-text-secondary">
+                        {p.sku}
+                        {p.track_stock ? ` • Stok: ${p.daily_stock}` : ""}
+                        {p.pricing_unit === "PER_100G" ? " • Timbangan" : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggle86(p.id, p.name, isSoldOut)}
+                      className={`min-h-11 min-w-28 shrink-0 rounded-xl px-3 text-xs font-extrabold transition disabled:opacity-50 ${
+                        isSoldOut
+                          ? "bg-status-danger text-white hover:opacity-90"
+                          : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      }`}
+                    >
+                      {busy
+                        ? "..."
+                        : isSoldOut
+                          ? "86 HABIS (Aktifkan)"
+                          : "TERSEDIA (Set 86)"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Kitchen Scale Actual Weight Modal */}
+      {weighTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(e) => void handleConfirmScaleWeight(e)}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-text-primary">
+                  Input Berat Aktual Timbangan
+                </h3>
+                <p className="text-xs text-text-secondary">
+                  {weighTarget.productName} • {weighTarget.orderNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWeighTarget(null)}
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-text-primary"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-text-secondary">
+                Berat Hasil Timbangan (Gram)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={weighInput}
+                onChange={(e) => setWeighInput(e.target.value.replace(/\D/g, ""))}
+                className="mt-1.5 min-h-12 w-full rounded-xl border border-border-subtle bg-canvas px-3.5 font-mono text-lg font-bold text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[450, 550, 650, 725, 800, 950, 1100].map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setWeighInput(String(g))}
+                    className="min-h-9 rounded-lg border border-border-subtle bg-canvas px-2.5 font-mono text-xs font-bold text-text-primary hover:bg-border-subtle/50"
+                  >
+                    {g}g
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setWeighTarget(null)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" variant="primary" disabled={savingWeight}>
+                {savingWeight ? "Menyimpan..." : "Simpan Berat Aktual"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

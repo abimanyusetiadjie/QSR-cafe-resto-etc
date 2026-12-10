@@ -153,11 +153,15 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 const createOrderItem = `-- name: CreateOrderItem :one
 INSERT INTO order_items (
     outlet_id, order_id, product_id, station_id, vendor_id, batch_no,
-    product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes
+    product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes,
+    pricing_unit_snapshot, weight_grams, weight_confirmed
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+    COALESCE(NULLIF($13::text, ''), 'PORTION'),
+    $14::int,
+    $15::boolean
 )
-RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id
 `
 
 type CreateOrderItemParams struct {
@@ -173,6 +177,9 @@ type CreateOrderItemParams struct {
 	Quantity            int32      `json:"quantity"`
 	LineTotalIdr        int64      `json:"line_total_idr"`
 	Notes               string     `json:"notes"`
+	PricingUnitSnapshot string     `json:"pricing_unit_snapshot"`
+	WeightGrams         int32      `json:"weight_grams"`
+	WeightConfirmed     bool       `json:"weight_confirmed"`
 }
 
 func (q *Queries) CreateOrderItem(ctx context.Context, arg CreateOrderItemParams) (OrderItem, error) {
@@ -189,6 +196,9 @@ func (q *Queries) CreateOrderItem(ctx context.Context, arg CreateOrderItemParams
 		arg.Quantity,
 		arg.LineTotalIdr,
 		arg.Notes,
+		arg.PricingUnitSnapshot,
+		arg.WeightGrams,
+		arg.WeightConfirmed,
 	)
 	var i OrderItem
 	err := row.Scan(
@@ -209,6 +219,10 @@ func (q *Queries) CreateOrderItem(ctx context.Context, arg CreateOrderItemParams
 		&i.VoidedAt,
 		&i.CreatedAt,
 		&i.ServedAt,
+		&i.PricingUnitSnapshot,
+		&i.WeightGrams,
+		&i.WeightConfirmed,
+		&i.ServedByUserID,
 	)
 	return i, err
 }
@@ -470,7 +484,7 @@ func (q *Queries) ListOrderItemModifiersByOrder(ctx context.Context, arg ListOrd
 }
 
 const listOrderItemsByOrder = `-- name: ListOrderItemsByOrder :many
-SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at FROM order_items
+SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id FROM order_items
 WHERE outlet_id = $1 AND order_id = $2
 ORDER BY created_at ASC
 `
@@ -507,6 +521,10 @@ func (q *Queries) ListOrderItemsByOrder(ctx context.Context, arg ListOrderItemsB
 			&i.VoidedAt,
 			&i.CreatedAt,
 			&i.ServedAt,
+			&i.PricingUnitSnapshot,
+			&i.WeightGrams,
+			&i.WeightConfirmed,
+			&i.ServedByUserID,
 		); err != nil {
 			return nil, err
 		}

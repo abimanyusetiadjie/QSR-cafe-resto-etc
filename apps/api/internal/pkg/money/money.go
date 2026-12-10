@@ -134,3 +134,42 @@ func CalculateCommission(grossIDR int64, commissionBPS int32) (commissionIDR int
 	netVendorIDR = grossIDR - commissionIDR
 	return commissionIDR, netVendorIDR
 }
+
+// CalculateWeightedUnitPriceIDR computes the integer IDR price for a PER_100G menu item
+// (e.g., live fish / seafood weighed in grams) using exact round-half-up arithmetic (0 floats).
+// Formula: (pricePer100gIDR * weightGrams + 50) / 100.
+func CalculateWeightedUnitPriceIDR(pricePer100gIDR int64, weightGrams int32) int64 {
+	if pricePer100gIDR <= 0 || weightGrams <= 0 {
+		return 0
+	}
+	grams := int64(weightGrams)
+	quot := pricePer100gIDR / 100
+	rem := pricePer100gIDR % 100
+	return quot*grams + (rem*grams+50)/100
+}
+
+// CalculateItemLineTotalIDR computes the exact integer line total for either PORTION or PER_100G items.
+// For PER_100G items, unitPriceIDR represents the price per 100 grams (1 ons), modifierTotalIDR is added
+// per piece/ekor, and the sum is multiplied by quantity.
+func CalculateItemLineTotalIDR(
+	pricingUnit string,
+	unitPriceIDR int64,
+	modifierTotalIDR int64,
+	quantity int32,
+	weightGrams int32,
+) int64 {
+	if quantity <= 0 {
+		return 0
+	}
+	baseUnit := unitPriceIDR
+	if pricingUnit == "PER_100G" {
+		baseUnit = CalculateWeightedUnitPriceIDR(unitPriceIDR, weightGrams)
+	}
+	if baseUnit < 0 {
+		baseUnit = 0
+	}
+	if modifierTotalIDR < 0 {
+		modifierTotalIDR = 0
+	}
+	return (baseUnit + modifierTotalIDR) * int64(quantity)
+}

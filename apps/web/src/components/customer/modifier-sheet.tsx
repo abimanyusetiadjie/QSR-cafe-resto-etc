@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, CheckCircle2, Minus, Plus, StickyNote, X } from "lucide-react";
+import { Check, CheckCircle2, Minus, Plus, Scale, StickyNote, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatIDR } from "@/lib/format";
+import {
+  calculateItemLineTotalIDR,
+  formatIDR,
+  formatWeightLabel,
+} from "@/lib/format";
 import { resolveProductImage } from "@/lib/menu-visuals";
 import type { ModifierGroup, ModifierItem, ProductView } from "@/lib/schemas";
 
@@ -13,9 +17,15 @@ interface ModifierSheetProps {
   initialModifierIds?: string[];
   initialQuantity?: number;
   initialNotes?: string;
+  initialWeightGrams?: number;
   confirmLabel?: string;
   onClose: () => void;
-  onConfirm: (modifiers: ModifierItem[], quantity: number, notes: string) => void;
+  onConfirm: (
+    modifiers: ModifierItem[],
+    quantity: number,
+    notes: string,
+    weightGrams?: number
+  ) => void;
 }
 
 const QUICK_NOTE_CHIPS = [
@@ -61,15 +71,33 @@ export function ModifierSheet({
   initialModifierIds,
   initialQuantity,
   initialNotes,
+  initialWeightGrams,
   confirmLabel,
   onClose,
   onConfirm,
 }: ModifierSheetProps) {
+  const isWeighted = product.pricing_unit === "PER_100G";
+  const minWeight = Math.max(100, product.min_weight_grams || 200);
+  const weightStep = Math.max(50, product.weight_step_grams || 50);
+  const defaultWeight = Math.max(
+    minWeight,
+    initialWeightGrams || product.default_weight_grams || 500
+  );
+
   const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string[]>>(() =>
     getInitialSelection(product.modifier_groups, initialModifierIds)
   );
   const [quantity, setQuantity] = useState<number>(initialQuantity ?? 1);
+  const [weightGrams, setWeightGrams] = useState<number>(
+    isWeighted ? defaultWeight : 0
+  );
   const [notes, setNotes] = useState<string>(initialNotes ?? "");
+
+  const quickWeightChips = useMemo(() => {
+    if (!isWeighted) return [];
+    const base = [200, 300, 400, 500, 600, 700, 800, 1000];
+    return base.filter((g) => g >= minWeight).slice(0, 6);
+  }, [isWeighted, minWeight]);
 
   const imageUrl = useMemo(() => resolveProductImage(product), [product]);
 
@@ -122,7 +150,13 @@ export function ModifierSheet({
     !isSoldOut && product.track_stock && product.daily_stock <= 5;
   const maxOrderQty = product.track_stock ? Math.max(1, product.daily_stock) : 99;
   const modDeltaSum = selectedModifiers.reduce((sum, m) => sum + m.price_delta_idr, 0);
-  const totalIDR = (product.price_idr + modDeltaSum) * quantity;
+  const totalIDR = calculateItemLineTotalIDR(
+    product.pricing_unit,
+    product.price_idr,
+    modDeltaSum,
+    quantity,
+    weightGrams
+  );
 
   function toggleModifier(group: ModifierGroup, mod: ModifierItem) {
     if (!mod.is_available) return;
@@ -231,6 +265,11 @@ export function ModifierSheet({
               </h2>
               <p className="shrink-0 font-mono text-base font-bold text-text-primary tabular-nums sm:text-lg">
                 {formatIDR(product.price_idr)}
+                {isWeighted ? (
+                  <span className="ml-1 font-sans text-xs font-semibold text-amber-800">
+                    / 100g
+                  </span>
+                ) : null}
               </p>
             </div>
             {product.description ? (
@@ -242,6 +281,78 @@ export function ModifierSheet({
 
           {/* Modifier Groups & Notes */}
           <div className="space-y-6 px-5 py-4">
+            {isWeighted ? (
+              <section className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/75 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Scale className="h-4 w-4 text-amber-800" />
+                    <div>
+                      <h3 className="text-sm font-bold text-amber-950">
+                        Menu Timbangan (Per 100g / Ons)
+                      </h3>
+                      <p className="text-xs text-amber-900">
+                        Pilih estimasi ukuran. Berat aktual akan ditimbang di kolam/dapur sebelum pelunasan.
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone="warning">Estimasi</Badge>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {quickWeightChips.map((g) => {
+                    const active = weightGrams === g;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setWeightGrams(g)}
+                        className={`min-h-9 rounded-full border px-3 font-mono text-xs font-bold transition ${
+                          active
+                            ? "border-brand-primary bg-brand-primary text-white"
+                            : "border-amber-300 bg-surface text-amber-950 hover:border-brand-primary"
+                        }`}
+                      >
+                        {g}g
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-surface px-3 py-2">
+                  <button
+                    type="button"
+                    disabled={weightGrams <= minWeight}
+                    onClick={() =>
+                      setWeightGrams((w) => Math.max(minWeight, w - weightStep))
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle bg-canvas text-text-primary disabled:opacity-40"
+                    aria-label="Kurangi berat gram"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <div className="text-center">
+                    <p className="font-mono text-sm font-bold text-text-primary tabular-nums">
+                      {formatWeightLabel(weightGrams)}
+                    </p>
+                    <p className="text-[11px] text-text-secondary">
+                      Step {weightStep}g &middot; Min {minWeight}g
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={weightGrams >= 5000}
+                    onClick={() =>
+                      setWeightGrams((w) => Math.min(5000, w + weightStep))
+                    }
+                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle bg-canvas text-text-primary disabled:opacity-40"
+                    aria-label="Tambah berat gram"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </section>
+            ) : null}
+
             {product.modifier_groups.map((group) => {
               const picked = selectedByGroup[group.id] ?? [];
               const minRequired = group.is_required
@@ -421,7 +532,14 @@ export function ModifierSheet({
             <button
               type="button"
               disabled={isSoldOut || validationError !== null}
-              onClick={() => onConfirm(selectedModifiers, quantity, notes)}
+              onClick={() =>
+                onConfirm(
+                  selectedModifiers,
+                  quantity,
+                  notes,
+                  isWeighted ? weightGrams : undefined
+                )
+              }
               className="flex min-h-12 flex-1 items-center justify-between gap-2 rounded-2xl bg-brand-primary px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <span>{isSoldOut ? "Stok Habis" : confirmLabel ?? "Tambah"}</span>

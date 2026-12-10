@@ -128,6 +128,10 @@ export const productViewSchema = z.object({
   is_available: z.boolean(),
   is_upsell_recommended: z.boolean(),
   sort_order: z.number().int(),
+  pricing_unit: z.enum(["PORTION", "PER_100G"]).optional().default("PORTION"),
+  default_weight_grams: z.number().int().optional().default(0),
+  min_weight_grams: z.number().int().optional().default(0),
+  weight_step_grams: z.number().int().optional().default(100),
   modifier_groups: z.array(modifierGroupSchema),
 });
 
@@ -166,12 +170,17 @@ export const orderItemViewSchema = z.object({
   id: z.string().uuid(),
   product_id: z.string().uuid(),
   product_name: z.string(),
+  batch_no: z.number().int().optional().default(1),
+  pricing_unit: z.enum(["PORTION", "PER_100G"]).optional().default("PORTION"),
+  weight_grams: z.number().int().optional().default(0),
+  weight_confirmed: z.boolean().optional().default(true),
   unit_price_idr: z.number().int(),
   modifier_total_idr: z.number().int(),
   quantity: z.number().int(),
   line_total_idr: z.number().int(),
   notes: z.string(),
   status: z.string(),
+  served_at: z.string().nullable().optional(),
   modifiers: z.array(orderItemModifierSchema),
 });
 
@@ -249,7 +258,7 @@ export const userProfileSchema = z.object({
   vendor_id: z.string().uuid().nullable().optional(),
   full_name: z.string(),
   email: z.string().email(),
-  role: z.enum(["superadmin", "owner", "manager", "cashier", "kitchen", "vendor"]),
+  role: z.enum(["superadmin", "owner", "manager", "cashier", "kitchen", "vendor", "waiter"]),
 });
 
 export const tokenPairSchema = z.object({
@@ -279,6 +288,10 @@ export const kdsTicketItemSchema = z.object({
   product_id: z.string().uuid(),
   product_name: z.string(),
   quantity: z.number().int(),
+  pricing_unit: z.enum(["PORTION", "PER_100G"]).optional().default("PORTION"),
+  weight_grams: z.number().int().optional().default(0),
+  weight_confirmed: z.boolean().optional().default(true),
+  served_at: z.string().nullable().optional(),
   notes: z.string(),
   status: z.string(),
   modifiers: z.array(kdsTicketModifierSchema),
@@ -425,6 +438,15 @@ export const tableServiceCallSchema = z.object({
 export const printProformaResultSchema = z.object({
   queued: z.boolean(),
   print_count: z.number().int(),
+});
+
+export const expediterOrderViewSchema = z.object({
+  order: orderDetailSchema,
+  table_area: z.string().optional().default(""),
+  total_active_items: z.number().int(),
+  served_items_count: z.number().int(),
+  unconfirmed_weight_count: z.number().int(),
+  all_served: z.boolean(),
 });
 
 export const splitPOSOrderResultSchema = z.object({
@@ -910,3 +932,5 @@ export type CustomerSummary = z.infer<typeof customerSummarySchema>;
 export type BrandingUpdateResult = z.infer<typeof brandingUpdateResultSchema>;
 export type TableServiceCall = z.infer<typeof tableServiceCallSchema>;
 export type PrintProformaResult = z.infer<typeof printProformaResultSchema>;
+export type ExpediterOrderView = z.infer<typeof expediterOrderViewSchema>;
+export type OrderItemView = z.infer<typeof orderItemViewSchema>;

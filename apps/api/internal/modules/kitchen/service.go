@@ -27,13 +27,17 @@ type TicketModifierDetail struct {
 
 // TicketItemDetail represents one dish line inside a KDS ticket card.
 type TicketItemDetail struct {
-	OrderItemID uuid.UUID              `json:"order_item_id"`
-	ProductID   uuid.UUID              `json:"product_id"`
-	ProductName string                 `json:"product_name"`
-	Quantity    int32                  `json:"quantity"`
-	Notes       string                 `json:"notes"`
-	Status      string                 `json:"status"`
-	Modifiers   []TicketModifierDetail `json:"modifiers"`
+	OrderItemID     uuid.UUID              `json:"order_item_id"`
+	ProductID       uuid.UUID              `json:"product_id"`
+	ProductName     string                 `json:"product_name"`
+	Quantity        int32                  `json:"quantity"`
+	PricingUnit     string                 `json:"pricing_unit"`
+	WeightGrams     int32                  `json:"weight_grams"`
+	WeightConfirmed bool                   `json:"weight_confirmed"`
+	ServedAt        *time.Time             `json:"served_at,omitempty"`
+	Notes           string                 `json:"notes"`
+	Status          string                 `json:"status"`
+	Modifiers       []TicketModifierDetail `json:"modifiers"`
 }
 
 // TicketCardView is the full ticket representation rendered on the KDS screen.
@@ -253,13 +257,17 @@ func (s *Service) ListTickets(
 				mods = []TicketModifierDetail{}
 			}
 			itemsByTicket[ir.KitchenTicketID] = append(itemsByTicket[ir.KitchenTicketID], TicketItemDetail{
-				OrderItemID: ir.OrderItemID,
-				ProductID:   ir.ProductID,
-				ProductName: ir.ProductNameSnapshot,
-				Quantity:    ir.Quantity,
-				Notes:       ir.Notes,
-				Status:      ir.Status,
-				Modifiers:   mods,
+				OrderItemID:     ir.OrderItemID,
+				ProductID:       ir.ProductID,
+				ProductName:     ir.ProductNameSnapshot,
+				Quantity:        ir.Quantity,
+				PricingUnit:     ir.PricingUnitSnapshot,
+				WeightGrams:     ir.WeightGrams,
+				WeightConfirmed: ir.WeightConfirmed,
+				ServedAt:        ir.ServedAt,
+				Notes:           ir.Notes,
+				Status:          ir.Status,
+				Modifiers:       mods,
 			})
 		}
 	}
@@ -385,12 +393,24 @@ func (s *Service) TransitionTicketStatus(
 	}
 
 	if allServed {
+		orderRow, oErr := qtx.GetOrderByIDAndOutlet(ctx, db.GetOrderByIDAndOutletParams{
+			OutletID: outletID,
+			ID:       current.OrderID,
+		})
+		if oErr != nil {
+			return nil, fmt.Errorf("kitchen.TransitionTicketStatus: lookup order: %w", oErr)
+		}
+		targetOrderStatus := "COMPLETED"
+		// Keep unpaid OPEN_BILL orders visible in POS/Waiter/TableBill until final settlement.
+		if orderRow.BillingMode == "OPEN_BILL" && orderRow.PaymentStatus != "PAID" {
+			targetOrderStatus = "READY"
+		}
 		if _, err := qtx.UpdateOrderStatusByOutlet(ctx, db.UpdateOrderStatusByOutletParams{
 			OutletID: outletID,
 			ID:       current.OrderID,
-			Status:   "COMPLETED",
+			Status:   targetOrderStatus,
 		}); err != nil {
-			return nil, fmt.Errorf("kitchen.TransitionTicketStatus: sync order COMPLETED: %w", err)
+			return nil, fmt.Errorf("kitchen.TransitionTicketStatus: sync order %s: %w", targetOrderStatus, err)
 		}
 	} else if allReadyOrServed {
 		if _, err := qtx.UpdateOrderStatusByOutlet(ctx, db.UpdateOrderStatusByOutletParams{
@@ -442,13 +462,17 @@ func (s *Service) TransitionTicketStatus(
 			mods = []TicketModifierDetail{}
 		}
 		itemDetails = append(itemDetails, TicketItemDetail{
-			OrderItemID: ir.OrderItemID,
-			ProductID:   ir.ProductID,
-			ProductName: ir.ProductNameSnapshot,
-			Quantity:    ir.Quantity,
-			Notes:       ir.Notes,
-			Status:      ir.Status,
-			Modifiers:   mods,
+			OrderItemID:     ir.OrderItemID,
+			ProductID:       ir.ProductID,
+			ProductName:     ir.ProductNameSnapshot,
+			Quantity:        ir.Quantity,
+			PricingUnit:     ir.PricingUnitSnapshot,
+			WeightGrams:     ir.WeightGrams,
+			WeightConfirmed: ir.WeightConfirmed,
+			ServedAt:        ir.ServedAt,
+			Notes:           ir.Notes,
+			Status:          ir.Status,
+			Modifiers:       mods,
 		})
 	}
 

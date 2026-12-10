@@ -35,12 +35,14 @@ import (
 	"qsr-o2o/api/internal/ws"
 )
 
-// CheckoutItemInput describes one cart line submitted by a guest customer.
+// CheckoutItemInput describes one cart line submitted by a guest customer or staff.
 type CheckoutItemInput struct {
-	ProductID   uuid.UUID   `json:"product_id" validate:"required"`
-	Quantity    int32       `json:"quantity" validate:"required,gte=1,lte=99"`
-	ModifierIDs []uuid.UUID `json:"modifier_ids"`
-	Notes       string      `json:"notes" validate:"max=250"`
+	ProductID       uuid.UUID   `json:"product_id" validate:"required"`
+	Quantity        int32       `json:"quantity" validate:"required,gte=1,lte=99"`
+	WeightGrams     int32       `json:"weight_grams,omitempty" validate:"gte=0,lte=20000"`
+	WeightConfirmed *bool       `json:"weight_confirmed,omitempty"`
+	ModifierIDs     []uuid.UUID `json:"modifier_ids"`
+	Notes           string      `json:"notes" validate:"max=250"`
 }
 
 // CreatePublicOrderInput is the POST /api/v1/public/outlets/:slug/orders payload.
@@ -71,12 +73,17 @@ type OrderItemView struct {
 	ID               uuid.UUID               `json:"id"`
 	ProductID        uuid.UUID               `json:"product_id"`
 	ProductName      string                  `json:"product_name"`
+	BatchNo          int16                   `json:"batch_no"`
+	PricingUnit      string                  `json:"pricing_unit"`
+	WeightGrams      int32                   `json:"weight_grams"`
+	WeightConfirmed  bool                    `json:"weight_confirmed"`
 	UnitPriceIDR     int64                   `json:"unit_price_idr"`
 	ModifierTotalIDR int64                   `json:"modifier_total_idr"`
 	Quantity         int32                   `json:"quantity"`
 	LineTotalIDR     int64                   `json:"line_total_idr"`
 	Notes            string                  `json:"notes"`
 	Status           string                  `json:"status"`
+	ServedAt         *time.Time              `json:"served_at,omitempty"`
 	Modifiers        []OrderItemModifierView `json:"modifiers"`
 }
 
@@ -491,6 +498,8 @@ func (s *Service) CreatePublicOrder(
 	type preparedItem struct {
 		product          db.Product
 		quantity         int32
+		weightGrams      int32
+		weightConfirmed  bool
 		notes            string
 		modifierTotalIDR int64
 		lineTotalIDR     int64
@@ -566,12 +575,18 @@ func (s *Service) CreatePublicOrder(
 			}
 		}
 
-		lineTotal := (prod.PriceIdr + modDeltaSum) * int64(item.Quantity)
+		weightGrams, weightConfirmed, wErr := resolveItemWeight(prod, item, false)
+		if wErr != nil {
+			return nil, wErr
+		}
+		lineTotal := money.CalculateItemLineTotalIDR(prod.PricingUnit, prod.PriceIdr, modDeltaSum, item.Quantity, weightGrams)
 		subtotalIDR += lineTotal
 
 		prepared = append(prepared, preparedItem{
 			product:          prod,
 			quantity:         item.Quantity,
+			weightGrams:      weightGrams,
+			weightConfirmed:  weightConfirmed,
 			notes:            strings.TrimSpace(item.Notes),
 			modifierTotalIDR: modDeltaSum,
 			lineTotalIDR:     lineTotal,
@@ -783,6 +798,9 @@ func (s *Service) CreatePublicOrder(
 			Quantity:            pi.quantity,
 			LineTotalIdr:        pi.lineTotalIDR,
 			Notes:               pi.notes,
+			PricingUnitSnapshot: pi.product.PricingUnit,
+			WeightGrams:         pi.weightGrams,
+			WeightConfirmed:     pi.weightConfirmed,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("order.CreatePublicOrder: create order item: %w", err)
@@ -815,12 +833,17 @@ func (s *Service) CreatePublicOrder(
 			ID:               oiRow.ID,
 			ProductID:        oiRow.ProductID,
 			ProductName:      oiRow.ProductNameSnapshot,
+			BatchNo:          oiRow.BatchNo,
+			PricingUnit:      oiRow.PricingUnitSnapshot,
+			WeightGrams:      oiRow.WeightGrams,
+			WeightConfirmed:  oiRow.WeightConfirmed,
 			UnitPriceIDR:     oiRow.UnitPriceIdr,
 			ModifierTotalIDR: oiRow.ModifierTotalIdr,
 			Quantity:         oiRow.Quantity,
 			LineTotalIDR:     oiRow.LineTotalIdr,
 			Notes:            oiRow.Notes,
 			Status:           oiRow.Status,
+			ServedAt:         oiRow.ServedAt,
 			Modifiers:        modViews,
 		})
 	}
@@ -1036,12 +1059,17 @@ func (s *Service) GetPublicOrderByNumber(ctx context.Context, slug, orderNumber 
 			ID:               it.ID,
 			ProductID:        it.ProductID,
 			ProductName:      it.ProductNameSnapshot,
+			BatchNo:          it.BatchNo,
+			PricingUnit:      it.PricingUnitSnapshot,
+			WeightGrams:      it.WeightGrams,
+			WeightConfirmed:  it.WeightConfirmed,
 			UnitPriceIDR:     it.UnitPriceIdr,
 			ModifierTotalIDR: it.ModifierTotalIdr,
 			Quantity:         it.Quantity,
 			LineTotalIDR:     it.LineTotalIdr,
 			Notes:            it.Notes,
 			Status:           it.Status,
+			ServedAt:         it.ServedAt,
 			Modifiers:        mList,
 		})
 	}

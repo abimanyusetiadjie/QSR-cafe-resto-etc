@@ -1,7 +1,7 @@
 # Blueprint & Analisa Proses Bisnis: Restoran Saung & Lesehan (End-to-End)
 
 **Diperbarui:** 10 Desember 2026  
-**Status Eksekusi:** **Fase S1 (Seluruh Bottleneck P0 Saung/Lesehan) — SELESAI & LULUS TES OTOMATIS** (`TestSaungLesehan_FaseS1_EndToEnd`, Migrasi Goose v4, Print Agent `PROFORMA_BILL` & `CHECKER_SLIP`). Berikutnya: **Fase S2** (Portal Pramusaji Mobile `/waiter`, Layar Checker/Expediter, & Menu Timbangan per Ons) & **Fase S3** (Reservasi Saung & Waiting List).
+**Status Eksekusi:** **Fase S1 (Bottleneck P0) & Fase S2 (Saung Operations Pro: `/waiter`, Checker per Item, Menu Timbangan `PER_100G`, & 1-Tap `86`) — SELESAI & LULUS TES OTOMATIS** (`TestSaungLesehan_FaseS1_EndToEnd`, `TestSaungLesehan_FaseS2_EndToEnd`, Migrasi Goose v5). Berikutnya: **Fase S3** (Reservasi Saung & Waiting List Rombongan).
 
 ---
 
@@ -30,9 +30,9 @@ Alur nyata restoran saung menggabungkan **area fisik luas/outdoor (kolam, taman,
 | **B3** | **Potong DP Reservasi** (preservasi pajak PBJT) & **Diskon/Voucher Akhir** di `PayPOSOrder` | P0 | **SELESAI (Fase S1)** |
 | **B4** | Fix UX kartu saung multi-order pasca-**Split Bill** + tombol Nota & Checker Slip | P0 | **SELESAI (Fase S1)** |
 | **B5** | **Panggil Pelayan Real-Time** (*Call Waiter / Minta Sambal-Alat / Minta Bill / Rapikan Meja*) | P0 | **SELESAI (Fase S1)** |
-| **B6** | Filter Zona Saung & **Durasi Duduk Live** + **Portal Pramusaji Mobile (`/waiter`)** | P1 | Filter Zona & Durasi **SELESAI (S1)**; Portal `/waiter` → **Fase S2** |
-| **B7** | **Checker Slip ESC/POS** per gelombang + **Layar Checker / Expediter per Saung** | P1 | Checker Slip **SELESAI (S1)**; Layar Checker item-level → **Fase S2** |
-| **B8** | **Menu Timbangan Exact Integer (`PER_100G` / per Ons)** + **1-Tap 86 Habis dari Dapur** | P1 | **Fase S2** |
+| **B6** | Filter Zona Saung & **Durasi Duduk Live** + **Portal Pramusaji Mobile (`/waiter`)** | P1 | **SELESAI (Fase S1 & S2)** |
+| **B7** | **Checker Slip ESC/POS** per gelombang + **Layar Checker / Expediter per Saung** | P1 | **SELESAI (Fase S1 & S2)** |
+| **B8** | **Menu Timbangan Exact Integer (`PER_100G` / per Ons)** + **1-Tap 86 Habis dari Dapur & Waiter** | P1 | **SELESAI (Fase S2)** |
 | **B9** | **Sistem Reservasi Saung & Waiting List Rombongan** (`table_reservations`) | P1 | **Fase S3** |
 | **B10** | Status dapur real-time & label pajak dinamis (`PBJT 10%`) di `TableBillSheet` + Watermark Pre-Bill | P2 | **SELESAI (Fase S1)** |
 
@@ -40,11 +40,11 @@ Alur nyata restoran saung menggabungkan **area fisik luas/outdoor (kolam, taman,
 
 ## 3. Roadmap Lanjutan (Fase S2 & Fase S3)
 
-### Fase S2 — Pramusaji Mobile, Checker/Expediter & Menu Timbangan
-- Role RBAC `waiter` + antarmuka mobile-first `/waiter` (tanpa akses shift/kas kasir).
-- Layar **Checker / Expediter per Saung** dengan centang per item (`order_items.served_at`) yang langsung tampil di HP tamu.
-- **Menu Timbangan (`PER_100G` / Ons)** dengan formula integer exact `(price_per_100g * weight_grams + 50) / 100` (nol float!) & konfirmasi berat aktual dari stasiun kolam/dapur sebelum pelunasan bill.
-- Tombol 1-tap **"86 / Habis"** langsung dari KDS/Waiter.
+### Fase S2 — Pramusaji Mobile, Checker/Expediter & Menu Timbangan (**SELESAI — `v1.5.0-s2`**)
+- Role RBAC `waiter` + antarmuka mobile-first `/waiter` terisolasi (tanpa akses shift/kas kasir — `403 FORBIDDEN` pada `/pos/*`).
+- Layar **Checker / Expediter per Saung** dengan centang per item (`order_items.served_at` & `served_by_user_id`), tombol 1-tap *Tandai Semua Diantar*, auto-sinkron tiket KDS `READY -> SERVED` (tanpa menyembunyikan Open Bill belum lunas), dan status antar real-time di HP tamu (`TableBillSheet`).
+- **Menu Timbangan (`PER_100G` / Ons)** dengan formula integer exact `(price_per_100g * weight_grams + 50) / 100` (nol float!) di Customer PWA, Captain Order `/waiter`, POS, Admin, & Print Agent (`(725g)`), serta konfirmasi berat aktual dari KDS/Waiter/Kasir dengan kalkulasi ulang subtotal + PBJT 10% atomik.
+- Tombol 1-tap **"86 / Habis"** langsung dari KDS (`/kds`) & Pramusaji (`/waiter`) dengan invalidasi Redis & broadcast WebSocket instan.
 
 ### Fase S3 — Reservasi Rombongan & Waiting List
 - Tabel `table_reservations` (tanggal/jam, pax, saung pilihan, DP, pre-order notes) + 1-klik **Check-In ke Sesi Saung** dengan transfer DP otomatis.

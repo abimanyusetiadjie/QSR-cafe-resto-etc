@@ -29,7 +29,7 @@ import { LoyaltySheet } from "@/components/customer/loyalty-sheet";
 import { TableBillSheet } from "@/components/customer/table-bill-sheet";
 import { TableCallSheet } from "@/components/customer/table-call-sheet";
 import { fetchPublicTableBill } from "@/lib/api";
-import { formatIDR } from "@/lib/format";
+import { calculateItemLineTotalIDR, formatIDR } from "@/lib/format";
 import {
   resolveOutletCoverImage,
   resolveProductImage,
@@ -152,7 +152,15 @@ export function CustomerMenuClient({
   const subtotalIDR = useMemo(
     () =>
       cartItems.reduce(
-        (acc, it) => acc + (it.unitPriceIDR + it.modifierTotalIDR) * it.quantity,
+        (acc, it) =>
+          acc +
+          calculateItemLineTotalIDR(
+            it.pricingUnit,
+            it.unitPriceIDR,
+            it.modifierTotalIDR,
+            it.quantity,
+            it.weightGrams
+          ),
         0
       ),
     [cartItems]
@@ -311,7 +319,7 @@ export function CustomerMenuClient({
       !product.is_available || (product.track_stock && product.daily_stock <= 0);
     if (soldOut) return;
 
-    if (product.modifier_groups.length > 0) {
+    if (product.modifier_groups.length > 0 || product.pricing_unit === "PER_100G") {
       setSelectedProduct(product);
       return;
     }
@@ -796,6 +804,11 @@ export function CustomerMenuClient({
                       <div className="mt-2 flex items-center justify-between gap-1.5">
                         <span className="font-mono text-xs font-bold text-text-primary tabular-nums">
                           {formatIDR(product.price_idr)}
+                          {product.pricing_unit === "PER_100G" ? (
+                            <span className="font-sans text-[10px] font-semibold text-amber-800">
+                              /ons
+                            </span>
+                          ) : null}
                         </span>
                         <button
                           type="button"
@@ -905,7 +918,17 @@ export function CustomerMenuClient({
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <p className="font-mono text-[15px] font-bold text-text-primary tabular-nums">
                             {formatIDR(product.price_idr)}
+                            {product.pricing_unit === "PER_100G" ? (
+                              <span className="ml-1 font-sans text-xs font-semibold text-amber-800">
+                                / 100g
+                              </span>
+                            ) : null}
                           </p>
+                          {product.pricing_unit === "PER_100G" && !isSoldOut ? (
+                            <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              Timbangan
+                            </span>
+                          ) : null}
                           {hasModifiers && !isSoldOut ? (
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-secondary">
                               <SlidersHorizontal className="h-3 w-3" />
@@ -971,7 +994,11 @@ export function CustomerMenuClient({
                               className="inline-flex min-h-9 items-center justify-center gap-1 rounded-full border border-border-subtle bg-surface px-3.5 text-xs font-bold text-brand-primary shadow-sm transition hover:border-brand-primary hover:bg-brand-primary hover:text-white active:scale-95"
                             >
                               <Plus className="h-3.5 w-3.5" />
-                              <span>{hasModifiers ? "Pilih" : "Tambah"}</span>
+                              <span>
+                                {hasModifiers || product.pricing_unit === "PER_100G"
+                                  ? "Pilih"
+                                  : "Tambah"}
+                              </span>
                             </button>
                           )}
                         </div>
@@ -1073,6 +1100,7 @@ export function CustomerMenuClient({
           initialModifierIds={editingCartLine?.modifiers.map((m) => m.id)}
           initialQuantity={editingCartLine?.quantity}
           initialNotes={editingCartLine?.notes}
+          initialWeightGrams={editingCartLine?.weightGrams}
           confirmLabel={editingCartLine ? "Simpan Perubahan" : "Tambah"}
           onClose={() => {
             const wasEditing = editingCartLine !== null;
@@ -1080,16 +1108,23 @@ export function CustomerMenuClient({
             setEditingCartLine(null);
             if (wasEditing) setCheckoutOpen(true);
           }}
-          onConfirm={(mods, qty, notes) => {
+          onConfirm={(mods, qty, notes, weightGrams) => {
             if (editingCartLine) {
-              replaceItem(editingCartLine.lineKey, selectedProduct, mods, qty, notes);
+              replaceItem(
+                editingCartLine.lineKey,
+                selectedProduct,
+                mods,
+                qty,
+                notes,
+                weightGrams
+              );
               triggerToast(`Pesanan ${selectedProduct.name} diperbarui`);
               setSelectedProduct(null);
               setEditingCartLine(null);
               setCheckoutOpen(true);
               return;
             }
-            addItem(selectedProduct, mods, qty, notes);
+            addItem(selectedProduct, mods, qty, notes, weightGrams);
             triggerToast(`${qty}x ${selectedProduct.name} masuk keranjang`);
             setSelectedProduct(null);
           }}
@@ -1148,7 +1183,7 @@ export function CustomerMenuClient({
             setSelectedProduct(prod);
           }}
           onPickUpsell={(up) => {
-            if (up.modifier_groups.length > 0) {
+            if (up.modifier_groups.length > 0 || up.pricing_unit === "PER_100G") {
               setCheckoutOpen(false);
               setEditingCartLine(null);
               setSelectedProduct(up);

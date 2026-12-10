@@ -12,9 +12,14 @@ ORDER BY sort_order ASC, name ASC;
 INSERT INTO products (
     outlet_id, category_id, station_id, vendor_id, sku, name, description,
     image_webp_url, price_idr, cost_idr, track_stock, daily_stock, is_available,
-    is_upsell_recommended, sort_order
+    is_upsell_recommended, sort_order,
+    pricing_unit, default_weight_grams, min_weight_grams, weight_step_grams
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+    COALESCE(NULLIF(sqlc.arg(pricing_unit)::text, ''), 'PORTION'),
+    sqlc.arg(default_weight_grams)::int,
+    sqlc.arg(min_weight_grams)::int,
+    CASE WHEN sqlc.arg(weight_step_grams)::int > 0 THEN sqlc.arg(weight_step_grams)::int ELSE 100 END
 )
 RETURNING *;
 
@@ -42,6 +47,22 @@ SET
     is_available = $5,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND deleted_at IS NULL
+RETURNING *;
+
+-- name: QuickToggleProductAvailability :one
+UPDATE products
+SET
+    is_available = sqlc.arg(is_available)::boolean,
+    daily_stock = CASE
+        WHEN sqlc.arg(is_available)::boolean = TRUE
+         AND track_stock = TRUE
+         AND daily_stock = 0
+         AND sqlc.arg(restock_qty)::int > 0
+        THEN sqlc.arg(restock_qty)::int
+        ELSE daily_stock
+    END,
+    updated_at = NOW()
+WHERE outlet_id = sqlc.arg(outlet_id) AND id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING *;
 
 -- name: DecrementProductStockAtomic :one

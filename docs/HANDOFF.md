@@ -1,9 +1,9 @@
-# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.4-S1 Saung Pro)
+# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.5-S2 Saung Operations Pro)
 
 **Disusun pada:** 10 Desember 2026  
-**Status:** Fokus pengembangan kini dipertajam khusus untuk **Sektor Restoran Saung & Lesehan** ([SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md)). **Fase S1 (Seluruh Bottleneck P0 Saung/Lesehan)** telah selesai, lulus full test suite, dan dipush ke GitHub (`v1.4.0-s1`).
+**Status:** Fokus pengembangan dipertajam untuk **Sektor Restoran Saung & Lesehan** ([SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md)). **Fase S1 (Bottleneck P0)** dan **Fase S2 (Portal Pramusaji `/waiter`, Checker per Item, Menu Timbangan `PER_100G`, & 1-Tap `86`)** telah selesai, lulus full test suite, dan dipush ke GitHub (`v1.5.0-s2`).
 
-> **Tahap Berikutnya:** Eksekusi **Fase S2** (Portal Pramusaji Mobile `/waiter`, Layar Checker/Expediter per item, Menu Timbangan per Ons `PER_100G`, & 1-Tap 86 Habis) lalu **Fase S3** (Reservasi Saung & Waiting List) — atau langsung uji live **Deploy Split Vercel + VPS 1 GB**.
+> **Tahap Berikutnya:** Eksekusi **Fase S3** (Reservasi Saung & Waiting List Rombongan dengan check-in transfer DP otomatis) atau langsung **Deploy Split Production** (`apps/web` di Vercel + Backend Go/Postgres/Redis/Caddy di VPS 1 GB).
 
 ---
 
@@ -44,7 +44,8 @@ Seluruh langkah uji pihak ketiga & perangkat fisik terdokumentasi rinci di **[do
 
 ## 3. Catatan Teknis Penting
 
-- **Database Migrasi:** Goose saat ini berada di **versi `4`** (`00004_saung_lesehan_s1.sql`). Jalankan `goose -dir db/migrations postgres "<DATABASE_URL>" up` saat deploy server baru.
+- **Database Migrasi:** Goose saat ini berada di **versi `5`** (`00005_saung_lesehan_s2.sql`). Jalankan `goose -dir db/migrations postgres "<DATABASE_URL>" up` saat deploy server baru.
+- **Akun Demo Saung Pro:** Pramusaji `pramusaji@saungnusantara.id` (`/waiter`), Kasir `kasir-saung@kedainusantara.id` (`/pos`), Koki Dapur `dapur-saung@kedainusantara.id` (`/kds`) — password `password123`, PIN Manager `123456`.
 - **PostgreSQL Dev:** `localhost:5439` (`qsr-postgres-dev`), **Redis Dev:** `localhost:6379` (`qsr-redis-dev`).
 - **Diskon Persentase Voucher:** Disimpan dalam basis points (`1000 = 10%`, `10000 = 100%`) untuk 100% aritmetika integer exact tanpa `float`.
 - **Kompresi Media Upload:** Upload foto menu otomatis di-resize ke maks `640×640` dan dikompres JPEG `q=80` (pure Go stdlib) ke `UPLOAD_DIR`.

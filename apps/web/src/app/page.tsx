@@ -8,6 +8,7 @@ import {
   Shield,
   Smartphone,
   Store,
+  Utensils,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -53,6 +54,13 @@ const STAFF_PORTALS = [
     subtitle: "Shift, Offline IndexedDB, Open Bill, Split/Merge, Void PIN",
     Icon: Receipt,
     accentClass: "bg-zinc-100 text-brand-primary",
+  },
+  {
+    href: "/waiter",
+    title: "Portal Pramusaji & Checker Saung",
+    subtitle: "Mobile Captain Order, Checker per Item, Timbangan & Bel Saung",
+    Icon: Utensils,
+    accentClass: "bg-amber-100 text-amber-900",
   },
   {
     href: "/admin",

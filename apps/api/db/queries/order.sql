@@ -86,9 +86,13 @@ RETURNING *;
 -- name: CreateOrderItem :one
 INSERT INTO order_items (
     outlet_id, order_id, product_id, station_id, vendor_id, batch_no,
-    product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes
+    product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes,
+    pricing_unit_snapshot, weight_grams, weight_confirmed
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+    COALESCE(NULLIF(sqlc.arg(pricing_unit_snapshot)::text, ''), 'PORTION'),
+    sqlc.arg(weight_grams)::int,
+    sqlc.arg(weight_confirmed)::boolean
 )
 RETURNING *;
 

@@ -158,7 +158,9 @@ type Querier interface {
 	ListTopProductsByOutlet(ctx context.Context, arg ListTopProductsByOutletParams) ([]ListTopProductsByOutletRow, error)
 	ListVoidAuditsByOutlet(ctx context.Context, outletID uuid.UUID) ([]ListVoidAuditsByOutletRow, error)
 	ListVouchersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Voucher, error)
+	MarkAllOrderItemsServed(ctx context.Context, arg MarkAllOrderItemsServedParams) ([]OrderItem, error)
 	MarkOrderExpiredIfAwaitingPayment(ctx context.Context, arg MarkOrderExpiredIfAwaitingPaymentParams) (Order, error)
+	MarkOrderItemServed(ctx context.Context, arg MarkOrderItemServedParams) (OrderItem, error)
 	MarkOrderPaid(ctx context.Context, arg MarkOrderPaidParams) (Order, error)
 	MarkPaymentPaid(ctx context.Context, arg MarkPaymentPaidParams) (Payment, error)
 	MarkPendingPaymentsExpiredByOrder(ctx context.Context, arg MarkPendingPaymentsExpiredByOrderParams) error
@@ -172,6 +174,7 @@ type Querier interface {
 	NextOutletQueueNumber(ctx context.Context, arg NextOutletQueueNumberParams) (int32, error)
 	PurgeExpiredIdempotencyKeys(ctx context.Context) (int64, error)
 	PurgeExpiredRefreshTokens(ctx context.Context) (int64, error)
+	QuickToggleProductAvailability(ctx context.Context, arg QuickToggleProductAvailabilityParams) (Product, error)
 	ReassignOrderItemsToOrder(ctx context.Context, arg ReassignOrderItemsToOrderParams) error
 	RecordOrderPaymentProgress(ctx context.Context, arg RecordOrderPaymentProgressParams) (Order, error)
 	ResolveAllTableServiceCallsByTable(ctx context.Context, arg ResolveAllTableServiceCallsByTableParams) error
@@ -188,6 +191,7 @@ type Querier interface {
 	UpdateFoodcourtVendor(ctx context.Context, arg UpdateFoodcourtVendorParams) (FoodcourtVendor, error)
 	UpdateKitchenTicketStatus(ctx context.Context, arg UpdateKitchenTicketStatusParams) (KitchenTicket, error)
 	UpdateModifierAvailability(ctx context.Context, arg UpdateModifierAvailabilityParams) (Modifier, error)
+	UpdateOrderItemWeight(ctx context.Context, arg UpdateOrderItemWeightParams) (OrderItem, error)
 	UpdateOrderPromoMetadata(ctx context.Context, arg UpdateOrderPromoMetadataParams) error
 	UpdateOrderStatusByOutlet(ctx context.Context, arg UpdateOrderStatusByOutletParams) (Order, error)
 	UpdateOrderTotals(ctx context.Context, arg UpdateOrderTotalsParams) (Order, error)

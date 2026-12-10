@@ -1,8 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { X } from "lucide-react";
-import { formatIDR } from "@/lib/format";
+import { Scale, X } from "lucide-react";
+import {
+  calculateWeightedUnitPriceIDR,
+  formatIDR,
+  formatWeightLabel,
+} from "@/lib/format";
 import type { ModifierItem, ProductView } from "@/lib/schemas";
 
 interface POSModifierModalProps {
@@ -11,6 +15,8 @@ interface POSModifierModalProps {
   onConfirm: (payload: {
     product: ProductView;
     quantity: number;
+    weightGrams?: number;
+    weightConfirmed?: boolean;
     selectedModifiers: ModifierItem[];
     notes: string;
   }) => void;
@@ -21,7 +27,14 @@ export function POSModifierModal({
   onClose,
   onConfirm,
 }: POSModifierModalProps) {
+  const isWeighted = product.pricing_unit === "PER_100G";
+  const defaultWeight = Math.max(
+    100,
+    product.default_weight_grams || product.min_weight_grams || 500
+  );
   const [quantity, setQuantity] = useState(1);
+  const [weightInput, setWeightInput] = useState(String(defaultWeight));
+  const [weightConfirmed, setWeightConfirmed] = useState(true);
   const [notes, setNotes] = useState("");
   const [selectedByGroup, setSelectedByGroup] = useState<
     Record<string, string[]>
@@ -82,8 +95,17 @@ export function POSModifierModal({
     return null;
   }, [product.modifier_groups, selectedByGroup]);
 
+  const parsedWeightGrams = useMemo(() => {
+    if (!isWeighted) return 0;
+    const n = Number.parseInt(weightInput.replace(/\D/g, ""), 10);
+    return Number.isFinite(n) && n >= 50 ? Math.min(20000, n) : 0;
+  }, [isWeighted, weightInput]);
+
+  const baseUnitIDR = isWeighted
+    ? calculateWeightedUnitPriceIDR(product.price_idr, parsedWeightGrams)
+    : product.price_idr;
   const unitTotal =
-    product.price_idr +
+    baseUnitIDR +
     selectedModifiers.reduce((acc, m) => acc + m.price_delta_idr, 0);
   const lineTotal = unitTotal * quantity;
 
@@ -104,6 +126,7 @@ export function POSModifierModal({
             </h2>
             <p className="font-mono text-sm font-semibold tabular-nums text-zinc-700">
               {formatIDR(product.price_idr)}
+              {isWeighted ? " / 100g (Ons)" : ""}
             </p>
           </div>
           <button
@@ -117,6 +140,63 @@ export function POSModifierModal({
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {isWeighted ? (
+            <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Scale className="h-4 w-4 text-amber-800" />
+                  <h3 className="text-sm font-bold text-amber-950">
+                    Berat Timbangan (Gram)
+                  </h3>
+                </div>
+                <span className="font-mono text-xs font-bold text-amber-900 tabular-nums">
+                  {parsedWeightGrams > 0 ? formatWeightLabel(parsedWeightGrams) : "Masukkan berat"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[300, 400, 500, 600, 700, 800, 1000].map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setWeightInput(String(g))}
+                    className={`min-h-9 rounded-lg border px-2.5 font-mono text-xs font-bold ${
+                      parsedWeightGrams === g
+                        ? "border-zinc-900 bg-zinc-900 text-white"
+                        : "border-amber-300 bg-white text-zinc-800 hover:border-zinc-700"
+                    }`}
+                  >
+                    {g}g
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={weightInput}
+                  onChange={(e) => setWeightInput(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Contoh: 650"
+                  className="min-h-11 flex-1 rounded-lg border border-amber-300 bg-white px-3 font-mono text-sm font-bold text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                />
+                <span className="text-xs font-bold text-amber-950">gram</span>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-amber-950">
+                <input
+                  type="checkbox"
+                  checked={weightConfirmed}
+                  onChange={(e) => setWeightConfirmed(e.target.checked)}
+                  className="h-4 w-4 accent-zinc-900"
+                />
+                <span>
+                  Berat aktual sudah ditimbang (hilangkan centang jika masih estimasi kolam)
+                </span>
+              </label>
+            </div>
+          ) : null}
+
           {product.modifier_groups.map((grp) => {
             const current = selectedByGroup[grp.id] ?? [];
             return (
@@ -221,11 +301,13 @@ export function POSModifierModal({
 
           <button
             type="button"
-            disabled={missingRequiredGroup !== null}
+            disabled={missingRequiredGroup !== null || (isWeighted && parsedWeightGrams < 50)}
             onClick={() =>
               onConfirm({
                 product,
                 quantity,
+                weightGrams: isWeighted ? parsedWeightGrams : undefined,
+                weightConfirmed: isWeighted ? weightConfirmed : undefined,
                 selectedModifiers,
                 notes: notes.trim(),
               })
@@ -234,7 +316,9 @@ export function POSModifierModal({
           >
             {missingRequiredGroup
               ? `Pilih ${missingRequiredGroup}`
-              : `Tambah • ${formatIDR(lineTotal)}`}
+              : isWeighted && parsedWeightGrams < 50
+                ? "Masukkan Berat (min 50g)"
+                : `Tambah • ${formatIDR(lineTotal)}`}
           </button>
         </div>
       </div>

@@ -21,8 +21,11 @@ const (
 	EventPrintJobDispatch  = "PRINT_JOB_DISPATCH"
 	EventAgentHeartbeat    = "AGENT_HEARTBEAT"
 	EventPrintJobAck       = "PRINT_JOB_ACK"
-	EventTableCallCreated  = "TABLE_CALL_CREATED"
-	EventTableCallResolved = "TABLE_CALL_RESOLVED"
+	EventTableCallCreated        = "TABLE_CALL_CREATED"
+	EventTableCallResolved       = "TABLE_CALL_RESOLVED"
+	EventMenuAvailabilityUpdated = "MENU_AVAILABILITY_UPDATED"
+	EventOrderItemServed         = "ORDER_ITEM_SERVED"
+	EventOrderItemWeightUpdated  = "ORDER_ITEM_WEIGHT_UPDATED"
 )
 
 // Event is the canonical JSON frame sent over all WebSocket rooms.

@@ -1,7 +1,7 @@
 # Laporan Progres Jujur Proyek
 
 **Terakhir diperbarui:** 10 Desember 2026  
-**Tahap Kematangan Saat Ini:** **Release v1.4-S1 — Fokus Khusus Restoran Saung & Lesehan (Fase S1 P0 Selesai 100%)** + fondasi lengkap v1.3 Commercial Pro — *Lihat [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis & rencana Fase S2–S3.*
+**Tahap Kematangan Saat Ini:** **Release v1.5-S2 — Restoran Saung & Lesehan Operations Pro (Fase S1 & S2 Selesai 100%)** + fondasi lengkap v1.3 Commercial Pro — *Lihat [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis & rencana Fase S3.*
 
 Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terverifikasi secara otomatis**, apa yang **masih berjalan dalam mode simulator/lokal**, serta apa yang **tersisa khusus untuk validasi staging & pilot gerai nyata**.
 
@@ -24,7 +24,23 @@ Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terveri
 
 ---
 
-## 2. Tambahan Fitur v1.4-S1 — Restoran Saung & Lesehan Fase S1 (10 Desember 2026)
+## 2. Tambahan Fitur v1.5-S2 — Saung Operations Pro Fase S2 (10 Desember 2026)
+
+1. **Portal Pramusaji Mobile (`/waiter`) & Isolasi RBAC `waiter` (`00005_saung_lesehan_s2.sql`):**
+   - Role RBAC baru `waiter` (`pramusaji@saungnusantara.id`) dengan rute khusus `/api/v1/outlets/{id}/waiter/*` dan antarmuka mobile 4-tab bawah (*Saung, Checker, Order, Bel & 86*). Pramusaji tidak dapat mengakses shift, laci kas, maupun settlement kasir (`403 FORBIDDEN` pada `/pos/*`).
+   - Mendukung **Captain Order** langsung ke Open Bill saung untuk tamu keluarga/senior, kelola sesi & DP, Pindah Saung, Cetak Nota Sementara/Checker Slip, serta banner & bunyi bel panggilan saung real-time.
+2. **Layar Checker / Expediter per Item (`served_at`) + Guard Open Bill KDS:**
+   - Centang per item (`PATCH .../items/{item_id}/served`) dan tombol 1-tap **Tandai Semua Sudah Diantar** (`POST .../serve-all`) lengkap dengan progres bar per saung, undo salah ketuk, auto-transisi tiket KDS `READY -> SERVED`, serta badge live **`✓ Sudah Diantar`** di `TableBillSheet` HP tamu.
+   - Pengamanan KDS: menandai tiket `SERVED` pada order `OPEN_BILL` yang belum lunas kini menjaga status order tetap `READY` (tidak prematur `COMPLETED`), sehingga tagihan tidak pernah hilang dari POS Kasir.
+3. **Menu Timbangan Exact Integer (`PER_100G` / per Ons):**
+   - Formula pure `int64` `CalculateWeightedUnitPriceIDR`: `(price_per_100g * weight_grams + 50) / 100` (0 float) untuk ikan hidup & seafood bakar (`Gurame Bakar Madu`, `Udang Galah Bakar Jimbaran`).
+   - Tamu memilih estimasi gram/ons di `ModifierSheet`; Koki Dapur (`/kds`), Pramusaji/Checker (`/waiter`), atau Kasir (`/pos`) memasukkan berat hasil timbangan aktual (`PATCH .../items/{item_id}/weight`) yang otomatis menghitung ulang subtotal, service charge 5%, PBJT 10%, grand total, serta mencetak label `(725g)` / `(600g EST)` pada struk & slip dapur/checker.
+4. **1-Tap `86 / Habis` dari KDS & Waiter:**
+   - Endpoint cepat `PATCH .../{kds|waiter|pos}/products/{id}/availability` + drawer **Stok 86** di `/kds` dan tab **Bel & 86** di `/waiter`; langsung menginvalidasi cache Redis dan mem-broadcast event WebSocket `MENU_AVAILABILITY_UPDATED` sehingga menu habis langsung terkunci (`409 OUT_OF_STOCK`).
+
+---
+
+## 3. Tambahan Fitur v1.4-S1 — Restoran Saung & Lesehan Fase S1 (10 Desember 2026)
 
 1. **Siklus Hidup Saung 3-Status + Housekeeping (`00004_saung_lesehan_s1.sql`):**
    - Status otomatis `AVAILABLE` → `OCCUPIED` → `NEEDS_CLEANING` (saat tagihan lunas baik lewat POS maupun QRIS dari Saung) + tombol 1-tap **Tandai Sudah Bersih** (`POST /pos/tables/{id}/mark-clean`).
@@ -82,12 +98,12 @@ Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terveri
 
 ---
 
-## 5. Bukti Verifikasi Terakhir (10 Desember 2026 — Release v1.4-S1 Saung Pro)
+## 6. Bukti Verifikasi Terakhir (10 Desember 2026 — Release v1.5-S2 Saung Operations Pro)
 
 | Pemeriksaan | Perintah | Hasil |
 | :--- | :--- | :--- |
-| DB Migration Goose v4 & `sqlc generate` | `goose up` (`00004_saung_lesehan_s1.sql`) + `sqlc generate` + `go run ./cmd/seed` | **LULUS 100% (Schema v4, 3 Zona Saung aktif)** |
-| Go API Vet, Integrasi Saung S1, v1.3, v1.2, Stress Test 50-Goroutine & Full Suite | `go vet ./...` & `go test -count=1 ./...` di `apps/api` | **LULUS 100%** (`TestSaungLesehan_FaseS1_EndToEnd 0.92s`) |
-| Print Agent Vet & Unit Tests (ESC/POS Receipt, Kitchen, `PROFORMA_BILL`, `CHECKER_SLIP` + TSPL `40`/`50mm`) | `go vet ./...` & `go test -count=1 -v ./...` di `apps/print-agent` | **LULUS 100%** (`escpos 0.72s`, `queue 0.66s`) |
-| Frontend TypeScript Strict & Production Build | `npm run typecheck` & `npm run build` di `apps/web` | **LULUS 100% (14 route, 0 error/warning)** |
+| DB Migration Goose v5 & `sqlc generate` | `goose up` (`00005_saung_lesehan_s2.sql`) + `sqlc generate` + `go run ./cmd/seed` | **LULUS 100% (Schema v5, akun `pramusaji@saungnusantara.id` & menu timbangan `PER_100G` aktif)** |
+| Go API Vet, Integrasi Saung S2 & S1, v1.3, v1.2, Money Unit Tests & Full Suite | `go vet ./...` & `go test -count=1 ./...` di `apps/api` | **LULUS 100%** (`TestSaungLesehan_FaseS2_EndToEnd 0.55s`, seluruh paket PASS) |
+| Print Agent Vet & Unit Tests (ESC/POS Receipt, Kitchen, `PROFORMA_BILL`, `CHECKER_SLIP` + TSPL `40`/`50mm`) | `go vet ./...` & `go test -count=1 ./...` di `apps/print-agent` | **LULUS 100%** (`escpos 0.99s`, `queue 0.91s`) |
+| Frontend TypeScript Strict & Production Build | `npm run typecheck` & `npm run build` di `apps/web` | **LULUS 100% (15 route termasuk `/waiter`, 0 error/warning)** |
 | Audit Kepatuhan `docs/Rules.md` & `docs/design.md` | Scan `_ =`, `: any`, Tailwind `dark:` | **0 `_ =`**, **0 `any`**, **0 Tailwind `dark:*`** |

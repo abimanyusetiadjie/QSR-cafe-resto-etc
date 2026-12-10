@@ -37,7 +37,12 @@ import {
   syncOfflineCashOrders,
   updatePOSOrderIntake,
 } from "@/lib/api";
-import { calculateEstimatedTotals, formatIDR } from "@/lib/format";
+import {
+  calculateEstimatedTotals,
+  calculateWeightedUnitPriceIDR,
+  formatIDR,
+  formatWeightLabel,
+} from "@/lib/format";
 import {
   clearSyncedOfflineOrders,
   listOfflineOrdersByOutlet,
@@ -143,6 +148,8 @@ export function POSTerminalClient() {
       router.replace("/login?next=/pos");
     } else if (user.role === "kitchen") {
       router.replace("/kds");
+    } else if (user.role === "waiter") {
+      router.replace("/waiter");
     }
   }, [hydrated, accessToken, user, outletId, router]);
 
@@ -337,16 +344,33 @@ export function POSTerminalClient() {
         if (evt.type === "PRINT_AGENT_STATUS") {
           const payload = evt.payload as { status?: string } | undefined;
           setPrintAgentOnline(payload?.status === "ONLINE");
+        } else if (evt.type === "MENU_AVAILABILITY_UPDATED") {
+          const p = evt.payload as { product_name?: string; is_available?: boolean } | undefined;
+          showToast(
+            p?.is_available
+              ? `Stok tersedia lagi: ${p.product_name ?? "Menu"}`
+              : `86 / HABIS: ${p?.product_name ?? "Menu"}`
+          );
+          if (outletId && accessToken) {
+            void fetchPOSCatalog(outletId, accessToken).then(setCatalog).catch(() => {});
+          }
         } else if (
           evt.type === "ORDER_PAYMENT_PAID" ||
           evt.type === "KDS_TICKET_CREATED" ||
           evt.type === "TABLE_CALL_CREATED" ||
-          evt.type === "TABLE_CALL_RESOLVED"
+          evt.type === "TABLE_CALL_RESOLVED" ||
+          evt.type === "ORDER_ITEM_SERVED" ||
+          evt.type === "ORDER_ITEM_WEIGHT_UPDATED"
         ) {
           if (evt.type === "TABLE_CALL_CREATED") {
             const p = evt.payload as { table_label?: string; call_type?: string } | undefined;
             showToast(
               `🔔 Panggilan Saung: ${p?.table_label ?? "Meja"} (${p?.call_type ?? "Panggil Pelayan"})`
+            );
+          } else if (evt.type === "ORDER_ITEM_WEIGHT_UPDATED") {
+            const p = evt.payload as { product_name?: string; weight_grams?: number } | undefined;
+            showToast(
+              `⚖️ Berat diperbarui: ${p?.product_name ?? "Item"} (${p?.weight_grams ?? 0}g)`
             );
           }
           void refreshOperationalState();
@@ -379,16 +403,31 @@ export function POSTerminalClient() {
     (payload: {
       product: ProductView;
       quantity: number;
+      weightGrams?: number;
+      weightConfirmed?: boolean;
       selectedModifiers: ModifierItem[];
       notes: string;
     }) => {
+      const isWeighted = payload.product.pricing_unit === "PER_100G";
+      const weightGrams = isWeighted
+        ? Math.max(
+            50,
+            Math.trunc(
+              payload.weightGrams || payload.product.default_weight_grams || 500
+            )
+          )
+        : 0;
+      const weightConfirmed = isWeighted ? payload.weightConfirmed ?? true : true;
       const modIdsSorted = [...payload.selectedModifiers]
         .map((m) => m.id)
         .sort()
         .join(",");
-      const key = `${payload.product.id}|${modIdsSorted}|${payload.notes}`;
+      const key = `${payload.product.id}|${weightGrams}|${weightConfirmed ? "1" : "0"}|${modIdsSorted}|${payload.notes}`;
+      const baseUnitIDR = isWeighted
+        ? calculateWeightedUnitPriceIDR(payload.product.price_idr, weightGrams)
+        : payload.product.price_idr;
       const unitTotalIDR =
-        payload.product.price_idr +
+        baseUnitIDR +
         payload.selectedModifiers.reduce((acc, m) => acc + m.price_delta_idr, 0);
 
       setCart((prev) => {
@@ -412,6 +451,8 @@ export function POSTerminalClient() {
             key,
             product: payload.product,
             quantity: payload.quantity,
+            weightGrams: isWeighted ? weightGrams : undefined,
+            weightConfirmed: isWeighted ? weightConfirmed : undefined,
             selectedModifiers: payload.selectedModifiers,
             notes: payload.notes,
             unitTotalIDR,
@@ -427,7 +468,7 @@ export function POSTerminalClient() {
     if (!product.is_available || (product.track_stock && product.daily_stock <= 0)) {
       return;
     }
-    if (product.modifier_groups.length > 0) {
+    if (product.modifier_groups.length > 0 || product.pricing_unit === "PER_100G") {
       setModifierProduct(product);
       return;
     }
@@ -554,6 +595,8 @@ export function POSTerminalClient() {
           items: cart.map((it) => ({
             product_id: it.product.id,
             quantity: it.quantity,
+            weight_grams: it.weightGrams,
+            weight_confirmed: it.weightConfirmed,
             modifier_ids: it.selectedModifiers.map((m) => m.id),
             notes: it.notes,
           })),
@@ -718,6 +761,13 @@ export function POSTerminalClient() {
                 <span>Admin</span>
               </Link>
             ) : null}
+
+            <Link
+              href="/waiter"
+              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-orange-900 hover:bg-orange-100"
+            >
+              <Utensils className="h-4 w-4" /> Pramusaji
+            </Link>
 
             <Link
               href="/kds"
@@ -946,11 +996,20 @@ export function POSTerminalClient() {
                         </h3>
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between">
+                      <div className="mt-3 flex items-center justify-between gap-1">
                         <span className="font-mono text-sm font-extrabold tabular-nums text-zinc-900">
                           {formatIDR(product.price_idr)}
+                          {product.pricing_unit === "PER_100G" ? (
+                            <span className="font-sans text-[10px] font-bold text-amber-800">
+                              /100g
+                            </span>
+                          ) : null}
                         </span>
-                        {product.modifier_groups.length > 0 ? (
+                        {product.pricing_unit === "PER_100G" ? (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            Timbang
+                          </span>
+                        ) : product.modifier_groups.length > 0 ? (
                           <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
                             +Opsi
                           </span>
@@ -1178,6 +1237,12 @@ export function POSTerminalClient() {
                         <p className="text-sm font-bold text-zinc-900">
                           {item.product.name}
                         </p>
+                        {item.weightGrams ? (
+                          <p className="mt-0.5 text-[11px] font-semibold text-amber-800">
+                            ⚖️ {formatWeightLabel(item.weightGrams)} •{" "}
+                            {item.weightConfirmed ? "Berat Aktual" : "Estimasi Kolam"}
+                          </p>
+                        ) : null}
                         {item.selectedModifiers.length > 0 ? (
                           <p className="mt-0.5 text-xs text-zinc-600">
                             {item.selectedModifiers

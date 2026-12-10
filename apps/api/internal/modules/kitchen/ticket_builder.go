@@ -73,13 +73,17 @@ func BuildTicketCardsForOrder(
 			mods = []TicketModifierDetail{}
 		}
 		itemsByTicket[ir.KitchenTicketID] = append(itemsByTicket[ir.KitchenTicketID], TicketItemDetail{
-			OrderItemID: ir.OrderItemID,
-			ProductID:   ir.ProductID,
-			ProductName: ir.ProductNameSnapshot,
-			Quantity:    ir.Quantity,
-			Notes:       ir.Notes,
-			Status:      ir.Status,
-			Modifiers:   mods,
+			OrderItemID:     ir.OrderItemID,
+			ProductID:       ir.ProductID,
+			ProductName:     ir.ProductNameSnapshot,
+			Quantity:        ir.Quantity,
+			PricingUnit:     ir.PricingUnitSnapshot,
+			WeightGrams:     ir.WeightGrams,
+			WeightConfirmed: ir.WeightConfirmed,
+			ServedAt:        ir.ServedAt,
+			Notes:           ir.Notes,
+			Status:          ir.Status,
+			Modifiers:       mods,
 		})
 	}
 

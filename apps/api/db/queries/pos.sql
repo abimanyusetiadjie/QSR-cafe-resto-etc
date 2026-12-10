@@ -248,3 +248,38 @@ SET
     resolved_by_user_id = $3,
     resolved_at = NOW()
 WHERE outlet_id = $1 AND table_id = $2 AND status = 'OPEN';
+
+-- name: UpdateOrderItemWeight :one
+UPDATE order_items
+SET
+    weight_grams = $4,
+    weight_confirmed = TRUE,
+    line_total_idr = $5
+WHERE outlet_id = $1
+  AND order_id = $2
+  AND id = $3
+  AND status = 'ACTIVE'
+  AND pricing_unit_snapshot = 'PER_100G'
+RETURNING *;
+
+-- name: MarkOrderItemServed :one
+UPDATE order_items
+SET
+    served_at = CASE WHEN sqlc.arg(is_served)::boolean THEN COALESCE(served_at, NOW()) ELSE NULL END,
+    served_by_user_id = CASE WHEN sqlc.arg(is_served)::boolean THEN sqlc.narg(served_by_user_id)::uuid ELSE NULL END
+WHERE outlet_id = sqlc.arg(outlet_id)
+  AND order_id = sqlc.arg(order_id)
+  AND id = sqlc.arg(id)
+  AND status = 'ACTIVE'
+RETURNING *;
+
+-- name: MarkAllOrderItemsServed :many
+UPDATE order_items
+SET
+    served_at = COALESCE(served_at, NOW()),
+    served_by_user_id = COALESCE(served_by_user_id, sqlc.narg(served_by_user_id)::uuid)
+WHERE outlet_id = sqlc.arg(outlet_id)
+  AND order_id = sqlc.arg(order_id)
+  AND status = 'ACTIVE'
+  AND served_at IS NULL
+RETURNING *;

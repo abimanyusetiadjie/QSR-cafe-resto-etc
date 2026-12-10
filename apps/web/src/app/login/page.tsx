@@ -12,13 +12,20 @@ import {
   Receipt,
   Shield,
   Store,
+  Utensils,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ApiClientError, loginStaff } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";
 
-type StaffDestination = "/pos" | "/kds" | "/admin" | "/vendor" | "/superadmin";
+type StaffDestination =
+  | "/pos"
+  | "/waiter"
+  | "/kds"
+  | "/admin"
+  | "/vendor"
+  | "/superadmin";
 
 function StaffLoginForm() {
   const router = useRouter();
@@ -27,27 +34,31 @@ function StaffLoginForm() {
   const setSession = useAuthStore((s) => s.setSession);
 
   const initialDest: StaffDestination =
-    nextParam === "/kds"
-      ? "/kds"
-      : nextParam === "/admin"
-        ? "/admin"
-        : nextParam === "/vendor"
-          ? "/vendor"
-          : nextParam === "/superadmin"
-            ? "/superadmin"
-            : "/pos";
+    nextParam === "/waiter"
+      ? "/waiter"
+      : nextParam === "/kds"
+        ? "/kds"
+        : nextParam === "/admin"
+          ? "/admin"
+          : nextParam === "/vendor"
+            ? "/vendor"
+            : nextParam === "/superadmin"
+              ? "/superadmin"
+              : "/pos";
 
   const [destination, setDestination] = useState<StaffDestination>(initialDest);
   const [email, setEmail] = useState(
-    initialDest === "/kds"
-      ? "dapur@kedainusantara.id"
-      : initialDest === "/admin"
-        ? "owner-fc@kedainusantara.id"
-        : initialDest === "/vendor"
-          ? "vendor-bakmi@kedainusantara.id"
-          : initialDest === "/superadmin"
-            ? "superadmin@kedainusantara.id"
-            : "kasir@kedainusantara.id"
+    initialDest === "/waiter"
+      ? "pramusaji@saungnusantara.id"
+      : initialDest === "/kds"
+        ? "dapur-saung@kedainusantara.id"
+        : initialDest === "/admin"
+          ? "owner-fc@kedainusantara.id"
+          : initialDest === "/vendor"
+            ? "vendor-bakmi@kedainusantara.id"
+            : initialDest === "/superadmin"
+              ? "superadmin@kedainusantara.id"
+              : "kasir-saung@kedainusantara.id"
   );
   const [password, setPassword] = useState("password123");
   const [submitting, setSubmitting] = useState(false);
@@ -68,6 +79,8 @@ function StaffLoginForm() {
         router.push("/vendor");
       } else if (pair.user.role === "kitchen") {
         router.push("/kds");
+      } else if (pair.user.role === "waiter") {
+        router.push("/waiter");
       } else if (
         pair.user.role === "cashier" &&
         (destination === "/admin" || destination === "/vendor")
@@ -125,6 +138,7 @@ function StaffLoginForm() {
           {(
             [
               { id: "/pos", label: "POS Kasir", icon: Receipt },
+              { id: "/waiter", label: "Pramusaji", icon: Utensils },
               { id: "/kds", label: "KDS Dapur", icon: Monitor },
               { id: "/admin", label: "Admin", icon: BarChart3 },
               { id: "/vendor", label: "Tenant Booth", icon: Store },
@@ -204,13 +218,15 @@ function StaffLoginForm() {
               ? "Memverifikasi..."
               : destination === "/admin"
                 ? "Masuk ke Back-Office Admin"
-                : destination === "/vendor"
-                  ? "Masuk ke Portal Tenant Booth"
-                  : destination === "/superadmin"
-                    ? "Masuk ke Portal Superadmin SaaS"
-                    : destination === "/pos"
-                      ? "Masuk ke Terminal POS Kasir"
-                      : "Masuk ke Layar KDS Dapur"}
+                : destination === "/waiter"
+                  ? "Masuk ke Portal Pramusaji & Checker"
+                  : destination === "/vendor"
+                    ? "Masuk ke Portal Tenant Booth"
+                    : destination === "/superadmin"
+                      ? "Masuk ke Portal Superadmin SaaS"
+                      : destination === "/pos"
+                        ? "Masuk ke Terminal POS Kasir"
+                        : "Masuk ke Layar KDS Dapur"}
           </Button>
         </form>
 
@@ -240,6 +256,16 @@ function StaffLoginForm() {
                   label: "Kasir Open Bill (Saung)",
                   email: "kasir-saung@kedainusantara.id",
                   dest: "/pos" as const,
+                },
+                {
+                  label: "Pramusaji Saung (/waiter)",
+                  email: "pramusaji@saungnusantara.id",
+                  dest: "/waiter" as const,
+                },
+                {
+                  label: "Chef Dapur Saung (/kds)",
+                  email: "dapur-saung@kedainusantara.id",
+                  dest: "/kds" as const,
                 },
                 {
                   label: "Kasir Cafe (Kopi Senja)",

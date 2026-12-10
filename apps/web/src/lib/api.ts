@@ -5,6 +5,7 @@ import {
   createPrintAgentResultSchema,
   customerSummarySchema,
   diningTableSchema,
+  expediterOrderViewSchema,
   foodcourtLedgerReportSchema,
   foodcourtVendorSchema,
   kdsBoardResponseSchema,
@@ -51,6 +52,7 @@ import {
   type CreatePrintAgentResult,
   type CustomerSummary,
   type DiningTable,
+  type ExpediterOrderView,
   type FoodcourtLedgerReport,
   type FoodcourtVendor,
   type KDSBoardResponse,
@@ -321,6 +323,7 @@ export interface CreatePublicOrderPayload {
   items: Array<{
     product_id: string;
     quantity: number;
+    weight_grams?: number;
     modifier_ids: string[];
     notes: string;
   }>;
@@ -718,6 +721,8 @@ export interface CreatePOSOrderPayload {
   items: Array<{
     product_id: string;
     quantity: number;
+    weight_grams?: number;
+    weight_confirmed?: boolean;
     modifier_ids: string[];
     notes: string;
   }>;
@@ -1197,6 +1202,10 @@ export async function createAdminProduct(
     daily_stock: number;
     is_available: boolean;
     is_upsell_recommended?: boolean;
+    pricing_unit?: "PORTION" | "PER_100G";
+    default_weight_grams?: number;
+    min_weight_grams?: number;
+    weight_step_grams?: number;
   }
 ): Promise<unknown> {
   return requestValidated(
@@ -1228,6 +1237,10 @@ export async function updateAdminProduct(
     daily_stock: number;
     is_available: boolean;
     is_upsell_recommended?: boolean;
+    pricing_unit?: "PORTION" | "PER_100G";
+    default_weight_grams?: number;
+    min_weight_grams?: number;
+    weight_step_grams?: number;
   }
 ): Promise<unknown> {
   return requestValidated(
@@ -1560,7 +1573,7 @@ export async function createAdminStaff(
     full_name: string;
     email: string;
     password: string;
-    role: "owner" | "manager" | "cashier" | "kitchen" | "vendor";
+    role: "owner" | "manager" | "cashier" | "kitchen" | "vendor" | "waiter";
     assigned_station_id?: string | null;
     vendor_id?: string | null;
     manager_pin?: string;
@@ -1583,7 +1596,7 @@ export async function updateAdminStaff(
   accessToken: string,
   payload: {
     full_name: string;
-    role: "owner" | "manager" | "cashier" | "kitchen" | "vendor";
+    role: "owner" | "manager" | "cashier" | "kitchen" | "vendor" | "waiter";
     assigned_station_id?: string | null;
     vendor_id?: string | null;
     is_active: boolean;
@@ -1937,6 +1950,310 @@ export async function anonymizeAdminCustomer(
     {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+// =========================================================================
+// Saung & Lesehan Fase S2: Waiter Portal, Checker/Expediter, Weight & 1-Tap 86
+// =========================================================================
+
+export type OperationalScope = "pos" | "waiter" | "kds";
+
+export async function fetchScopedBootstrap(
+  outletId: string,
+  accessToken: string,
+  scope: "pos" | "waiter" = "waiter"
+): Promise<PublicBootstrap> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/bootstrap`,
+    publicBootstrapSchema,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function fetchScopedCatalog(
+  outletId: string,
+  accessToken: string,
+  scope: OperationalScope = "waiter"
+): Promise<PublicCatalog> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/catalog`,
+    publicCatalogSchema,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function quickToggleProduct86(
+  outletId: string,
+  productId: string,
+  accessToken: string,
+  payload: { is_available: boolean; restock_qty?: number },
+  scope: OperationalScope = "kds"
+): Promise<unknown> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/products/${encodeURIComponent(productId)}/availability`,
+    z.unknown(),
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchWaiterTables(
+  outletId: string,
+  accessToken: string
+): Promise<POSTableView[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/tables`,
+    z.array(posTableViewSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function openWaiterTableSession(
+  outletId: string,
+  tableId: string,
+  guestCount: number,
+  accessToken: string,
+  options?: { down_payment_idr?: number; guest_notes?: string }
+): Promise<TableSession> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/tables/${encodeURIComponent(tableId)}/open-session`,
+    tableSessionSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({
+        guest_count: guestCount,
+        down_payment_idr: options?.down_payment_idr ?? 0,
+        guest_notes: options?.guest_notes ?? "",
+      }),
+    }
+  );
+}
+
+export async function markWaiterTableClean(
+  outletId: string,
+  tableId: string,
+  accessToken: string
+): Promise<DiningTable> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/tables/${encodeURIComponent(tableId)}/mark-clean`,
+    diningTableSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function cancelWaiterTableSession(
+  outletId: string,
+  sessionId: string,
+  accessToken: string
+): Promise<TableSession> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/table-sessions/${encodeURIComponent(sessionId)}/cancel`,
+    tableSessionSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function moveWaiterTableSession(
+  outletId: string,
+  sessionId: string,
+  targetTableId: string,
+  accessToken: string
+): Promise<TableSession> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/table-sessions/${encodeURIComponent(sessionId)}/move`,
+    tableSessionSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ target_table_id: targetTableId }),
+    }
+  );
+}
+
+export async function updateWaiterTableDeposit(
+  outletId: string,
+  sessionId: string,
+  payload: { down_payment_idr: number; guest_notes?: string },
+  accessToken: string
+): Promise<TableSession> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/table-sessions/${encodeURIComponent(sessionId)}/deposit`,
+    tableSessionSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchWaiterTableCalls(
+  outletId: string,
+  accessToken: string
+): Promise<TableServiceCall[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/table-calls`,
+    z.array(tableServiceCallSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function resolveWaiterTableCall(
+  outletId: string,
+  callId: string,
+  accessToken: string
+): Promise<TableServiceCall> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/table-calls/${encodeURIComponent(callId)}/resolve`,
+    tableServiceCallSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export interface CreateWaiterOrderPayload {
+  table_id?: string | null;
+  table_session_id?: string | null;
+  customer_name?: string;
+  customer_phone?: string;
+  items: Array<{
+    product_id: string;
+    quantity: number;
+    weight_grams?: number;
+    weight_confirmed?: boolean;
+    modifier_ids: string[];
+    notes: string;
+  }>;
+}
+
+export async function createWaiterOrder(
+  outletId: string,
+  accessToken: string,
+  payload: CreateWaiterOrderPayload,
+  idempotencyKey: string
+): Promise<OrderDetail> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/orders`,
+    orderDetailSchema,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function printWaiterProforma(
+  outletId: string,
+  orderId: string,
+  accessToken: string
+): Promise<PrintProformaResult> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/orders/${encodeURIComponent(orderId)}/print-proforma`,
+    printProformaResultSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function printWaiterChecker(
+  outletId: string,
+  orderId: string,
+  accessToken: string,
+  batchNo = 0
+): Promise<{ queued: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/waiter/orders/${encodeURIComponent(orderId)}/print-checker`,
+    reprintResultSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ batch_no: batchNo }),
+    }
+  );
+}
+
+export async function fetchExpediterBoard(
+  outletId: string,
+  accessToken: string,
+  scope: "pos" | "waiter" = "waiter"
+): Promise<ExpediterOrderView[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/expediter`,
+    z.array(expediterOrderViewSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function toggleOrderItemServed(
+  outletId: string,
+  orderId: string,
+  itemId: string,
+  served: boolean,
+  accessToken: string,
+  scope: "pos" | "waiter" = "waiter"
+): Promise<OrderDetail> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(itemId)}/served`,
+    orderDetailSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ served }),
+    }
+  );
+}
+
+export async function markOrderAllItemsServed(
+  outletId: string,
+  orderId: string,
+  accessToken: string,
+  scope: "pos" | "waiter" = "waiter"
+): Promise<OrderDetail> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/orders/${encodeURIComponent(orderId)}/serve-all`,
+    orderDetailSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function updateOrderItemWeight(
+  outletId: string,
+  orderId: string,
+  itemId: string,
+  weightGrams: number,
+  accessToken: string,
+  scope: OperationalScope = "waiter"
+): Promise<OrderDetail> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/${scope}/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(itemId)}/weight`,
+    orderDetailSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ weight_grams: weightGrams }),
     }
   );
 }

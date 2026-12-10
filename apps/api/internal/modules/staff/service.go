@@ -39,7 +39,7 @@ type CreateStaffInput struct {
 	FullName          string     `json:"full_name" validate:"required,min=2,max=100"`
 	Email             string     `json:"email" validate:"required,email,max=150"`
 	Password          string     `json:"password" validate:"required,min=8,max=72"`
-	Role              string     `json:"role" validate:"required,oneof=owner manager cashier kitchen vendor"`
+	Role              string     `json:"role" validate:"required,oneof=owner manager cashier kitchen vendor waiter"`
 	AssignedStationID *uuid.UUID `json:"assigned_station_id"`
 	VendorID          *uuid.UUID `json:"vendor_id"`
 	ManagerPin        string     `json:"manager_pin" validate:"max=6"`
@@ -48,7 +48,7 @@ type CreateStaffInput struct {
 // UpdateStaffInput modifies an existing staff account, password, or 6-digit manager PIN.
 type UpdateStaffInput struct {
 	FullName          string     `json:"full_name" validate:"required,min=2,max=100"`
-	Role              string     `json:"role" validate:"required,oneof=owner manager cashier kitchen vendor"`
+	Role              string     `json:"role" validate:"required,oneof=owner manager cashier kitchen vendor waiter"`
 	AssignedStationID *uuid.UUID `json:"assigned_station_id"`
 	VendorID          *uuid.UUID `json:"vendor_id"`
 	IsActive          bool       `json:"is_active"`

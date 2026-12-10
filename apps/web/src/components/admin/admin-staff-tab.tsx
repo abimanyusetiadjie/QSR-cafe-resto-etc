@@ -25,7 +25,7 @@ interface AdminStaffTabProps {
   onToast: (msg: string) => void;
 }
 
-type StaffRoleOption = "owner" | "manager" | "cashier" | "kitchen" | "vendor";
+type StaffRoleOption = "owner" | "manager" | "cashier" | "kitchen" | "vendor" | "waiter";
 
 export function AdminStaffTab({
   outletId,
@@ -106,7 +106,8 @@ export function AdminStaffTab({
       member.role === "owner" ||
       member.role === "manager" ||
       member.role === "kitchen" ||
-      member.role === "vendor"
+      member.role === "vendor" ||
+      member.role === "waiter"
         ? member.role
         : "cashier";
     setEditRole(validRole);
@@ -218,6 +219,7 @@ export function AdminStaffTab({
               className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-bold text-zinc-900"
             >
               <option value="cashier">Kasir (POS)</option>
+              <option value="waiter">Pramusaji / Runner (/waiter)</option>
               <option value="kitchen">Dapur (KDS)</option>
               <option value="manager">Manager (Admin + PIN)</option>
               {vendors.length > 0 ? (
@@ -385,6 +387,7 @@ export function AdminStaffTab({
                           className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
                         >
                           <option value="cashier">Kasir</option>
+                          <option value="waiter">Pramusaji (/waiter)</option>
                           <option value="kitchen">Dapur</option>
                           <option value="manager">Manager</option>
                           {vendors.length > 0 ? (

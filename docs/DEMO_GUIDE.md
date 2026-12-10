@@ -136,3 +136,16 @@ Seluruh akun staf demo menggunakan:
    - Buka banner **Tagihan Berjalan** → lihat status dapur live tiap stasiun, potongan **DP Reservasi**, label **PBJT 10%**, lalu klik **Bayar QRIS dari Saung** (atau cetak **Nota Sementara** & **Checker Slip** dari `/pos`).
 3. **Settlement Kasir & Siklus Housekeeping Saung (`/pos`):**
    - Klik **Bayar** di kartu saung → pastikan centang **Potong DP Reservasi Saung** aktif (pajak PBJT tetap utuh!) + uji input diskon akhir → begitu lunas, status saung otomatis menjadi **PERLU BERSIH** (`NEEDS_CLEANING`) → klik **Tandai Sudah Bersih** untuk menerima rombongan berikutnya.
+
+### Skenario 10: Saung Operations Pro Fase S2 — Portal Pramusaji (`/waiter`), Checker per Item, Ikan Timbangan `PER_100G` & 1-Tap `86`
+1. **Login Pramusaji Mobile (`/waiter`):**
+   - Masuk di `/login?next=/waiter` dengan akun **`pramusaji@saungnusantara.id`** / `password123` (role `waiter` — terisolasi penuh, tidak bisa membuka `/pos`).
+   - Buka tab **Saung** → filter zona `SAUNG KOLAM` → klik **Buka Sesi Saung** pada `Saung S-02` (6 tamu, DP `Rp 50.000`, catat PIN 4-digit).
+2. **Pesan Ikan Timbangan (`PER_100G`):**
+   - Buka HP tamu `/o/saung-nusantara?table_token=qr-saung-s02` → ketuk **Gurame Bakar Madu (Timbangan)** (`Rp 18.000 / 100g`) → pilih estimasi `600g (6 ons)` → masukkan PIN sesi & kirim pesanan.
+   - Buka **KDS Dapur Saung** (`/kds`, login `dapur-saung@kedainusantara.id`) → kartu tiket menampilkan `600g (6 ons) • ESTIMASI` → klik **Input Timbangan** → masukkan berat aktual kolam **`725` gram** → subtotal & pajak `PBJT 10%` otomatis terhitung ulang secara eksak!
+3. **Captain Order dari Pramusaji + Checker per Item:**
+   - Di `/waiter`, buka tab **Order**, pilih `Saung S-02`, tambahkan **Udang Galah Bakar Jimbaran (Timbangan)** `350g` (centang *Berat aktual sudah ditimbang*) → klik **Kirim ke Dapur**.
+   - Pindah ke tab **Checker** → centang kotak besar tiap item yang sudah diantar ke saung (atau klik **Tandai Semua Sudah Diantar**) → cek **Tagihan Meja** di HP tamu untuk melihat badge hijau **`✓ Sudah Diantar`** & berat aktual terkonfirmasi.
+4. **1-Tap `86 / Habis` dari KDS & Waiter:**
+   - Di header `/kds`, klik **Stok 86** (atau di `/waiter` tab **Bel & 86**) → ketuk **TERSEDIA (Set 86)** pada *Udang Galah Bakar Jimbaran* → menu langsung berstatus **`86 HABIS`** dan diblokir (`409 OUT_OF_STOCK`) di HP tamu, POS, & `/waiter`. Ketuk lagi untuk mengaktifkan kembali.

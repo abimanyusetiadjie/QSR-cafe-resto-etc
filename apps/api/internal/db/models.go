@@ -204,6 +204,10 @@ type OrderItem struct {
 	VoidedAt            *time.Time `json:"voided_at"`
 	CreatedAt           time.Time  `json:"created_at"`
 	ServedAt            *time.Time `json:"served_at"`
+	PricingUnitSnapshot string     `json:"pricing_unit_snapshot"`
+	WeightGrams         int32      `json:"weight_grams"`
+	WeightConfirmed     bool       `json:"weight_confirmed"`
+	ServedByUserID      *uuid.UUID `json:"served_by_user_id"`
 }
 
 type OrderItemModifier struct {
@@ -365,6 +369,10 @@ type Product struct {
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
 	CostIdr             int64      `json:"cost_idr"`
+	PricingUnit         string     `json:"pricing_unit"`
+	DefaultWeightGrams  int32      `json:"default_weight_grams"`
+	MinWeightGrams      int32      `json:"min_weight_grams"`
+	WeightStepGrams     int32      `json:"weight_step_grams"`
 }
 
 type ProductModifierGroup struct {

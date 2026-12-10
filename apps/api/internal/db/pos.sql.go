@@ -446,7 +446,7 @@ func (q *Queries) GetOrderByOfflineClientID(ctx context.Context, arg GetOrderByO
 }
 
 const getOrderItemByIDAndOrder = `-- name: GetOrderItemByIDAndOrder :one
-SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at FROM order_items
+SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id FROM order_items
 WHERE outlet_id = $1 AND order_id = $2 AND id = $3
 LIMIT 1
 `
@@ -478,6 +478,10 @@ func (q *Queries) GetOrderItemByIDAndOrder(ctx context.Context, arg GetOrderItem
 		&i.VoidedAt,
 		&i.CreatedAt,
 		&i.ServedAt,
+		&i.PricingUnitSnapshot,
+		&i.WeightGrams,
+		&i.WeightConfirmed,
+		&i.ServedByUserID,
 	)
 	return i, err
 }
@@ -958,6 +962,121 @@ func (q *Queries) ListVoidAuditsByOutlet(ctx context.Context, outletID uuid.UUID
 	return items, nil
 }
 
+const markAllOrderItemsServed = `-- name: MarkAllOrderItemsServed :many
+UPDATE order_items
+SET
+    served_at = COALESCE(served_at, NOW()),
+    served_by_user_id = COALESCE(served_by_user_id, $1::uuid)
+WHERE outlet_id = $2
+  AND order_id = $3
+  AND status = 'ACTIVE'
+  AND served_at IS NULL
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id
+`
+
+type MarkAllOrderItemsServedParams struct {
+	ServedByUserID *uuid.UUID `json:"served_by_user_id"`
+	OutletID       uuid.UUID  `json:"outlet_id"`
+	OrderID        uuid.UUID  `json:"order_id"`
+}
+
+func (q *Queries) MarkAllOrderItemsServed(ctx context.Context, arg MarkAllOrderItemsServedParams) ([]OrderItem, error) {
+	rows, err := q.db.Query(ctx, markAllOrderItemsServed, arg.ServedByUserID, arg.OutletID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderItem{}
+	for rows.Next() {
+		var i OrderItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.OutletID,
+			&i.OrderID,
+			&i.ProductID,
+			&i.StationID,
+			&i.VendorID,
+			&i.BatchNo,
+			&i.ProductNameSnapshot,
+			&i.UnitPriceIdr,
+			&i.ModifierTotalIdr,
+			&i.Quantity,
+			&i.LineTotalIdr,
+			&i.Notes,
+			&i.Status,
+			&i.VoidedAt,
+			&i.CreatedAt,
+			&i.ServedAt,
+			&i.PricingUnitSnapshot,
+			&i.WeightGrams,
+			&i.WeightConfirmed,
+			&i.ServedByUserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markOrderItemServed = `-- name: MarkOrderItemServed :one
+UPDATE order_items
+SET
+    served_at = CASE WHEN $1::boolean THEN COALESCE(served_at, NOW()) ELSE NULL END,
+    served_by_user_id = CASE WHEN $1::boolean THEN $2::uuid ELSE NULL END
+WHERE outlet_id = $3
+  AND order_id = $4
+  AND id = $5
+  AND status = 'ACTIVE'
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id
+`
+
+type MarkOrderItemServedParams struct {
+	IsServed       bool       `json:"is_served"`
+	ServedByUserID *uuid.UUID `json:"served_by_user_id"`
+	OutletID       uuid.UUID  `json:"outlet_id"`
+	OrderID        uuid.UUID  `json:"order_id"`
+	ID             uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) MarkOrderItemServed(ctx context.Context, arg MarkOrderItemServedParams) (OrderItem, error) {
+	row := q.db.QueryRow(ctx, markOrderItemServed,
+		arg.IsServed,
+		arg.ServedByUserID,
+		arg.OutletID,
+		arg.OrderID,
+		arg.ID,
+	)
+	var i OrderItem
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.OrderID,
+		&i.ProductID,
+		&i.StationID,
+		&i.VendorID,
+		&i.BatchNo,
+		&i.ProductNameSnapshot,
+		&i.UnitPriceIdr,
+		&i.ModifierTotalIdr,
+		&i.Quantity,
+		&i.LineTotalIdr,
+		&i.Notes,
+		&i.Status,
+		&i.VoidedAt,
+		&i.CreatedAt,
+		&i.ServedAt,
+		&i.PricingUnitSnapshot,
+		&i.WeightGrams,
+		&i.WeightConfirmed,
+		&i.ServedByUserID,
+	)
+	return i, err
+}
+
 const markTableSessionMerged = `-- name: MarkTableSessionMerged :one
 UPDATE table_sessions
 SET
@@ -1257,6 +1376,63 @@ func (q *Queries) SetDiningTableCleaningStatus(ctx context.Context, arg SetDinin
 	return i, err
 }
 
+const updateOrderItemWeight = `-- name: UpdateOrderItemWeight :one
+UPDATE order_items
+SET
+    weight_grams = $4,
+    weight_confirmed = TRUE,
+    line_total_idr = $5
+WHERE outlet_id = $1
+  AND order_id = $2
+  AND id = $3
+  AND status = 'ACTIVE'
+  AND pricing_unit_snapshot = 'PER_100G'
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id
+`
+
+type UpdateOrderItemWeightParams struct {
+	OutletID     uuid.UUID `json:"outlet_id"`
+	OrderID      uuid.UUID `json:"order_id"`
+	ID           uuid.UUID `json:"id"`
+	WeightGrams  int32     `json:"weight_grams"`
+	LineTotalIdr int64     `json:"line_total_idr"`
+}
+
+func (q *Queries) UpdateOrderItemWeight(ctx context.Context, arg UpdateOrderItemWeightParams) (OrderItem, error) {
+	row := q.db.QueryRow(ctx, updateOrderItemWeight,
+		arg.OutletID,
+		arg.OrderID,
+		arg.ID,
+		arg.WeightGrams,
+		arg.LineTotalIdr,
+	)
+	var i OrderItem
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.OrderID,
+		&i.ProductID,
+		&i.StationID,
+		&i.VendorID,
+		&i.BatchNo,
+		&i.ProductNameSnapshot,
+		&i.UnitPriceIdr,
+		&i.ModifierTotalIdr,
+		&i.Quantity,
+		&i.LineTotalIdr,
+		&i.Notes,
+		&i.Status,
+		&i.VoidedAt,
+		&i.CreatedAt,
+		&i.ServedAt,
+		&i.PricingUnitSnapshot,
+		&i.WeightGrams,
+		&i.WeightConfirmed,
+		&i.ServedByUserID,
+	)
+	return i, err
+}
+
 const updateOrderTotals = `-- name: UpdateOrderTotals :one
 UPDATE orders
 SET
@@ -1398,7 +1574,7 @@ const voidAllActiveOrderItems = `-- name: VoidAllActiveOrderItems :many
 UPDATE order_items
 SET status = 'VOIDED', voided_at = NOW()
 WHERE outlet_id = $1 AND order_id = $2 AND status = 'ACTIVE'
-RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id
 `
 
 type VoidAllActiveOrderItemsParams struct {
@@ -1433,6 +1609,10 @@ func (q *Queries) VoidAllActiveOrderItems(ctx context.Context, arg VoidAllActive
 			&i.VoidedAt,
 			&i.CreatedAt,
 			&i.ServedAt,
+			&i.PricingUnitSnapshot,
+			&i.WeightGrams,
+			&i.WeightConfirmed,
+			&i.ServedByUserID,
 		); err != nil {
 			return nil, err
 		}
@@ -1448,7 +1628,7 @@ const voidOrderItemByID = `-- name: VoidOrderItemByID :one
 UPDATE order_items
 SET status = 'VOIDED', voided_at = NOW()
 WHERE outlet_id = $1 AND order_id = $2 AND id = $3 AND status = 'ACTIVE'
-RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at, pricing_unit_snapshot, weight_grams, weight_confirmed, served_by_user_id
 `
 
 type VoidOrderItemByIDParams struct {
@@ -1478,6 +1658,10 @@ func (q *Queries) VoidOrderItemByID(ctx context.Context, arg VoidOrderItemByIDPa
 		&i.VoidedAt,
 		&i.CreatedAt,
 		&i.ServedAt,
+		&i.PricingUnitSnapshot,
+		&i.WeightGrams,
+		&i.WeightConfirmed,
+		&i.ServedByUserID,
 	)
 	return i, err
 }

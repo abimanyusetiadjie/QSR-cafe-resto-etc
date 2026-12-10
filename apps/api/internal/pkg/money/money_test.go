@@ -109,3 +109,42 @@ func TestCalculateCommission_Invariant(t *testing.T) {
 		}
 	}
 }
+
+func TestCalculateWeightedUnitPriceIDR(t *testing.T) {
+	cases := []struct {
+		name      string
+		per100g   int64
+		grams     int32
+		wantIDR   int64
+	}{
+		{"Gurame 18k/100g x 600g", 18000, 600, 108000},
+		{"Gurame 18k/100g x 725g", 18000, 725, 130500},
+		{"Half-up rounding 18555/100g x 10g", 18555, 10, 1856}, // 1855.5 -> 1856
+		{"Udang 28k/100g x 350g", 28000, 350, 98000},
+		{"Zero grams", 18000, 0, 0},
+		{"Zero price", 0, 600, 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := CalculateWeightedUnitPriceIDR(tc.per100g, tc.grams)
+			if got != tc.wantIDR {
+				t.Fatalf("CalculateWeightedUnitPriceIDR(%d, %d) = %d, want %d", tc.per100g, tc.grams, got, tc.wantIDR)
+			}
+		})
+	}
+}
+
+func TestCalculateItemLineTotalIDR(t *testing.T) {
+	// Weighted: 18,000/100g * 700g = 126,000 + 5,000 modifier = 131,000 * 2 = 262,000
+	gotWeighted := CalculateItemLineTotalIDR("PER_100G", 18000, 5000, 2, 700)
+	if gotWeighted != 262000 {
+		t.Fatalf("weighted line total = %d, want 262000", gotWeighted)
+	}
+
+	// Portion: (45,000 + 3,000) * 3 = 144,000
+	gotPortion := CalculateItemLineTotalIDR("PORTION", 45000, 3000, 3, 0)
+	if gotPortion != 144000 {
+		t.Fatalf("portion line total = %d, want 144000", gotPortion)
+	}
+}

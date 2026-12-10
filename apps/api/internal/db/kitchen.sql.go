@@ -312,7 +312,8 @@ func (q *Queries) ListActiveKitchenTicketsByStation(ctx context.Context, arg Lis
 
 const listKitchenTicketItemsByTicketIDs = `-- name: ListKitchenTicketItemsByTicketIDs :many
 SELECT kti.kitchen_ticket_id, oi.id AS order_item_id, oi.product_id, oi.product_name_snapshot,
-       oi.quantity, oi.notes, oi.status
+       oi.quantity, oi.notes, oi.status,
+       oi.pricing_unit_snapshot, oi.weight_grams, oi.weight_confirmed, oi.served_at
 FROM kitchen_ticket_items kti
 INNER JOIN order_items oi ON oi.id = kti.order_item_id
 WHERE kti.outlet_id = $1
@@ -326,13 +327,17 @@ type ListKitchenTicketItemsByTicketIDsParams struct {
 }
 
 type ListKitchenTicketItemsByTicketIDsRow struct {
-	KitchenTicketID     uuid.UUID `json:"kitchen_ticket_id"`
-	OrderItemID         uuid.UUID `json:"order_item_id"`
-	ProductID           uuid.UUID `json:"product_id"`
-	ProductNameSnapshot string    `json:"product_name_snapshot"`
-	Quantity            int32     `json:"quantity"`
-	Notes               string    `json:"notes"`
-	Status              string    `json:"status"`
+	KitchenTicketID     uuid.UUID  `json:"kitchen_ticket_id"`
+	OrderItemID         uuid.UUID  `json:"order_item_id"`
+	ProductID           uuid.UUID  `json:"product_id"`
+	ProductNameSnapshot string     `json:"product_name_snapshot"`
+	Quantity            int32      `json:"quantity"`
+	Notes               string     `json:"notes"`
+	Status              string     `json:"status"`
+	PricingUnitSnapshot string     `json:"pricing_unit_snapshot"`
+	WeightGrams         int32      `json:"weight_grams"`
+	WeightConfirmed     bool       `json:"weight_confirmed"`
+	ServedAt            *time.Time `json:"served_at"`
 }
 
 func (q *Queries) ListKitchenTicketItemsByTicketIDs(ctx context.Context, arg ListKitchenTicketItemsByTicketIDsParams) ([]ListKitchenTicketItemsByTicketIDsRow, error) {
@@ -352,6 +357,10 @@ func (q *Queries) ListKitchenTicketItemsByTicketIDs(ctx context.Context, arg Lis
 			&i.Quantity,
 			&i.Notes,
 			&i.Status,
+			&i.PricingUnitSnapshot,
+			&i.WeightGrams,
+			&i.WeightConfirmed,
+			&i.ServedAt,
 		); err != nil {
 			return nil, err
 		}

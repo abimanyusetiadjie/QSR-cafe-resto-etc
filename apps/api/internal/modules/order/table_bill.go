@@ -204,12 +204,17 @@ func (s *Service) GetPublicTableBill(ctx context.Context, slug, tableToken, sess
 				ID:               it.ID,
 				ProductID:        it.ProductID,
 				ProductName:      it.ProductNameSnapshot,
+				BatchNo:          it.BatchNo,
+				PricingUnit:      it.PricingUnitSnapshot,
+				WeightGrams:      it.WeightGrams,
+				WeightConfirmed:  it.WeightConfirmed,
 				UnitPriceIDR:     it.UnitPriceIdr,
 				ModifierTotalIDR: it.ModifierTotalIdr,
 				Quantity:         it.Quantity,
 				LineTotalIDR:     it.LineTotalIdr,
 				Notes:            it.Notes,
 				Status:           it.Status,
+				ServedAt:         it.ServedAt,
 				Modifiers:        mList,
 			})
 			view.TotalItemsCount += it.Quantity

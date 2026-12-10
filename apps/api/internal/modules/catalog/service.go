@@ -16,6 +16,7 @@ import (
 
 	"qsr-o2o/api/internal/db"
 	"qsr-o2o/api/internal/pkg/response"
+	"qsr-o2o/api/internal/ws"
 )
 
 const catalogCacheTTL = 2 * time.Minute
@@ -58,6 +59,10 @@ type ProductView struct {
 	IsAvailable         bool                `json:"is_available"`
 	IsUpsellRecommended bool                `json:"is_upsell_recommended"`
 	SortOrder           int32               `json:"sort_order"`
+	PricingUnit         string              `json:"pricing_unit"`
+	DefaultWeightGrams  int32               `json:"default_weight_grams"`
+	MinWeightGrams      int32               `json:"min_weight_grams"`
+	WeightStepGrams     int32               `json:"weight_step_grams"`
 	ModifierGroups      []ModifierGroupView `json:"modifier_groups"`
 }
 
@@ -110,6 +115,10 @@ type CreateProductInput struct {
 	IsAvailable         bool       `json:"is_available"`
 	IsUpsellRecommended bool       `json:"is_upsell_recommended"`
 	SortOrder           int32      `json:"sort_order"`
+	PricingUnit         string     `json:"pricing_unit" validate:"omitempty,oneof=PORTION PER_100G"`
+	DefaultWeightGrams  int32      `json:"default_weight_grams" validate:"gte=0,lte=20000"`
+	MinWeightGrams      int32      `json:"min_weight_grams" validate:"gte=0,lte=20000"`
+	WeightStepGrams     int32      `json:"weight_step_grams" validate:"gte=0,lte=5000"`
 }
 
 // UpdateStockInput allows managers/owners to toggle stock quickly.
@@ -119,16 +128,28 @@ type UpdateStockInput struct {
 	IsAvailable bool  `json:"is_available"`
 }
 
+// QuickToggleAvailabilityInput is the 1-tap "86 / Habis" payload for KDS, Waiter, and POS.
+type QuickToggleAvailabilityInput struct {
+	IsAvailable bool  `json:"is_available"`
+	RestockQty  int32 `json:"restock_qty" validate:"gte=0,lte=9999"`
+}
+
 // Service manages menu catalogs and Redis caching.
 type Service struct {
 	queries db.Querier
 	redis   *redis.Client
+	hub     *ws.Hub
 	log     *slog.Logger
 }
 
 // NewService creates a catalog Service.
 func NewService(queries db.Querier, rdb *redis.Client, log *slog.Logger) *Service {
 	return &Service{queries: queries, redis: rdb, log: log}
+}
+
+// SetHub attaches the WebSocket Hub so 1-tap 86 stock toggles broadcast live across POS, KDS, and Waiter.
+func (s *Service) SetHub(hub *ws.Hub) {
+	s.hub = hub
 }
 
 func cacheKey(outletID uuid.UUID) string {
@@ -321,6 +342,10 @@ func (s *Service) GetPublicCatalog(ctx context.Context, outletID uuid.UUID) (*Pu
 			IsAvailable:         p.IsAvailable,
 			IsUpsellRecommended: p.IsUpsellRecommended,
 			SortOrder:           p.SortOrder,
+			PricingUnit:         p.PricingUnit,
+			DefaultWeightGrams:  p.DefaultWeightGrams,
+			MinWeightGrams:      p.MinWeightGrams,
+			WeightStepGrams:     p.WeightStepGrams,
 			ModifierGroups:      pGroups,
 		}
 		prodViews = append(prodViews, pv)
@@ -375,7 +400,69 @@ func (s *Service) UpdateProductStock(ctx context.Context, outletID, productID uu
 		return db.Product{}, fmt.Errorf("catalog.UpdateProductStock: %w", err)
 	}
 	s.InvalidateCache(ctx, outletID)
+	s.broadcastAvailabilityUpdate(outletID, row)
 	return row, nil
+}
+
+// QuickToggleAvailability implements 1-tap "86 / Habis" from KDS, Waiter, or POS.
+func (s *Service) QuickToggleAvailability(
+	ctx context.Context,
+	outletID, productID uuid.UUID,
+	in QuickToggleAvailabilityInput,
+) (db.Product, error) {
+	row, err := s.queries.QuickToggleProductAvailability(ctx, db.QuickToggleProductAvailabilityParams{
+		OutletID:    outletID,
+		ID:          productID,
+		IsAvailable: in.IsAvailable,
+		RestockQty:  in.RestockQty,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return db.Product{}, response.NewAppError(http.StatusNotFound, "NOT_FOUND", "Produk tidak ditemukan.", nil, err)
+		}
+		return db.Product{}, fmt.Errorf("catalog.QuickToggleAvailability: %w", err)
+	}
+	s.InvalidateCache(ctx, outletID)
+	s.broadcastAvailabilityUpdate(outletID, row)
+	return row, nil
+}
+
+func (s *Service) broadcastAvailabilityUpdate(outletID uuid.UUID, prod db.Product) {
+	if s.hub == nil {
+		return
+	}
+	s.hub.BroadcastOutlet(outletID, nil, ws.Event{
+		Type:      ws.EventMenuAvailabilityUpdated,
+		OutletID:  outletID,
+		Timestamp: time.Now().UTC(),
+		Payload: map[string]any{
+			"product_id":   prod.ID,
+			"product_name": prod.Name,
+			"is_available": prod.IsAvailable,
+			"track_stock":  prod.TrackStock,
+			"daily_stock":  prod.DailyStock,
+		},
+	})
+}
+
+func normalizePricingUnitFields(in CreateProductInput) (string, int32, int32, int32) {
+	unit := strings.ToUpper(strings.TrimSpace(in.PricingUnit))
+	if unit != "PER_100G" {
+		return "PORTION", 0, 0, 100
+	}
+	step := in.WeightStepGrams
+	if step <= 0 {
+		step = 50
+	}
+	minW := in.MinWeightGrams
+	if minW <= 0 {
+		minW = 200
+	}
+	defW := in.DefaultWeightGrams
+	if defW < minW {
+		defW = minW
+	}
+	return "PER_100G", defW, minW, step
 }
 
 // CreateCategory inserts a new category for outletID and invalidates catalog cache.
@@ -395,6 +482,7 @@ func (s *Service) CreateCategory(ctx context.Context, outletID uuid.UUID, in Cre
 
 // CreateProduct inserts a new product for outletID and invalidates catalog cache.
 func (s *Service) CreateProduct(ctx context.Context, outletID uuid.UUID, in CreateProductInput) (db.Product, error) {
+	pricingUnit, defW, minW, stepW := normalizePricingUnitFields(in)
 	row, err := s.queries.CreateProduct(ctx, db.CreateProductParams{
 		OutletID:            outletID,
 		CategoryID:          in.CategoryID,
@@ -411,6 +499,10 @@ func (s *Service) CreateProduct(ctx context.Context, outletID uuid.UUID, in Crea
 		IsAvailable:         in.IsAvailable,
 		IsUpsellRecommended: in.IsUpsellRecommended,
 		SortOrder:           in.SortOrder,
+		PricingUnit:         pricingUnit,
+		DefaultWeightGrams:  defW,
+		MinWeightGrams:      minW,
+		WeightStepGrams:     stepW,
 	})
 	if err != nil {
 		return db.Product{}, fmt.Errorf("catalog.CreateProduct: %w", err)
@@ -421,6 +513,7 @@ func (s *Service) CreateProduct(ctx context.Context, outletID uuid.UUID, in Crea
 
 // UpdateProduct updates product details for outletID and invalidates catalog cache.
 func (s *Service) UpdateProduct(ctx context.Context, outletID, productID uuid.UUID, in CreateProductInput) (db.Product, error) {
+	pricingUnit, defW, minW, stepW := normalizePricingUnitFields(in)
 	row, err := s.queries.UpdateProductDetails(ctx, db.UpdateProductDetailsParams{
 		OutletID:            outletID,
 		ID:                  productID,
@@ -438,6 +531,10 @@ func (s *Service) UpdateProduct(ctx context.Context, outletID, productID uuid.UU
 		IsAvailable:         in.IsAvailable,
 		IsUpsellRecommended: in.IsUpsellRecommended,
 		SortOrder:           in.SortOrder,
+		PricingUnit:         pricingUnit,
+		DefaultWeightGrams:  defW,
+		MinWeightGrams:      minW,
+		WeightStepGrams:     stepW,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

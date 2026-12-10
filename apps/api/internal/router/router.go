@@ -225,15 +225,46 @@ func New(deps Dependencies) http.Handler {
 					pos.Post("/orders/{order_id}/reprint", deps.OrderHandler.ReprintPOSOrder)
 					pos.Post("/orders/{order_id}/print-proforma", deps.OrderHandler.PrintProformaBill)
 					pos.Post("/orders/{order_id}/print-checker", deps.OrderHandler.PrintCheckerSlip)
+					pos.Get("/expediter", deps.OrderHandler.ListExpediterBoard)
+					pos.Patch("/orders/{order_id}/items/{item_id}/served", deps.OrderHandler.ToggleOrderItemServed)
+					pos.Post("/orders/{order_id}/serve-all", deps.OrderHandler.MarkOrderAllItemsServed)
+					pos.Patch("/orders/{order_id}/items/{item_id}/weight", deps.OrderHandler.UpdateOrderItemWeight)
+					pos.Patch("/products/{product_id}/availability", deps.CatalogHandler.QuickToggleAvailability)
+				})
+
+				// Dedicated Mobile Waiter / Runner & Checker Portal (no cash drawer, shifts, or void access)
+				or.Route("/waiter", func(wr chi.Router) {
+					wr.Use(middleware.RequireRoles(deps.Log, "superadmin", "owner", "manager", "cashier", "waiter"))
+					wr.Get("/bootstrap", deps.OutletHandler.POSBootstrap)
+					wr.Get("/catalog", deps.CatalogHandler.POSCatalog)
+					wr.Patch("/products/{product_id}/availability", deps.CatalogHandler.QuickToggleAvailability)
+					wr.Get("/tables", deps.OrderHandler.ListPOSTables)
+					wr.Post("/tables/{table_id}/open-session", deps.OrderHandler.OpenTableSession)
+					wr.Post("/tables/{table_id}/mark-clean", deps.OrderHandler.MarkTableClean)
+					wr.Post("/table-sessions/{session_id}/move", deps.OrderHandler.MoveTableSession)
+					wr.Post("/table-sessions/{session_id}/cancel", deps.OrderHandler.CancelTableSession)
+					wr.Patch("/table-sessions/{session_id}/deposit", deps.OrderHandler.UpdateTableSessionDeposit)
+					wr.Get("/table-calls", deps.OrderHandler.ListOpenTableCalls)
+					wr.Post("/table-calls/{call_id}/resolve", deps.OrderHandler.ResolveTableCall)
+					wr.Post("/orders", deps.OrderHandler.CreateWaiterOrder)
+					wr.Post("/orders/{order_id}/print-proforma", deps.OrderHandler.PrintProformaBill)
+					wr.Post("/orders/{order_id}/print-checker", deps.OrderHandler.PrintCheckerSlip)
+					wr.Get("/expediter", deps.OrderHandler.ListExpediterBoard)
+					wr.Patch("/orders/{order_id}/items/{item_id}/served", deps.OrderHandler.ToggleOrderItemServed)
+					wr.Post("/orders/{order_id}/serve-all", deps.OrderHandler.MarkOrderAllItemsServed)
+					wr.Patch("/orders/{order_id}/items/{item_id}/weight", deps.OrderHandler.UpdateOrderItemWeight)
 				})
 
 				// KDS & Queue TV
 				if deps.KitchenHandler != nil {
 					or.Route("/kds", func(kds chi.Router) {
-						kds.Use(middleware.RequireRoles(deps.Log, "superadmin", "owner", "manager", "cashier", "kitchen"))
+						kds.Use(middleware.RequireRoles(deps.Log, "superadmin", "owner", "manager", "cashier", "kitchen", "waiter"))
 						kds.Get("/tickets", deps.KitchenHandler.ListTickets)
 						kds.Patch("/tickets/{ticket_id}/status", deps.KitchenHandler.UpdateTicketStatus)
 						kds.Get("/queue-display", deps.KitchenHandler.QueueDisplay)
+						kds.Get("/catalog", deps.CatalogHandler.POSCatalog)
+						kds.Patch("/products/{product_id}/availability", deps.CatalogHandler.QuickToggleAvailability)
+						kds.Patch("/orders/{order_id}/items/{item_id}/weight", deps.OrderHandler.UpdateOrderItemWeight)
 					})
 				}
 

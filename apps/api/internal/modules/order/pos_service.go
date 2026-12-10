@@ -1982,6 +1982,8 @@ func (s *Service) ListVoidAudits(ctx context.Context, outletID uuid.UUID) ([]db.
 type preparedCheckoutItem struct {
 	product          db.Product
 	quantity         int32
+	weightGrams      int32
+	weightConfirmed  bool
 	notes            string
 	modifierTotalIDR int64
 	lineTotalIDR     int64
@@ -2071,12 +2073,18 @@ func prepareAndDecrementItemsTx(
 			selectedMods = append(selectedMods, mr)
 		}
 
-		lineTotal := (prod.PriceIdr + modDeltaSum) * int64(item.Quantity)
+		weightGrams, weightConfirmed, wErr := resolveItemWeight(prod, item, true)
+		if wErr != nil {
+			return nil, 0, false, wErr
+		}
+		lineTotal := money.CalculateItemLineTotalIDR(prod.PricingUnit, prod.PriceIdr, modDeltaSum, item.Quantity, weightGrams)
 		subtotalIDR += lineTotal
 
 		prepared = append(prepared, preparedCheckoutItem{
 			product:          prod,
 			quantity:         item.Quantity,
+			weightGrams:      weightGrams,
+			weightConfirmed:  weightConfirmed,
 			notes:            strings.TrimSpace(item.Notes),
 			modifierTotalIDR: modDeltaSum,
 			lineTotalIDR:     lineTotal,
@@ -2134,6 +2142,9 @@ func insertPreparedItemsTx(
 			Quantity:            pi.quantity,
 			LineTotalIdr:        pi.lineTotalIDR,
 			Notes:               pi.notes,
+			PricingUnitSnapshot: pi.product.PricingUnit,
+			WeightGrams:         pi.weightGrams,
+			WeightConfirmed:     pi.weightConfirmed,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("create order item: %w", err)
@@ -2368,12 +2379,17 @@ func (s *Service) loadOrderDetail(
 			ID:               it.ID,
 			ProductID:        it.ProductID,
 			ProductName:      it.ProductNameSnapshot,
+			BatchNo:          it.BatchNo,
+			PricingUnit:      it.PricingUnitSnapshot,
+			WeightGrams:      it.WeightGrams,
+			WeightConfirmed:  it.WeightConfirmed,
 			UnitPriceIDR:     it.UnitPriceIdr,
 			ModifierTotalIDR: it.ModifierTotalIdr,
 			Quantity:         it.Quantity,
 			LineTotalIDR:     it.LineTotalIdr,
 			Notes:            it.Notes,
 			Status:           it.Status,
+			ServedAt:         it.ServedAt,
 			Modifiers:        mList,
 		})
 	}

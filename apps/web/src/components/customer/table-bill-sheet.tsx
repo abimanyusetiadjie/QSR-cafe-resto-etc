@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   BellRing,
+  CheckCircle2,
   ChefHat,
   ChevronRight,
+  Clock,
   QrCode,
   Receipt,
   RefreshCw,
+  Scale,
   Utensils,
   X,
 } from "lucide-react";
@@ -19,7 +22,7 @@ import {
   createPublicTableCall,
   payPublicTableBillQRIS,
 } from "@/lib/api";
-import { formatIDR } from "@/lib/format";
+import { formatIDR, formatWeightLabel } from "@/lib/format";
 import type { PublicTableBill } from "@/lib/schemas";
 import { saveLastActiveOrder } from "@/stores/cart-store";
 
@@ -259,12 +262,36 @@ export function TableBillSheet({
                       className="flex items-start justify-between gap-3 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <p className="font-bold text-text-primary">
-                          <span className="font-mono tabular-nums">
-                            {item.quantity}x
-                          </span>{" "}
-                          {item.product_name}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-text-primary">
+                            <span className="font-mono tabular-nums">
+                              {item.quantity}x
+                            </span>{" "}
+                            {item.product_name}
+                          </p>
+                          {item.served_at ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>Sudah Diantar</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-text-secondary">
+                              <Clock className="h-3 w-3" />
+                              <span>Disiapkan</span>
+                            </span>
+                          )}
+                        </div>
+                        {item.pricing_unit === "PER_100G" && item.weight_grams > 0 ? (
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800">
+                            <Scale className="h-3 w-3" />
+                            <span>
+                              {formatWeightLabel(item.weight_grams)} &middot;{" "}
+                              {item.weight_confirmed
+                                ? "Berat Aktual Terkonfirmasi"
+                                : "Estimasi (Menunggu Timbangan)"}
+                            </span>
+                          </p>
+                        ) : null}
                         {item.modifiers.length > 0 ? (
                           <p className="mt-0.5 text-[11px] text-text-secondary">
                             {item.modifiers

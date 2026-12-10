@@ -28,7 +28,12 @@ import {
   fetchPublicLoyalty,
   validatePublicVoucher,
 } from "@/lib/api";
-import { calculateEstimatedTotals, formatIDR } from "@/lib/format";
+import {
+  calculateEstimatedTotals,
+  calculateItemLineTotalIDR,
+  formatIDR,
+  formatWeightLabel,
+} from "@/lib/format";
 import { resolveProductImage } from "@/lib/menu-visuals";
 import {
   checkoutFormSchema,
@@ -165,7 +170,14 @@ export function CheckoutDrawer({
     () =>
       items.reduce(
         (sum, item) =>
-          sum + (item.unitPriceIDR + item.modifierTotalIDR) * item.quantity,
+          sum +
+          calculateItemLineTotalIDR(
+            item.pricingUnit,
+            item.unitPriceIDR,
+            item.modifierTotalIDR,
+            item.quantity,
+            item.weightGrams
+          ),
         0
       ),
     [items]
@@ -365,6 +377,7 @@ export function CheckoutDrawer({
           items: items.map((it) => ({
             product_id: it.productId,
             quantity: it.quantity,
+            weight_grams: it.pricingUnit === "PER_100G" ? it.weightGrams : undefined,
             modifier_ids: it.modifiers.map((m) => m.id),
             notes: it.notes,
           })),
@@ -535,6 +548,11 @@ export function CheckoutDrawer({
                             </button>
                           ) : null}
                         </div>
+                        {item.pricingUnit === "PER_100G" && item.weightGrams > 0 ? (
+                          <p className="mt-0.5 text-[11px] font-semibold text-amber-800">
+                            Timbangan estimasi: {formatWeightLabel(item.weightGrams)} ({formatIDR(item.unitPriceIDR)}/100g)
+                          </p>
+                        ) : null}
                         {item.modifiers.length > 0 ? (
                           <p className="mt-0.5 text-xs leading-snug text-text-secondary">
                             {item.modifiers.map((m) => m.name).join(" • ")}
@@ -549,8 +567,13 @@ export function CheckoutDrawer({
                         <div className="mt-2.5 flex items-center justify-between gap-2">
                           <p className="font-mono text-sm font-bold text-text-primary tabular-nums">
                             {formatIDR(
-                              (item.unitPriceIDR + item.modifierTotalIDR) *
-                                item.quantity
+                              calculateItemLineTotalIDR(
+                                item.pricingUnit,
+                                item.unitPriceIDR,
+                                item.modifierTotalIDR,
+                                item.quantity,
+                                item.weightGrams
+                              )
                             )}
                           </p>
 

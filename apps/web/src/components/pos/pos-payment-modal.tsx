@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import {
+  AlertTriangle,
   Banknote,
   CheckCircle2,
   CreditCard,
@@ -308,6 +309,8 @@ export function POSPaymentModal({
             items: cartItems.map((it) => ({
               product_id: it.product.id,
               quantity: it.quantity,
+              weight_grams: it.weightGrams,
+              weight_confirmed: it.weightConfirmed,
               modifier_ids: it.selectedModifiers.map((m) => m.id),
               notes: it.notes,
             })),
@@ -470,6 +473,26 @@ export function POSPaymentModal({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
+              {existingOrder &&
+              existingOrder.items.some(
+                (it) =>
+                  it.status === "ACTIVE" &&
+                  it.pricing_unit === "PER_100G" &&
+                  !it.weight_confirmed
+              ) ? (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div>
+                    <p className="font-bold">
+                      Perhatian: Ada Menu Timbangan Masih Estimasi!
+                    </p>
+                    <p className="mt-0.5 text-amber-900">
+                      Pastikan berat aktual ikan/seafood sudah dikonfirmasi di tab Tagihan atau Portal Pramusaji sebelum melunasi bill.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
               {!isOnline ? (
                 <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950">
                   <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
