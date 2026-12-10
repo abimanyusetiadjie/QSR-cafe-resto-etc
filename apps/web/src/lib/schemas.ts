@@ -372,6 +372,7 @@ export const diningTableSchema = z.object({
   area: z.string(),
   capacity: z.number().int(),
   static_qr_token: z.string(),
+  cleaning_status: z.enum(["CLEAN", "NEEDS_CLEANING"]).optional().default("CLEAN"),
   is_active: z.boolean(),
 });
 
@@ -381,9 +382,12 @@ export const tableSessionSchema = z.object({
   table_id: z.string().uuid(),
   session_token: z.string(),
   pin_code: z.string(),
-  status: z.enum(["OPEN", "MERGED", "CLOSED"]),
+  status: z.enum(["OPEN", "MERGED", "CLOSED", "CANCELLED"]),
   merged_into_session_id: z.string().uuid().nullable().optional(),
   guest_count: z.number().int(),
+  down_payment_idr: z.number().int().optional().default(0),
+  dp_applied_idr: z.number().int().optional().default(0),
+  guest_notes: z.string().optional().default(""),
   opened_by_user_id: z.string().uuid().nullable().optional(),
   opened_at: z.string(),
   closed_at: z.string().nullable().optional(),
@@ -392,10 +396,35 @@ export const tableSessionSchema = z.object({
 
 export const posTableViewSchema = z.object({
   table: diningTableSchema,
-  status: z.enum(["AVAILABLE", "OCCUPIED"]),
+  status: z.enum(["AVAILABLE", "OCCUPIED", "NEEDS_CLEANING"]),
   active_session: tableSessionSchema.nullable().optional(),
   active_orders: z.array(orderDetailSchema),
   total_due_idr: z.number().int(),
+  unapplied_dp_idr: z.number().int().optional().default(0),
+  open_calls_count: z.number().int().optional().default(0),
+});
+
+export const tableServiceCallSchema = z.object({
+  id: z.string().uuid(),
+  outlet_id: z.string().uuid(),
+  table_id: z.string().uuid(),
+  table_session_id: z.string().uuid().nullable().optional(),
+  table_label: z.string(),
+  call_type: z.enum([
+    "CALL_WAITER",
+    "REQUEST_BILL",
+    "CUTLERY_REFILL",
+    "CLEAR_TABLE",
+  ]),
+  note: z.string(),
+  status: z.enum(["OPEN", "RESOLVED"]),
+  created_at: z.string(),
+  resolved_at: z.string().nullable().optional(),
+});
+
+export const printProformaResultSchema = z.object({
+  queued: z.boolean(),
+  print_count: z.number().int(),
 });
 
 export const splitPOSOrderResultSchema = z.object({
@@ -669,6 +698,7 @@ export const publicTableBillOrderSchema = z.object({
   status: z.string(),
   payment_status: z.string(),
   subtotal_idr: z.number().int(),
+  discount_idr: z.number().int().optional().default(0),
   service_charge_idr: z.number().int(),
   tax_pb1_idr: z.number().int(),
   rounding_idr: z.number().int(),
@@ -676,14 +706,20 @@ export const publicTableBillOrderSchema = z.object({
   paid_total_idr: z.number().int(),
   created_at: z.string(),
   items: z.array(orderItemViewSchema),
+  kitchen_tickets: z.array(kitchenTicketViewSchema).optional().default([]),
 });
 
 export const publicTableBillSchema = z.object({
   has_active_session: z.boolean(),
   table_label: z.string().optional(),
+  tax_label: z.string().optional().default("PB1"),
   session_id: z.string().uuid().nullable().optional(),
+  down_payment_idr: z.number().int().optional().default(0),
+  dp_applied_idr: z.number().int().optional().default(0),
+  guest_notes: z.string().optional().default(""),
   total_items_count: z.number().int(),
   running_subtotal_idr: z.number().int(),
+  running_discount_idr: z.number().int().optional().default(0),
   running_service_idr: z.number().int(),
   running_tax_pb1_idr: z.number().int(),
   running_grand_total_idr: z.number().int(),
@@ -872,3 +908,5 @@ export type SyncOfflineOrderEntry = z.infer<typeof syncOfflineOrderEntrySchema>;
 export type PublicLoyalty = z.infer<typeof publicLoyaltySchema>;
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;
 export type BrandingUpdateResult = z.infer<typeof brandingUpdateResultSchema>;
+export type TableServiceCall = z.infer<typeof tableServiceCallSchema>;
+export type PrintProformaResult = z.infer<typeof printProformaResultSchema>;

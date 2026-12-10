@@ -15,6 +15,7 @@ type Querier interface {
 	AnonymizeOrderCustomerPII(ctx context.Context, arg AnonymizeOrderCustomerPIIParams) error
 	AttachModifierGroupToProduct(ctx context.Context, arg AttachModifierGroupToProductParams) error
 	CancelOrderByOutlet(ctx context.Context, arg CancelOrderByOutletParams) (Order, error)
+	CancelTableSession(ctx context.Context, arg CancelTableSessionParams) (TableSession, error)
 	ClearProductModifierGroups(ctx context.Context, productID uuid.UUID) error
 	CloseShift(ctx context.Context, arg CloseShiftParams) (Shift, error)
 	CloseTableSession(ctx context.Context, arg CloseTableSessionParams) (TableSession, error)
@@ -39,6 +40,7 @@ type Querier interface {
 	CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error)
 	CreateShift(ctx context.Context, arg CreateShiftParams) (Shift, error)
 	CreateShiftCashMovement(ctx context.Context, arg CreateShiftCashMovementParams) (ShiftCashMovement, error)
+	CreateTableServiceCall(ctx context.Context, arg CreateTableServiceCallParams) (TableServiceCall, error)
 	CreateTableSession(ctx context.Context, arg CreateTableSessionParams) (TableSession, error)
 	CreateTenant(ctx context.Context, arg CreateTenantParams) (Tenant, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -99,7 +101,9 @@ type Querier interface {
 	GetVoucherByIDAndOutlet(ctx context.Context, arg GetVoucherByIDAndOutletParams) (Voucher, error)
 	IncrementCustomerPoints(ctx context.Context, arg IncrementCustomerPointsParams) (Customer, error)
 	IncrementCustomerStamps(ctx context.Context, arg IncrementCustomerStampsParams) (Customer, error)
+	IncrementOrderPrebillPrintCount(ctx context.Context, arg IncrementOrderPrebillPrintCountParams) (int32, error)
 	IncrementProductStockAtomic(ctx context.Context, arg IncrementProductStockAtomicParams) (IncrementProductStockAtomicRow, error)
+	IncrementTableSessionDPApplied(ctx context.Context, arg IncrementTableSessionDPAppliedParams) (TableSession, error)
 	IncrementVoucherUsedAtomic(ctx context.Context, arg IncrementVoucherUsedAtomicParams) (Voucher, error)
 	InsertFoodcourtLedger(ctx context.Context, arg InsertFoodcourtLedgerParams) (FoodcourtLedger, error)
 	InsertIdempotencyKeyIfAbsent(ctx context.Context, arg InsertIdempotencyKeyIfAbsentParams) (int64, error)
@@ -131,6 +135,7 @@ type Querier interface {
 	ListManagersWithPinByOutlet(ctx context.Context, outletID *uuid.UUID) ([]User, error)
 	ListModifierGroupsByOutlet(ctx context.Context, outletID uuid.UUID) ([]ModifierGroup, error)
 	ListModifiersByOutlet(ctx context.Context, outletID uuid.UUID) ([]Modifier, error)
+	ListOpenTableServiceCallsByOutlet(ctx context.Context, outletID uuid.UUID) ([]TableServiceCall, error)
 	ListOpenTableSessionsByOutlet(ctx context.Context, outletID uuid.UUID) ([]TableSession, error)
 	ListOrderItemModifiersByItemIDs(ctx context.Context, arg ListOrderItemModifiersByItemIDsParams) ([]OrderItemModifier, error)
 	ListOrderItemModifiersByOrder(ctx context.Context, arg ListOrderItemModifiersByOrderParams) ([]OrderItemModifier, error)
@@ -169,7 +174,10 @@ type Querier interface {
 	PurgeExpiredRefreshTokens(ctx context.Context) (int64, error)
 	ReassignOrderItemsToOrder(ctx context.Context, arg ReassignOrderItemsToOrderParams) error
 	RecordOrderPaymentProgress(ctx context.Context, arg RecordOrderPaymentProgressParams) (Order, error)
+	ResolveAllTableServiceCallsByTable(ctx context.Context, arg ResolveAllTableServiceCallsByTableParams) error
+	ResolveTableServiceCall(ctx context.Context, arg ResolveTableServiceCallParams) (TableServiceCall, error)
 	RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) error
+	SetDiningTableCleaningStatus(ctx context.Context, arg SetDiningTableCleaningStatusParams) (DiningTable, error)
 	SettleFoodcourtLedgersByVendor(ctx context.Context, arg SettleFoodcourtLedgersByVendorParams) (int64, error)
 	SoftDeleteProduct(ctx context.Context, arg SoftDeleteProductParams) (int64, error)
 	SumPaidCashPaymentsByShift(ctx context.Context, arg SumPaidCashPaymentsByShiftParams) (int64, error)
@@ -190,6 +198,7 @@ type Querier interface {
 	UpdateProductAvailabilityAndStock(ctx context.Context, arg UpdateProductAvailabilityAndStockParams) (Product, error)
 	UpdateProductDetails(ctx context.Context, arg UpdateProductDetailsParams) (Product, error)
 	UpdateStaffAccount(ctx context.Context, arg UpdateStaffAccountParams) (UpdateStaffAccountRow, error)
+	UpdateTableSessionDeposit(ctx context.Context, arg UpdateTableSessionDepositParams) (TableSession, error)
 	UpdateVendorProductStock(ctx context.Context, arg UpdateVendorProductStockParams) (Product, error)
 	UpdateVoucherByOutlet(ctx context.Context, arg UpdateVoucherByOutletParams) (Voucher, error)
 	UpsertCustomerByPhone(ctx context.Context, arg UpsertCustomerByPhoneParams) (Customer, error)

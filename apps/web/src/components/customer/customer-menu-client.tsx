@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Award,
+  BellRing,
   Check,
   ChevronRight,
   Flame,
@@ -26,6 +27,7 @@ import { ModifierSheet } from "@/components/customer/modifier-sheet";
 import { CheckoutDrawer } from "@/components/customer/checkout-drawer";
 import { LoyaltySheet } from "@/components/customer/loyalty-sheet";
 import { TableBillSheet } from "@/components/customer/table-bill-sheet";
+import { TableCallSheet } from "@/components/customer/table-call-sheet";
 import { fetchPublicTableBill } from "@/lib/api";
 import { formatIDR } from "@/lib/format";
 import {
@@ -77,6 +79,7 @@ export function CustomerMenuClient({
   const [editingCartLine, setEditingCartLine] = useState<CartLineItem | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  const [tableCallOpen, setTableCallOpen] = useState(false);
   const [tableBill, setTableBill] = useState<PublicTableBill | null>(null);
   const [tableBillOpen, setTableBillOpen] = useState(false);
   const [tableBillRefreshing, setTableBillRefreshing] = useState(false);
@@ -404,6 +407,16 @@ export function CustomerMenuClient({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              {bootstrap.table ? (
+                <button
+                  type="button"
+                  onClick={() => setTableCallOpen(true)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 transition hover:bg-amber-100 active:scale-95"
+                >
+                  <BellRing className="h-3.5 w-3.5 text-brand-accent" />
+                  <span>Pelayan</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setLoyaltyOpen(true)}
@@ -1087,10 +1100,25 @@ export function CustomerMenuClient({
       {tableBillOpen && tableBill ? (
         <TableBillSheet
           outletSlug={bootstrap.outlet.slug}
+          tableToken={tableToken}
+          sessionToken={sessionToken}
           tableBill={tableBill}
           refreshing={tableBillRefreshing}
           onRefresh={() => void loadRunningTableBill()}
+          onToast={triggerToast}
           onClose={() => setTableBillOpen(false)}
+        />
+      ) : null}
+
+      {/* Saung / Lesehan Table Service Call Sheet */}
+      {tableCallOpen && bootstrap.table ? (
+        <TableCallSheet
+          outletSlug={bootstrap.outlet.slug}
+          tableLabel={bootstrap.table.label}
+          tableToken={tableToken}
+          sessionToken={sessionToken}
+          onSuccess={triggerToast}
+          onClose={() => setTableCallOpen(false)}
         />
       ) : null}
 

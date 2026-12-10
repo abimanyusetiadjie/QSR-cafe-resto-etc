@@ -12,7 +12,9 @@ import (
 )
 
 type openTableSessionRequest struct {
-	GuestCount int32 `json:"guest_count" validate:"gte=1,lte=50"`
+	GuestCount     int32  `json:"guest_count" validate:"gte=1,lte=50"`
+	DownPaymentIDR int64  `json:"down_payment_idr" validate:"gte=0"`
+	GuestNotes     string `json:"guest_notes" validate:"max=250"`
 }
 
 type moveTableSessionRequest struct {
@@ -76,7 +78,7 @@ func (h *Handler) OpenTableSession(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, r, h.log, err)
 		return
 	}
-	sess, err := h.svc.OpenTableSession(r.Context(), outletID, tableID, claims.UserID, req.GuestCount)
+	sess, err := h.svc.OpenTableSessionWithOptions(r.Context(), outletID, tableID, claims.UserID, req.GuestCount, req.DownPaymentIDR, req.GuestNotes)
 	if err != nil {
 		response.Error(w, r, h.log, err)
 		return

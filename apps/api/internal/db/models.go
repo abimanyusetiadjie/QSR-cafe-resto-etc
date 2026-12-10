@@ -36,16 +36,17 @@ type Customer struct {
 }
 
 type DiningTable struct {
-	ID            uuid.UUID `json:"id"`
-	OutletID      uuid.UUID `json:"outlet_id"`
-	Code          string    `json:"code"`
-	Label         string    `json:"label"`
-	Area          string    `json:"area"`
-	Capacity      int32     `json:"capacity"`
-	StaticQrToken string    `json:"static_qr_token"`
-	IsActive      bool      `json:"is_active"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID             uuid.UUID `json:"id"`
+	OutletID       uuid.UUID `json:"outlet_id"`
+	Code           string    `json:"code"`
+	Label          string    `json:"label"`
+	Area           string    `json:"area"`
+	Capacity       int32     `json:"capacity"`
+	StaticQrToken  string    `json:"static_qr_token"`
+	IsActive       bool      `json:"is_active"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	CleaningStatus string    `json:"cleaning_status"`
 }
 
 type FoodcourtLedger struct {
@@ -182,6 +183,7 @@ type Order struct {
 	VoucherCode           string      `json:"voucher_code"`
 	LoyaltyPointsRedeemed int32       `json:"loyalty_points_redeemed"`
 	LoyaltyDiscountIdr    int64       `json:"loyalty_discount_idr"`
+	PrebillPrintCount     int32       `json:"prebill_print_count"`
 }
 
 type OrderItem struct {
@@ -201,6 +203,7 @@ type OrderItem struct {
 	Status              string     `json:"status"`
 	VoidedAt            *time.Time `json:"voided_at"`
 	CreatedAt           time.Time  `json:"created_at"`
+	ServedAt            *time.Time `json:"served_at"`
 }
 
 type OrderItemModifier struct {
@@ -404,6 +407,20 @@ type ShiftCashMovement struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type TableServiceCall struct {
+	ID               uuid.UUID  `json:"id"`
+	OutletID         uuid.UUID  `json:"outlet_id"`
+	TableID          uuid.UUID  `json:"table_id"`
+	TableSessionID   *uuid.UUID `json:"table_session_id"`
+	TableLabel       string     `json:"table_label"`
+	CallType         string     `json:"call_type"`
+	Note             string     `json:"note"`
+	Status           string     `json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	ResolvedByUserID *uuid.UUID `json:"resolved_by_user_id"`
+	ResolvedAt       *time.Time `json:"resolved_at"`
+}
+
 type TableSession struct {
 	ID                  uuid.UUID  `json:"id"`
 	OutletID            uuid.UUID  `json:"outlet_id"`
@@ -417,6 +434,9 @@ type TableSession struct {
 	OpenedAt            time.Time  `json:"opened_at"`
 	ClosedAt            *time.Time `json:"closed_at"`
 	ExpiresAt           *time.Time `json:"expires_at"`
+	DownPaymentIdr      int64      `json:"down_payment_idr"`
+	DpAppliedIdr        int64      `json:"dp_applied_idr"`
+	GuestNotes          string     `json:"guest_notes"`
 }
 
 type Tenant struct {

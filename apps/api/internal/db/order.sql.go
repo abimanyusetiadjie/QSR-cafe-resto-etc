@@ -53,7 +53,7 @@ INSERT INTO orders (
     $16, $17, $18, $19, $20, $21,
     $22, $23, $24
 )
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type CreateOrderParams struct {
@@ -145,6 +145,7 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
@@ -156,7 +157,7 @@ INSERT INTO order_items (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
 )
-RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at
 `
 
 type CreateOrderItemParams struct {
@@ -207,6 +208,7 @@ func (q *Queries) CreateOrderItem(ctx context.Context, arg CreateOrderItemParams
 		&i.Status,
 		&i.VoidedAt,
 		&i.CreatedAt,
+		&i.ServedAt,
 	)
 	return i, err
 }
@@ -295,7 +297,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const getOrderByIDAndOutlet = `-- name: GetOrderByIDAndOutlet :one
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1 AND id = $2
 LIMIT 1
 `
@@ -342,12 +344,13 @@ func (q *Queries) GetOrderByIDAndOutlet(ctx context.Context, arg GetOrderByIDAnd
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
 
 const getOrderByNumberAndOutlet = `-- name: GetOrderByNumberAndOutlet :one
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1 AND order_number = $2
 LIMIT 1
 `
@@ -394,6 +397,7 @@ func (q *Queries) GetOrderByNumberAndOutlet(ctx context.Context, arg GetOrderByN
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
@@ -466,7 +470,7 @@ func (q *Queries) ListOrderItemModifiersByOrder(ctx context.Context, arg ListOrd
 }
 
 const listOrderItemsByOrder = `-- name: ListOrderItemsByOrder :many
-SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at FROM order_items
+SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at FROM order_items
 WHERE outlet_id = $1 AND order_id = $2
 ORDER BY created_at ASC
 `
@@ -502,6 +506,7 @@ func (q *Queries) ListOrderItemsByOrder(ctx context.Context, arg ListOrderItemsB
 			&i.Status,
 			&i.VoidedAt,
 			&i.CreatedAt,
+			&i.ServedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -519,7 +524,7 @@ SET
     status = 'EXPIRED',
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND status = 'AWAITING_PAYMENT' AND payment_status = 'UNPAID'
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type MarkOrderExpiredIfAwaitingPaymentParams struct {
@@ -564,6 +569,7 @@ func (q *Queries) MarkOrderExpiredIfAwaitingPayment(ctx context.Context, arg Mar
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
@@ -577,7 +583,7 @@ SET
     paid_at = COALESCE(paid_at, NOW()),
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type MarkOrderPaidParams struct {
@@ -623,6 +629,7 @@ func (q *Queries) MarkOrderPaid(ctx context.Context, arg MarkOrderPaidParams) (O
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }

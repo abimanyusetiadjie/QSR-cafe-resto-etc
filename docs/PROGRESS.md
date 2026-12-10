@@ -1,7 +1,7 @@
 # Laporan Progres Jujur Proyek
 
-**Terakhir diperbarui:** 9 Desember 2026  
-**Tahap Kematangan Saat Ini:** **Release v1.3 Commercial Pro Complete (P0.4 UU PDP + P0.6 Strict Dynamic QR + P1-A Kafe Skena Branding/TSPL Cup Sticker/Stamp Card/Happy Hour + P1-B KDS Speed-of-Service & Pajak PBJT UU HKPD)** — *Seluruh celah kode P0 & P1 telah selesai dan terverifikasi penuh secara otomatis lokal; tersisa eksekusi live infrastruktur & perangkat fisik (Deploy Split Vercel + VPS 1 GB, Midtrans/Xendit Sandbox, Printer Thermal/TSPL Fisik; lihat [STAGING_VALIDATION.md](STAGING_VALIDATION.md)).*
+**Terakhir diperbarui:** 10 Desember 2026  
+**Tahap Kematangan Saat Ini:** **Release v1.4-S1 — Fokus Khusus Restoran Saung & Lesehan (Fase S1 P0 Selesai 100%)** + fondasi lengkap v1.3 Commercial Pro — *Lihat [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis & rencana Fase S2–S3.*
 
 Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terverifikasi secara otomatis**, apa yang **masih berjalan dalam mode simulator/lokal**, serta apa yang **tersisa khusus untuk validasi staging & pilot gerai nyata**.
 
@@ -24,7 +24,26 @@ Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terveri
 
 ---
 
-## 2. Tambahan Fitur v1.3 Commercial Pro (9 Desember 2026)
+## 2. Tambahan Fitur v1.4-S1 — Restoran Saung & Lesehan Fase S1 (10 Desember 2026)
+
+1. **Siklus Hidup Saung 3-Status + Housekeeping (`00004_saung_lesehan_s1.sql`):**
+   - Status otomatis `AVAILABLE` → `OCCUPIED` → `NEEDS_CLEANING` (saat tagihan lunas baik lewat POS maupun QRIS dari Saung) + tombol 1-tap **Tandai Sudah Bersih** (`POST /pos/tables/{id}/mark-clean`).
+   - Tombol **Batal Sesi Kosong** (`POST /pos/table-sessions/{id}/cancel`) yang otomatis menolak (`409 SESSION_HAS_ACTIVE_ORDERS`) jika sudah ada pesanan aktif.
+   - Filter **Zona Saung** (`SAUNG KOLAM`, `LESEHAN TAMAN`, `PENDOPO VIP`) & timer **Durasi Duduk** live di POS.
+2. **Nota Sementara (`PROFORMA_BILL`) & Checker Slip Runner (`CHECKER_SLIP`):**
+   - Cetak **Nota Sementara** ber-watermark anti-fraud (`*** NOTA SEMENTARA ***`, `BUKAN BUKTI PEMBAYARAN`, `CETAK KE-N`, label `PBJT 10%`, potongan DP & `SISA BAYAR`) via `POST /pos/orders/{id}/print-proforma`.
+   - Cetak otomatis & manual **Checker Slip Runner** (`[ ] 2x Gurame Bakar...`) per gelombang untuk menghindari item kelupaan di saung jauh (`POST /pos/orders/{id}/print-checker`).
+3. **DP Reservasi (Preservasi Pajak PBJT) + Diskon/Voucher Akhir + Fix Split Bill:**
+   - Input **DP Reservasi & Catatan Rombongan** saat buka sesi atau di tengah sesi (`PATCH /pos/table-sessions/{id}/deposit`); saat bayar, DP dikreditkan sebagai metode pembayaran `DEPOSIT_DP` terpisah sehingga **tidak mengurangi dasar pengenaan pajak PBJT 10% & Service Charge 5%**.
+   - Dukungan **Voucher & Diskon Manual Akhir** di `PayPOSOrder` (dengan pagar PIN Manajer >20% + audit `MANUAL_DISCOUNT`), serta perbaikan kartu saung POS agar seluruh pecahan **Split Bill** tampil langsung tombol bayarnya.
+4. **Bayar QRIS Langsung dari Saung & Panggil Pelayan Real-Time:**
+   - Tombol **"Bayar QRIS dari Saung"** di `TableBillSheet` (`POST /public/outlets/{slug}/table-bill/pay-qris`) otomatis memotong DP reservasi & menerbitkan QRIS sisa bayar tanpa antre kasir (dan tanpa menduplikasi tiket KDS).
+   - `TableBillSheet` kini menampilkan status dapur real-time tiap gelombang, DP reservasi, & label pajak dinamis `PBJT 10%`.
+   - Tombol **Pelayan** di HP tamu (`POST /public/outlets/{slug}/table-calls`: *Panggil Pelayan, Sambal/Alat/Tisu, Minta Nota, Rapikan Meja*) → broadcast WebSocket instan + banner notifikasi di POS Kasir dengan tombol **Selesai**.
+
+---
+
+## 3. Tambahan Fitur v1.3 Commercial Pro (9 Desember 2026)
 
 1. **P0.4 — Kepatuhan UU PDP No. 27 Tahun 2022:**
    - Pemberitahuan privasi eksplisit & hak anonimisasi data pada `CheckoutDrawer`.
@@ -63,13 +82,12 @@ Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terveri
 
 ---
 
-## 4. Bukti Verifikasi Terakhir (9 Desember 2026 — Release v1.3.0)
+## 5. Bukti Verifikasi Terakhir (10 Desember 2026 — Release v1.4-S1 Saung Pro)
 
 | Pemeriksaan | Perintah | Hasil |
 | :--- | :--- | :--- |
-| DB Migration Goose v3 & `sqlc generate` | `goose up` (`00003_v13_commercial_pro.sql`) + `sqlc generate` + `go run ./cmd/seed` | **LULUS 100% (Schema v3)** |
-| Go API Vet, Integrasi v1.3, v1.2, Stress Test 50-Goroutine & Full Suite | `go vet ./...` & `go test -count=1 ./...` di `apps/api` | **LULUS 100%** (`TestV13_CommercialPro_EndToEnd 0.57s`, seluruh paket `order 4.66s`) |
-| Print Agent Vet & Unit Tests (ESC/POS + TSPL `40mm`/`50mm` + TCP LAN) | `go vet ./...` & `go test -count=1 -v ./...` di `apps/print-agent` | **LULUS 100%** (`escpos 0.75s`, `queue 0.72s`) |
+| DB Migration Goose v4 & `sqlc generate` | `goose up` (`00004_saung_lesehan_s1.sql`) + `sqlc generate` + `go run ./cmd/seed` | **LULUS 100% (Schema v4, 3 Zona Saung aktif)** |
+| Go API Vet, Integrasi Saung S1, v1.3, v1.2, Stress Test 50-Goroutine & Full Suite | `go vet ./...` & `go test -count=1 ./...` di `apps/api` | **LULUS 100%** (`TestSaungLesehan_FaseS1_EndToEnd 0.92s`) |
+| Print Agent Vet & Unit Tests (ESC/POS Receipt, Kitchen, `PROFORMA_BILL`, `CHECKER_SLIP` + TSPL `40`/`50mm`) | `go vet ./...` & `go test -count=1 -v ./...` di `apps/print-agent` | **LULUS 100%** (`escpos 0.72s`, `queue 0.66s`) |
 | Frontend TypeScript Strict & Production Build | `npm run typecheck` & `npm run build` di `apps/web` | **LULUS 100% (14 route, 0 error/warning)** |
 | Audit Kepatuhan `docs/Rules.md` & `docs/design.md` | Scan `_ =`, `: any`, Tailwind `dark:` | **0 `_ =`**, **0 `any`**, **0 Tailwind `dark:*`** |
-| Validasi Docker Compose VPS Split (`1 GB RAM`) | `docker compose --env-file deploy/.env.vps-api.example -f deploy/docker-compose.vps-api.yml config -q` | **LULUS (exit 0)** |

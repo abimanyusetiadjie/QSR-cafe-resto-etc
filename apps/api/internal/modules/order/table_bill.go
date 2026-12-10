@@ -18,28 +18,35 @@ import (
 
 // PublicTableBillOrderSummary represents one active order on a dining table's running Open Bill.
 type PublicTableBillOrderSummary struct {
-	ID               uuid.UUID       `json:"id"`
-	OrderNumber      string          `json:"order_number"`
-	QueueNumber      int32           `json:"queue_number"`
-	Status           string          `json:"status"`
-	PaymentStatus    string          `json:"payment_status"`
-	SubtotalIDR      int64           `json:"subtotal_idr"`
-	ServiceChargeIDR int64           `json:"service_charge_idr"`
-	TaxPB1IDR        int64           `json:"tax_pb1_idr"`
-	RoundingIDR      int64           `json:"rounding_idr"`
-	GrandTotalIDR    int64           `json:"grand_total_idr"`
-	PaidTotalIDR     int64           `json:"paid_total_idr"`
-	CreatedAt        time.Time       `json:"created_at"`
-	Items            []OrderItemView `json:"items"`
+	ID               uuid.UUID           `json:"id"`
+	OrderNumber      string              `json:"order_number"`
+	QueueNumber      int32               `json:"queue_number"`
+	Status           string              `json:"status"`
+	PaymentStatus    string              `json:"payment_status"`
+	SubtotalIDR      int64               `json:"subtotal_idr"`
+	DiscountIDR      int64               `json:"discount_idr"`
+	ServiceChargeIDR int64               `json:"service_charge_idr"`
+	TaxPB1IDR        int64               `json:"tax_pb1_idr"`
+	RoundingIDR      int64               `json:"rounding_idr"`
+	GrandTotalIDR    int64               `json:"grand_total_idr"`
+	PaidTotalIDR     int64               `json:"paid_total_idr"`
+	CreatedAt        time.Time           `json:"created_at"`
+	Items            []OrderItemView     `json:"items"`
+	KitchenTickets   []KitchenTicketView `json:"kitchen_tickets"`
 }
 
 // PublicTableBillView exposes the running Open Bill summary for a specific dining table QR or session.
 type PublicTableBillView struct {
 	HasActiveSession     bool                          `json:"has_active_session"`
 	TableLabel           string                        `json:"table_label,omitempty"`
+	TaxLabel             string                        `json:"tax_label"`
 	SessionID            *uuid.UUID                    `json:"session_id,omitempty"`
+	DownPaymentIDR       int64                         `json:"down_payment_idr"`
+	DPAppliedIDR         int64                         `json:"dp_applied_idr"`
+	GuestNotes           string                        `json:"guest_notes,omitempty"`
 	TotalItemsCount      int32                         `json:"total_items_count"`
 	RunningSubtotalIDR   int64                         `json:"running_subtotal_idr"`
+	RunningDiscountIDR   int64                         `json:"running_discount_idr"`
 	RunningServiceIDR    int64                         `json:"running_service_idr"`
 	RunningTaxPB1IDR     int64                         `json:"running_tax_pb1_idr"`
 	RunningGrandTotalIDR int64                         `json:"running_grand_total_idr"`
@@ -142,10 +149,19 @@ func (s *Service) GetPublicTableBill(ctx context.Context, slug, tableToken, sess
 		}
 	}
 
+	taxLabel := "PB1"
+	if settingsCfg, sErr := s.outletSvc.GetSettings(ctx, o.ID); sErr == nil {
+		taxLabel = settingsCfg.EffectiveTaxLabel()
+	}
+
 	view := &PublicTableBillView{
 		HasActiveSession: len(activeOrders) > 0,
 		TableLabel:       tableLabel,
+		TaxLabel:         taxLabel,
 		SessionID:        sessIDPtr,
+		DownPaymentIDR:   session.DownPaymentIdr,
+		DPAppliedIDR:     session.DpAppliedIdr,
+		GuestNotes:       session.GuestNotes,
 		Orders:           make([]PublicTableBillOrderSummary, 0, len(activeOrders)),
 	}
 
@@ -199,7 +215,29 @@ func (s *Service) GetPublicTableBill(ctx context.Context, slug, tableToken, sess
 			view.TotalItemsCount += it.Quantity
 		}
 
+		rawTickets, err := s.queries.ListKitchenTicketsByOrder(ctx, db.ListKitchenTicketsByOrderParams{
+			OutletID: o.ID,
+			OrderID:  ord.ID,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("order.GetPublicTableBill: list tickets: %w", err)
+		}
+		ticketViews := make([]KitchenTicketView, 0, len(rawTickets))
+		for _, tk := range rawTickets {
+			ticketViews = append(ticketViews, KitchenTicketView{
+				ID:          tk.ID,
+				StationID:   tk.StationID,
+				StationName: tk.StationName,
+				StationCode: tk.StationCode,
+				Status:      tk.Status,
+				SequenceID:  tk.SequenceID,
+				QueuedAt:    tk.QueuedAt,
+				ReadyAt:     tk.ReadyAt,
+			})
+		}
+
 		view.RunningSubtotalIDR += ord.SubtotalIdr
+		view.RunningDiscountIDR += ord.DiscountIdr
 		view.RunningServiceIDR += ord.ServiceChargeIdr
 		view.RunningTaxPB1IDR += ord.TaxPb1Idr
 		view.RunningGrandTotalIDR += ord.GrandTotalIdr
@@ -212,6 +250,7 @@ func (s *Service) GetPublicTableBill(ctx context.Context, slug, tableToken, sess
 			Status:           ord.Status,
 			PaymentStatus:    ord.PaymentStatus,
 			SubtotalIDR:      ord.SubtotalIdr,
+			DiscountIDR:      ord.DiscountIdr,
 			ServiceChargeIDR: ord.ServiceChargeIdr,
 			TaxPB1IDR:        ord.TaxPb1Idr,
 			RoundingIDR:      ord.RoundingIdr,
@@ -219,10 +258,15 @@ func (s *Service) GetPublicTableBill(ctx context.Context, slug, tableToken, sess
 			PaidTotalIDR:     ord.PaidTotalIdr,
 			CreatedAt:        ord.CreatedAt,
 			Items:            itemViews,
+			KitchenTickets:   ticketViews,
 		})
 	}
 
-	remaining := view.RunningGrandTotalIDR - view.PaidTotalIDR
+	unappliedDP := session.DownPaymentIdr - session.DpAppliedIdr
+	if unappliedDP < 0 {
+		unappliedDP = 0
+	}
+	remaining := view.RunningGrandTotalIDR - view.PaidTotalIDR - unappliedDP
 	if remaining < 0 {
 		remaining = 0
 	}

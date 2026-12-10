@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BellRing,
+  CheckCircle2,
   Clock,
   CloudOff,
   LogOut,
@@ -29,7 +31,9 @@ import {
   fetchKDSTickets,
   fetchPOSBootstrap,
   fetchPOSCatalog,
+  fetchPOSTableCalls,
   fetchPOSTables,
+  resolvePOSTableCall,
   syncOfflineCashOrders,
   updatePOSOrderIntake,
 } from "@/lib/api";
@@ -52,6 +56,7 @@ import type {
   PublicBootstrap,
   PublicCatalog,
   ShiftSummary,
+  TableServiceCall,
 } from "@/lib/schemas";
 import { buildWSUrl, createResilientWebSocket } from "@/lib/ws-client";
 import { useAuthStore } from "@/stores/auth-store";
@@ -73,6 +78,8 @@ export function POSTerminalClient() {
   const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
   const [activeShift, setActiveShift] = useState<ShiftSummary | null>(null);
   const [tables, setTables] = useState<POSTableView[]>([]);
+  const [tableCalls, setTableCalls] = useState<TableServiceCall[]>([]);
+  const [resolvingCallId, setResolvingCallId] = useState<string | null>(null);
   const [activeOrders, setActiveOrders] = useState<OrderDetail[]>([]);
   const [offlineRecords, setOfflineRecords] = useState<OfflineCashOrderRecord[]>(
     []
@@ -148,14 +155,16 @@ export function POSTerminalClient() {
   const refreshOperationalState = useCallback(async () => {
     if (!outletId || !accessToken) return;
     try {
-      const [sh, tbls, ords] = await Promise.all([
+      const [sh, tbls, ords, calls] = await Promise.all([
         fetchActiveShift(outletId, accessToken),
         fetchPOSTables(outletId, accessToken),
         fetchActivePOSOrders(outletId, accessToken),
+        fetchPOSTableCalls(outletId, accessToken).catch(() => []),
       ]);
       setActiveShift(sh);
       setTables(tbls);
       setActiveOrders(ords);
+      setTableCalls(calls);
       setSelectedTable((prev) => {
         if (!prev) return null;
         return tbls.find((t) => t.table.id === prev.table.id) ?? null;
@@ -174,19 +183,21 @@ export function POSTerminalClient() {
     setErrorBanner(null);
 
     try {
-      const [boot, cat, sh, tbls, ords, kds] = await Promise.all([
+      const [boot, cat, sh, tbls, ords, kds, calls] = await Promise.all([
         fetchPOSBootstrap(outletId, accessToken),
         fetchPOSCatalog(outletId, accessToken),
         fetchActiveShift(outletId, accessToken),
         fetchPOSTables(outletId, accessToken),
         fetchActivePOSOrders(outletId, accessToken),
         fetchKDSTickets(outletId, accessToken).catch(() => null),
+        fetchPOSTableCalls(outletId, accessToken).catch(() => []),
       ]);
       setBootstrap(boot);
       setCatalog(cat);
       setActiveShift(sh);
       setTables(tbls);
       setActiveOrders(ords);
+      setTableCalls(calls);
       if (kds) {
         setPrintAgentOnline(kds.print_agent_online);
       }
@@ -328,8 +339,16 @@ export function POSTerminalClient() {
           setPrintAgentOnline(payload?.status === "ONLINE");
         } else if (
           evt.type === "ORDER_PAYMENT_PAID" ||
-          evt.type === "KDS_TICKET_CREATED"
+          evt.type === "KDS_TICKET_CREATED" ||
+          evt.type === "TABLE_CALL_CREATED" ||
+          evt.type === "TABLE_CALL_RESOLVED"
         ) {
+          if (evt.type === "TABLE_CALL_CREATED") {
+            const p = evt.payload as { table_label?: string; call_type?: string } | undefined;
+            showToast(
+              `🔔 Panggilan Saung: ${p?.table_label ?? "Meja"} (${p?.call_type ?? "Panggil Pelayan"})`
+            );
+          }
           void refreshOperationalState();
         }
       },
@@ -340,7 +359,7 @@ export function POSTerminalClient() {
       },
     });
     return () => client.close();
-  }, [outletId, accessToken, isOnline, refreshOperationalState]);
+  }, [outletId, accessToken, isOnline, refreshOperationalState, showToast]);
 
   const filteredProducts = useMemo(() => {
     if (!catalog) return [];
@@ -720,6 +739,67 @@ export function POSTerminalClient() {
           </div>
         </div>
       </header>
+
+      {/* Live Saung / Table Service Calls Alert Strip */}
+      {tableCalls.length > 0 ? (
+        <div className="border-b border-orange-300 bg-orange-50 px-4 py-2.5">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-600 px-2.5 py-1 text-xs font-extrabold text-white">
+              <BellRing className="h-3.5 w-3.5" />
+              <span>Panggilan Saung ({tableCalls.length})</span>
+            </span>
+            {tableCalls.map((call) => {
+              const callLabel =
+                call.call_type === "REQUEST_BILL"
+                  ? "Minta Nota / Bill"
+                  : call.call_type === "CUTLERY_REFILL"
+                    ? "Minta Sambal / Alat"
+                    : call.call_type === "CLEAR_TABLE"
+                      ? "Rapikan Meja"
+                      : "Panggil Pelayan";
+              return (
+                <div
+                  key={call.id}
+                  className="inline-flex items-center gap-2 rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs shadow-xs"
+                >
+                  <span className="font-bold text-zinc-900">
+                    {call.table_label}
+                  </span>
+                  <span className="font-semibold text-orange-800">
+                    {callLabel}
+                  </span>
+                  {call.note ? (
+                    <span className="max-w-44 truncate text-zinc-600">
+                      &ldquo;{call.note}&rdquo;
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={resolvingCallId === call.id}
+                    onClick={async () => {
+                      if (!outletId || !accessToken) return;
+                      setResolvingCallId(call.id);
+                      try {
+                        await resolvePOSTableCall(outletId, call.id, accessToken);
+                        await refreshOperationalState();
+                        showToast(`Panggilan ${call.table_label} diselesaikan.`);
+                      } catch {
+                        showToast("Gagal menyelesaikan panggilan meja.");
+                      } finally {
+                        setResolvingCallId(null);
+                      }
+                    }}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Selesai</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {/* Alerts / Toasts */}
       {errorBanner ? (
@@ -1221,7 +1301,7 @@ export function POSTerminalClient() {
               ) : null}
               {totals.taxPB1IDR > 0 ? (
                 <div className="flex justify-between">
-                  <span>PB1</span>
+                  <span>{bootstrap?.settings.tax_label?.trim() || "PB1"}</span>
                   <span className="font-mono tabular-nums">
                     {formatIDR(totals.taxPB1IDR)}
                   </span>
@@ -1302,6 +1382,13 @@ export function POSTerminalClient() {
           isOnline={isOnline}
           existingOrder={
             paymentModalOrder === "NEW_CART" ? null : paymentModalOrder
+          }
+          availableDPIDR={
+            paymentModalOrder === "NEW_CART"
+              ? 0
+              : (tables.find((tv) =>
+                  tv.active_orders.some((o) => o.id === paymentModalOrder.id)
+                )?.unapplied_dp_idr ?? 0)
           }
           cartItems={paymentModalOrder === "NEW_CART" ? cart : undefined}
           orderChannel={channel}

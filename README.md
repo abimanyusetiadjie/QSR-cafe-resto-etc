@@ -2,8 +2,8 @@
 
 Platform pemesanan F&B multi-tenant **Online-to-Offline (O2O)** dalam satu codebase yang dapat beralih mode operasional melalui konfigurasi outlet (`outlet_settings`), mencakup **QSR Pay-First**, **Cafe Order-Ahead**, **Resto Open Bill**, hingga **Food Court Multi-Tenant (1x Bayar QRIS + Bagi Hasil Ledger)**.
 
-> **Status Proyek Saat Ini (9 Desember 2026):** **Release v1.3 Commercial Pro (Selesai & Terverifikasi Otomatis Lokal — Tag `v1.3.0`)**  
-> Seluruh fitur Fase 0–4, hardening P0/P1, konkurensi 50-goroutine, perombakan UI Mobile Pelanggan, fitur komersial v1.2 (Voucher, Tukar Poin WA, Jeda QR/Jam Operasional, HPP & Laba Kotor, Multi-Cabang Owner, Portal `/vendor`, Portal `/superadmin`, CI/CD, Prometheus `/metrics`), dan **Upgrade v1.3 Commercial Pro** (**UU PDP No. 27/2022 Consent & Anonimisasi**, **Strict `DYNAMIC_SESSION_QR` PIN Guard**, **White-Label Branding Kafe Skena + WiFi/IG E-Receipt**, **TSPL Cup Sticker `40×30`/`50×30mm`**, **Visual Stamp Card & Auto-Apply Happy Hour**, **KDS Avg Ticket Time**, dan **Rekap & Export Pajak PBJT UU HKPD**) sudah lolos full test suite lokal (`go test`, `tsc --noEmit`, `next build`, `docker compose config`). Validasi live Split Deploy Vercel + VPS 1 GB, Midtrans/Xendit Sandbox, WAHA, dan printer fisik terdokumentasi di [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) & [docs/STAGING_VALIDATION.md](docs/STAGING_VALIDATION.md).
+> **Status Proyek Saat Ini (10 Desember 2026):** **Release v1.4-S1 — Fokus Khusus Restoran Saung & Lesehan (Fase S1 P0 Selesai & Terverifikasi Otomatis — Tag `v1.4.0-s1`)**  
+> Selain seluruh fondasi Multi-Mode v1.3 Commercial Pro (UU PDP, Strict `DYNAMIC_SESSION_QR`, White-Label Branding, TSPL Cup Sticker, Stamp Card, Auto Happy Hour, KDS Speed Analytics, PBJT UU HKPD), rilis terbaru ini menyempurnakan **Sektor Restoran Saung & Lesehan** secara mendalam: **Siklus Saung 3-Status (`KOSONG` / `TERISI` / `PERLU BERSIH`) + Batal Sesi Kosong**, **Filter Zona & Durasi Duduk**, **DP Reservasi Tanpa Mengubah Pajak PBJT + Diskon/Voucher Akhir**, **Cetak Nota Sementara (`PROFORMA_BILL`) anti-fraud & Checker Slip Runner (`CHECKER_SLIP`)**, **Bayar QRIS Langsung dari Saung**, serta **Panggil Pelayan Real-Time (`Table Service Call`)**. Lihat cetak biru lengkap di [docs/SAUNG_LESEHAN_BLUEPRINT.md](docs/SAUNG_LESEHAN_BLUEPRINT.md).
 
 ---
 
@@ -86,7 +86,8 @@ Buka **`http://localhost:3000`** untuk mengakses seluruh demo outlet pelanggan &
 ## Indeks Dokumentasi
 
 ### Dokumen Progres, Audit & Operasional (Aktif)
-- **[docs/TOMORROW_ACTION_PLAN.md](docs/TOMORROW_ACTION_PLAN.md)** — **Mulai baca dari sini besok:** checklist audit celah P0/P1/P2 dan urutan kerja menuju produk komersial penuh.
+- **[docs/SAUNG_LESEHAN_BLUEPRINT.md](docs/SAUNG_LESEHAN_BLUEPRINT.md)** — **Fokus Sektor Utama:** analisa proses bisnis end-to-end Restoran Saung/Lesehan, 10 bottleneck kritis, dan roadmap Fase S1–S3.
+- **[docs/TOMORROW_ACTION_PLAN.md](docs/TOMORROW_ACTION_PLAN.md)** — Checklist audit celah P0/P1/P2 dan urutan kerja menuju go-live.
 - **[docs/QSR_PROFESSIONAL_STANDARDS.md](docs/QSR_PROFESSIONAL_STANDARDS.md)** — Riset standar profesional QSR global (Toast/Square/Lightspeed) & regulasi Indonesia (BI QRIS, UU HKPD PBJT, UU PDP 2022, TSPL Cup Sticker, BOM/COGS) + audit kepatuhan sistem.
 - **[docs/SECTOR_AUDIT.md](docs/SECTOR_AUDIT.md)** — Audit kesiapan 5 sektor F&B, studi kasus tiap mode, bukti kode, dan peringkat prioritas go-live.
 - **[docs/PROGRESS.md](docs/PROGRESS.md)** — Laporan progres jujur per modul (v1.2 terverifikasi lokal vs checklist staging/fisik).

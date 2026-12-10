@@ -17,7 +17,7 @@ const cancelOrderByOutlet = `-- name: CancelOrderByOutlet :one
 UPDATE orders
 SET status = 'CANCELLED', updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type CancelOrderByOutletParams struct {
@@ -62,6 +62,44 @@ func (q *Queries) CancelOrderByOutlet(ctx context.Context, arg CancelOrderByOutl
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
+	)
+	return i, err
+}
+
+const cancelTableSession = `-- name: CancelTableSession :one
+UPDATE table_sessions
+SET
+    status = 'CANCELLED',
+    closed_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
+`
+
+type CancelTableSessionParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) CancelTableSession(ctx context.Context, arg CancelTableSessionParams) (TableSession, error) {
+	row := q.db.QueryRow(ctx, cancelTableSession, arg.OutletID, arg.ID)
+	var i TableSession
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.TableID,
+		&i.SessionToken,
+		&i.PinCode,
+		&i.Status,
+		&i.MergedIntoSessionID,
+		&i.GuestCount,
+		&i.OpenedByUserID,
+		&i.OpenedAt,
+		&i.ClosedAt,
+		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
@@ -72,7 +110,7 @@ SET
     status = 'CLOSED',
     closed_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
-RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
 `
 
 type CloseTableSessionParams struct {
@@ -96,6 +134,53 @@ func (q *Queries) CloseTableSession(ctx context.Context, arg CloseTableSessionPa
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
+	)
+	return i, err
+}
+
+const createTableServiceCall = `-- name: CreateTableServiceCall :one
+INSERT INTO table_service_calls (
+    outlet_id, table_id, table_session_id, table_label, call_type, note, status
+) VALUES (
+    $1, $2, $3, $4, $5, $6, 'OPEN'
+)
+RETURNING id, outlet_id, table_id, table_session_id, table_label, call_type, note, status, created_at, resolved_by_user_id, resolved_at
+`
+
+type CreateTableServiceCallParams struct {
+	OutletID       uuid.UUID  `json:"outlet_id"`
+	TableID        uuid.UUID  `json:"table_id"`
+	TableSessionID *uuid.UUID `json:"table_session_id"`
+	TableLabel     string     `json:"table_label"`
+	CallType       string     `json:"call_type"`
+	Note           string     `json:"note"`
+}
+
+func (q *Queries) CreateTableServiceCall(ctx context.Context, arg CreateTableServiceCallParams) (TableServiceCall, error) {
+	row := q.db.QueryRow(ctx, createTableServiceCall,
+		arg.OutletID,
+		arg.TableID,
+		arg.TableSessionID,
+		arg.TableLabel,
+		arg.CallType,
+		arg.Note,
+	)
+	var i TableServiceCall
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.TableID,
+		&i.TableSessionID,
+		&i.TableLabel,
+		&i.CallType,
+		&i.Note,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ResolvedByUserID,
+		&i.ResolvedAt,
 	)
 	return i, err
 }
@@ -106,7 +191,7 @@ INSERT INTO table_sessions (
 ) VALUES (
     $1, $2, $3, $4, 'OPEN', $5, $6, $7
 )
-RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
 `
 
 type CreateTableSessionParams struct {
@@ -143,6 +228,9 @@ func (q *Queries) CreateTableSession(ctx context.Context, arg CreateTableSession
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
@@ -214,7 +302,7 @@ func (q *Queries) GetMaxBatchNoByOrder(ctx context.Context, arg GetMaxBatchNoByO
 }
 
 const getOpenOrderByTableSession = `-- name: GetOpenOrderByTableSession :one
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1
   AND table_session_id = $2
   AND payment_status <> 'PAID'
@@ -265,12 +353,13 @@ func (q *Queries) GetOpenOrderByTableSession(ctx context.Context, arg GetOpenOrd
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
 
 const getOpenTableSessionByTableID = `-- name: GetOpenTableSessionByTableID :one
-SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at FROM table_sessions
+SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes FROM table_sessions
 WHERE outlet_id = $1 AND table_id = $2 AND status = 'OPEN'
 LIMIT 1
 `
@@ -296,12 +385,15 @@ func (q *Queries) GetOpenTableSessionByTableID(ctx context.Context, arg GetOpenT
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
 
 const getOrderByOfflineClientID = `-- name: GetOrderByOfflineClientID :one
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1 AND offline_client_id = $2
 LIMIT 1
 `
@@ -348,12 +440,13 @@ func (q *Queries) GetOrderByOfflineClientID(ctx context.Context, arg GetOrderByO
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
 
 const getOrderItemByIDAndOrder = `-- name: GetOrderItemByIDAndOrder :one
-SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at FROM order_items
+SELECT id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at FROM order_items
 WHERE outlet_id = $1 AND order_id = $2 AND id = $3
 LIMIT 1
 `
@@ -384,12 +477,13 @@ func (q *Queries) GetOrderItemByIDAndOrder(ctx context.Context, arg GetOrderItem
 		&i.Status,
 		&i.VoidedAt,
 		&i.CreatedAt,
+		&i.ServedAt,
 	)
 	return i, err
 }
 
 const getTableSessionByIDAndOutlet = `-- name: GetTableSessionByIDAndOutlet :one
-SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at FROM table_sessions
+SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes FROM table_sessions
 WHERE outlet_id = $1 AND id = $2
 LIMIT 1
 `
@@ -415,12 +509,72 @@ func (q *Queries) GetTableSessionByIDAndOutlet(ctx context.Context, arg GetTable
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
+	)
+	return i, err
+}
+
+const incrementOrderPrebillPrintCount = `-- name: IncrementOrderPrebillPrintCount :one
+UPDATE orders
+SET
+    prebill_print_count = prebill_print_count + 1,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING prebill_print_count
+`
+
+type IncrementOrderPrebillPrintCountParams struct {
+	OutletID uuid.UUID `json:"outlet_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) IncrementOrderPrebillPrintCount(ctx context.Context, arg IncrementOrderPrebillPrintCountParams) (int32, error) {
+	row := q.db.QueryRow(ctx, incrementOrderPrebillPrintCount, arg.OutletID, arg.ID)
+	var prebill_print_count int32
+	err := row.Scan(&prebill_print_count)
+	return prebill_print_count, err
+}
+
+const incrementTableSessionDPApplied = `-- name: IncrementTableSessionDPApplied :one
+UPDATE table_sessions
+SET dp_applied_idr = dp_applied_idr + $3::bigint
+WHERE outlet_id = $1 AND id = $2
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
+`
+
+type IncrementTableSessionDPAppliedParams struct {
+	OutletID   uuid.UUID `json:"outlet_id"`
+	ID         uuid.UUID `json:"id"`
+	DeltaDpIdr int64     `json:"delta_dp_idr"`
+}
+
+func (q *Queries) IncrementTableSessionDPApplied(ctx context.Context, arg IncrementTableSessionDPAppliedParams) (TableSession, error) {
+	row := q.db.QueryRow(ctx, incrementTableSessionDPApplied, arg.OutletID, arg.ID, arg.DeltaDpIdr)
+	var i TableSession
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.TableID,
+		&i.SessionToken,
+		&i.PinCode,
+		&i.Status,
+		&i.MergedIntoSessionID,
+		&i.GuestCount,
+		&i.OpenedByUserID,
+		&i.OpenedAt,
+		&i.ClosedAt,
+		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
 
 const listActiveOrdersByTableSession = `-- name: ListActiveOrdersByTableSession :many
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1
   AND table_session_id = $2
   AND status IN ('OPEN', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'READY')
@@ -475,6 +629,7 @@ func (q *Queries) ListActiveOrdersByTableSession(ctx context.Context, arg ListAc
 			&i.VoucherCode,
 			&i.LoyaltyPointsRedeemed,
 			&i.LoyaltyDiscountIdr,
+			&i.PrebillPrintCount,
 		); err != nil {
 			return nil, err
 		}
@@ -487,7 +642,7 @@ func (q *Queries) ListActiveOrdersByTableSession(ctx context.Context, arg ListAc
 }
 
 const listActivePOSOrdersByOutlet = `-- name: ListActivePOSOrdersByOutlet :many
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1
   AND status IN ('OPEN', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'READY')
 ORDER BY created_at DESC
@@ -537,6 +692,7 @@ func (q *Queries) ListActivePOSOrdersByOutlet(ctx context.Context, outletID uuid
 			&i.VoucherCode,
 			&i.LoyaltyPointsRedeemed,
 			&i.LoyaltyDiscountIdr,
+			&i.PrebillPrintCount,
 		); err != nil {
 			return nil, err
 		}
@@ -549,7 +705,7 @@ func (q *Queries) ListActivePOSOrdersByOutlet(ctx context.Context, outletID uuid
 }
 
 const listActiveUnpaidOrdersByTableID = `-- name: ListActiveUnpaidOrdersByTableID :many
-SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr FROM orders
+SELECT id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count FROM orders
 WHERE outlet_id = $1
   AND table_id = $2
   AND billing_mode = 'OPEN_BILL'
@@ -606,6 +762,7 @@ func (q *Queries) ListActiveUnpaidOrdersByTableID(ctx context.Context, arg ListA
 			&i.VoucherCode,
 			&i.LoyaltyPointsRedeemed,
 			&i.LoyaltyDiscountIdr,
+			&i.PrebillPrintCount,
 		); err != nil {
 			return nil, err
 		}
@@ -659,8 +816,47 @@ func (q *Queries) ListManagersWithPinByOutlet(ctx context.Context, outletID *uui
 	return items, nil
 }
 
+const listOpenTableServiceCallsByOutlet = `-- name: ListOpenTableServiceCallsByOutlet :many
+SELECT id, outlet_id, table_id, table_session_id, table_label, call_type, note, status, created_at, resolved_by_user_id, resolved_at FROM table_service_calls
+WHERE outlet_id = $1 AND status = 'OPEN'
+ORDER BY created_at ASC
+LIMIT 100
+`
+
+func (q *Queries) ListOpenTableServiceCallsByOutlet(ctx context.Context, outletID uuid.UUID) ([]TableServiceCall, error) {
+	rows, err := q.db.Query(ctx, listOpenTableServiceCallsByOutlet, outletID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TableServiceCall{}
+	for rows.Next() {
+		var i TableServiceCall
+		if err := rows.Scan(
+			&i.ID,
+			&i.OutletID,
+			&i.TableID,
+			&i.TableSessionID,
+			&i.TableLabel,
+			&i.CallType,
+			&i.Note,
+			&i.Status,
+			&i.CreatedAt,
+			&i.ResolvedByUserID,
+			&i.ResolvedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenTableSessionsByOutlet = `-- name: ListOpenTableSessionsByOutlet :many
-SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at FROM table_sessions
+SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes FROM table_sessions
 WHERE outlet_id = $1 AND status = 'OPEN'
 ORDER BY opened_at ASC
 `
@@ -687,6 +883,9 @@ func (q *Queries) ListOpenTableSessionsByOutlet(ctx context.Context, outletID uu
 			&i.OpenedAt,
 			&i.ClosedAt,
 			&i.ExpiresAt,
+			&i.DownPaymentIdr,
+			&i.DpAppliedIdr,
+			&i.GuestNotes,
 		); err != nil {
 			return nil, err
 		}
@@ -766,7 +965,7 @@ SET
     merged_into_session_id = $3,
     closed_at = NOW()
 WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
-RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
 `
 
 type MarkTableSessionMergedParams struct {
@@ -791,6 +990,9 @@ func (q *Queries) MarkTableSessionMerged(ctx context.Context, arg MarkTableSessi
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
@@ -851,7 +1053,7 @@ const moveTableSession = `-- name: MoveTableSession :one
 UPDATE table_sessions
 SET table_id = $3
 WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
-RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
 `
 
 type MoveTableSessionParams struct {
@@ -876,6 +1078,9 @@ func (q *Queries) MoveTableSession(ctx context.Context, arg MoveTableSessionPara
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
@@ -906,7 +1111,7 @@ SET
     paid_at = CASE WHEN $4 = 'PAID' THEN COALESCE(paid_at, NOW()) ELSE paid_at END,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type RecordOrderPaymentProgressParams struct {
@@ -960,6 +1165,94 @@ func (q *Queries) RecordOrderPaymentProgress(ctx context.Context, arg RecordOrde
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
+	)
+	return i, err
+}
+
+const resolveAllTableServiceCallsByTable = `-- name: ResolveAllTableServiceCallsByTable :exec
+UPDATE table_service_calls
+SET
+    status = 'RESOLVED',
+    resolved_by_user_id = $3,
+    resolved_at = NOW()
+WHERE outlet_id = $1 AND table_id = $2 AND status = 'OPEN'
+`
+
+type ResolveAllTableServiceCallsByTableParams struct {
+	OutletID         uuid.UUID  `json:"outlet_id"`
+	TableID          uuid.UUID  `json:"table_id"`
+	ResolvedByUserID *uuid.UUID `json:"resolved_by_user_id"`
+}
+
+func (q *Queries) ResolveAllTableServiceCallsByTable(ctx context.Context, arg ResolveAllTableServiceCallsByTableParams) error {
+	_, err := q.db.Exec(ctx, resolveAllTableServiceCallsByTable, arg.OutletID, arg.TableID, arg.ResolvedByUserID)
+	return err
+}
+
+const resolveTableServiceCall = `-- name: ResolveTableServiceCall :one
+UPDATE table_service_calls
+SET
+    status = 'RESOLVED',
+    resolved_by_user_id = $3,
+    resolved_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
+RETURNING id, outlet_id, table_id, table_session_id, table_label, call_type, note, status, created_at, resolved_by_user_id, resolved_at
+`
+
+type ResolveTableServiceCallParams struct {
+	OutletID         uuid.UUID  `json:"outlet_id"`
+	ID               uuid.UUID  `json:"id"`
+	ResolvedByUserID *uuid.UUID `json:"resolved_by_user_id"`
+}
+
+func (q *Queries) ResolveTableServiceCall(ctx context.Context, arg ResolveTableServiceCallParams) (TableServiceCall, error) {
+	row := q.db.QueryRow(ctx, resolveTableServiceCall, arg.OutletID, arg.ID, arg.ResolvedByUserID)
+	var i TableServiceCall
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.TableID,
+		&i.TableSessionID,
+		&i.TableLabel,
+		&i.CallType,
+		&i.Note,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ResolvedByUserID,
+		&i.ResolvedAt,
+	)
+	return i, err
+}
+
+const setDiningTableCleaningStatus = `-- name: SetDiningTableCleaningStatus :one
+UPDATE dining_tables
+SET cleaning_status = $3, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at, cleaning_status
+`
+
+type SetDiningTableCleaningStatusParams struct {
+	OutletID       uuid.UUID `json:"outlet_id"`
+	ID             uuid.UUID `json:"id"`
+	CleaningStatus string    `json:"cleaning_status"`
+}
+
+func (q *Queries) SetDiningTableCleaningStatus(ctx context.Context, arg SetDiningTableCleaningStatusParams) (DiningTable, error) {
+	row := q.db.QueryRow(ctx, setDiningTableCleaningStatus, arg.OutletID, arg.ID, arg.CleaningStatus)
+	var i DiningTable
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.Code,
+		&i.Label,
+		&i.Area,
+		&i.Capacity,
+		&i.StaticQrToken,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CleaningStatus,
 	)
 	return i, err
 }
@@ -975,7 +1268,7 @@ SET
     grand_total_idr = $8,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type UpdateOrderTotalsParams struct {
@@ -1035,6 +1328,7 @@ func (q *Queries) UpdateOrderTotals(ctx context.Context, arg UpdateOrderTotalsPa
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }
@@ -1056,11 +1350,55 @@ func (q *Queries) UpdateOrdersTableForSession(ctx context.Context, arg UpdateOrd
 	return err
 }
 
+const updateTableSessionDeposit = `-- name: UpdateTableSessionDeposit :one
+UPDATE table_sessions
+SET
+    down_payment_idr = $3,
+    guest_notes = $4
+WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
+RETURNING id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes
+`
+
+type UpdateTableSessionDepositParams struct {
+	OutletID       uuid.UUID `json:"outlet_id"`
+	ID             uuid.UUID `json:"id"`
+	DownPaymentIdr int64     `json:"down_payment_idr"`
+	GuestNotes     string    `json:"guest_notes"`
+}
+
+func (q *Queries) UpdateTableSessionDeposit(ctx context.Context, arg UpdateTableSessionDepositParams) (TableSession, error) {
+	row := q.db.QueryRow(ctx, updateTableSessionDeposit,
+		arg.OutletID,
+		arg.ID,
+		arg.DownPaymentIdr,
+		arg.GuestNotes,
+	)
+	var i TableSession
+	err := row.Scan(
+		&i.ID,
+		&i.OutletID,
+		&i.TableID,
+		&i.SessionToken,
+		&i.PinCode,
+		&i.Status,
+		&i.MergedIntoSessionID,
+		&i.GuestCount,
+		&i.OpenedByUserID,
+		&i.OpenedAt,
+		&i.ClosedAt,
+		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
+	)
+	return i, err
+}
+
 const voidAllActiveOrderItems = `-- name: VoidAllActiveOrderItems :many
 UPDATE order_items
 SET status = 'VOIDED', voided_at = NOW()
 WHERE outlet_id = $1 AND order_id = $2 AND status = 'ACTIVE'
-RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at
 `
 
 type VoidAllActiveOrderItemsParams struct {
@@ -1094,6 +1432,7 @@ func (q *Queries) VoidAllActiveOrderItems(ctx context.Context, arg VoidAllActive
 			&i.Status,
 			&i.VoidedAt,
 			&i.CreatedAt,
+			&i.ServedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1109,7 +1448,7 @@ const voidOrderItemByID = `-- name: VoidOrderItemByID :one
 UPDATE order_items
 SET status = 'VOIDED', voided_at = NOW()
 WHERE outlet_id = $1 AND order_id = $2 AND id = $3 AND status = 'ACTIVE'
-RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at
+RETURNING id, outlet_id, order_id, product_id, station_id, vendor_id, batch_no, product_name_snapshot, unit_price_idr, modifier_total_idr, quantity, line_total_idr, notes, status, voided_at, created_at, served_at
 `
 
 type VoidOrderItemByIDParams struct {
@@ -1138,6 +1477,7 @@ func (q *Queries) VoidOrderItemByID(ctx context.Context, arg VoidOrderItemByIDPa
 		&i.Status,
 		&i.VoidedAt,
 		&i.CreatedAt,
+		&i.ServedAt,
 	)
 	return i, err
 }

@@ -1,29 +1,52 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowRightLeft,
+  BellRing,
   Check,
+  ClipboardCheck,
+  Clock,
   Copy,
+  FileText,
   GitMerge,
   Plus,
   Printer,
   Scissors,
   ShieldAlert,
+  Sparkles,
   Users,
+  Wallet,
   X,
+  XCircle,
 } from "lucide-react";
 import {
   ApiClientError,
+  cancelPOSTableSession,
+  markPOSTableClean,
   mergeTableSessions,
   moveTableSession,
   openTableSession,
+  printPOSCheckerSlip,
+  printPOSProformaBill,
   reprintPOSOrder,
   splitPOSOrder,
+  updatePOSTableSessionDeposit,
   voidPOSOrder,
 } from "@/lib/api";
 import { formatIDR } from "@/lib/format";
 import type { OrderDetail, POSTableView } from "@/lib/schemas";
+
+function formatSeatedDuration(openedAtISO: string): string {
+  const diffMin = Math.max(
+    0,
+    Math.floor((Date.now() - Date.parse(openedAtISO)) / 60_000)
+  );
+  if (diffMin < 60) return `${diffMin} mnt`;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  return `${h}j ${m}m`;
+}
 
 interface POSTablesBillsPanelProps {
   mode: "TABLES" | "BILLS";
@@ -55,6 +78,20 @@ export function POSTablesBillsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedArea, setSelectedArea] = useState<string>("ALL");
+
+  // Open Saung Session Modal state (Pax + Optional Reservation DP & Notes)
+  const [openModalTable, setOpenModalTable] = useState<POSTableView | null>(null);
+  const [openGuestCount, setOpenGuestCount] = useState("4");
+  const [openDepositInput, setOpenDepositInput] = useState("");
+  const [openGuestNotes, setOpenGuestNotes] = useState("");
+
+  // Edit Reservation DP Modal state
+  const [depositModalTable, setDepositModalTable] = useState<POSTableView | null>(
+    null
+  );
+  const [editDepositInput, setEditDepositInput] = useState("");
+  const [editGuestNotes, setEditGuestNotes] = useState("");
 
   // Move Table modal state
   const [moveSource, setMoveSource] = useState<POSTableView | null>(null);
@@ -88,24 +125,141 @@ export function POSTablesBillsPanel({
   const occupiedTables = tables.filter(
     (t) => t.status === "OCCUPIED" && t.active_session
   );
+  const cleaningTables = tables.filter((t) => t.status === "NEEDS_CLEANING");
 
-  const handleOpenSession = async (tableView: POSTableView) => {
-    setBusyId(tableView.table.id);
+  const tableAreas = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of tables) {
+      if (t.table.area) set.add(t.table.area);
+    }
+    return Array.from(set).sort();
+  }, [tables]);
+
+  const filteredTables = useMemo(
+    () =>
+      selectedArea === "ALL"
+        ? tables
+        : tables.filter((t) => t.table.area === selectedArea),
+    [selectedArea, tables]
+  );
+
+  const handleOpenSessionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!openModalTable) return;
+    setBusyId(openModalTable.table.id);
     setErrorMsg(null);
+    const pax = Math.max(1, Number.parseInt(openGuestCount, 10) || 2);
+    const dp = Math.max(0, Number.parseInt(openDepositInput.replace(/\D/g, ""), 10) || 0);
     try {
       const sess = await openTableSession(
         outletId,
-        tableView.table.id,
+        openModalTable.table.id,
         accessToken,
-        Math.min(4, Math.max(1, tableView.table.capacity))
+        pax,
+        { down_payment_idr: dp, guest_notes: openGuestNotes.trim() }
       );
+      setOpenModalTable(null);
+      setOpenDepositInput("");
+      setOpenGuestNotes("");
       await onRefreshAll();
       onToast(
-        `Sesi ${tableView.table.label} dibuka (PIN Tamu: ${sess.pin_code}).`
+        `Sesi ${openModalTable.table.label} dibuka (${pax} pax • PIN Tamu: ${sess.pin_code}${dp > 0 ? ` • DP ${formatIDR(dp)}` : ""}).`
       );
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError ? err.message : "Gagal membuka sesi meja."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkClean = async (tableView: POSTableView) => {
+    setBusyId(tableView.table.id);
+    setErrorMsg(null);
+    try {
+      await markPOSTableClean(outletId, tableView.table.id, accessToken);
+      await onRefreshAll();
+      onToast(`${tableView.table.label} ditandai SUDAH BERSIH dan siap menerima tamu.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal mengubah status kebersihan."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCancelEmptySession = async (tableView: POSTableView) => {
+    if (!tableView.active_session) return;
+    setBusyId(tableView.active_session.id);
+    setErrorMsg(null);
+    try {
+      await cancelPOSTableSession(outletId, tableView.active_session.id, accessToken);
+      await onRefreshAll();
+      onToast(`Sesi kosong ${tableView.table.label} dibatalkan.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal membatalkan sesi meja."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUpdateDepositSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!depositModalTable?.active_session) return;
+    setBusyId(depositModalTable.active_session.id);
+    setErrorMsg(null);
+    const dp = Math.max(0, Number.parseInt(editDepositInput.replace(/\D/g, ""), 10) || 0);
+    try {
+      await updatePOSTableSessionDeposit(
+        outletId,
+        depositModalTable.active_session.id,
+        accessToken,
+        { down_payment_idr: dp, guest_notes: editGuestNotes.trim() }
+      );
+      setDepositModalTable(null);
+      await onRefreshAll();
+      onToast(
+        `DP Reservasi ${depositModalTable.table.label} diperbarui (${formatIDR(dp)}).`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal menyimpan DP reservasi."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handlePrintProforma = async (order: OrderDetail) => {
+    setBusyId(`PROFORMA_${order.id}`);
+    setErrorMsg(null);
+    try {
+      const res = await printPOSProformaBill(outletId, order.id, accessToken);
+      onToast(
+        `Nota Sementara ${order.order_number} (cetak ke-${res.print_count}) dikirim ke Print Agent.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal mencetak Nota Sementara."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handlePrintChecker = async (order: OrderDetail) => {
+    setBusyId(`CHECKER_${order.id}`);
+    setErrorMsg(null);
+    try {
+      await printPOSCheckerSlip(outletId, order.id, accessToken);
+      onToast(`Checker Slip Runner ${order.order_number} dikirim ke Print Agent.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : "Gagal mencetak Checker Slip."
       );
     } finally {
       setBusyId(null);
@@ -277,19 +431,72 @@ export function POSTablesBillsPanel({
       ) : null}
 
       {mode === "TABLES" ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {tables.map((tv) => {
+        <div className="space-y-4">
+          {/* Saung Zone Filter Bar & 3-Status Live Counters */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white p-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedArea("ALL")}
+                className={`min-h-9 rounded-lg px-3 text-xs font-bold transition ${
+                  selectedArea === "ALL"
+                    ? "bg-zinc-900 text-white"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                }`}
+              >
+                Semua Zona ({tables.length})
+              </button>
+              {tableAreas.map((area) => (
+                <button
+                  key={area}
+                  type="button"
+                  onClick={() => setSelectedArea(area)}
+                  className={`min-h-9 rounded-lg px-3 text-xs font-bold transition ${
+                    selectedArea === area
+                      ? "bg-zinc-900 text-white"
+                      : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                  }`}
+                >
+                  {area} ({tables.filter((t) => t.table.area === area).length})
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800">
+                Kosong: {availableTables.length}
+              </span>
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">
+                Terisi: {occupiedTables.length}
+              </span>
+              {cleaningTables.length > 0 ? (
+                <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-900">
+                  Perlu Bersih: {cleaningTables.length}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {filteredTables.map((tv) => {
             const isOccupied = tv.status === "OCCUPIED" && !!tv.active_session;
+            const needsCleaning = tv.status === "NEEDS_CLEANING";
             const isSelected = selectedTableId === tv.table.id;
+            const unpaidOrders = tv.active_orders.filter(
+              (o) => o.payment_status !== "PAID"
+            );
             return (
               <div
                 key={tv.table.id}
                 className={`flex flex-col justify-between rounded-xl border p-4 transition ${
                   isSelected
                     ? "border-2 border-zinc-900 bg-zinc-50"
-                    : isOccupied
-                      ? "border-amber-300 bg-amber-50/40"
-                      : "border-zinc-200 bg-white"
+                    : tv.open_calls_count > 0
+                      ? "border-2 border-orange-500 bg-orange-50/50"
+                      : isOccupied
+                        ? "border-amber-300 bg-amber-50/40"
+                        : needsCleaning
+                          ? "border-sky-300 bg-sky-50/60"
+                          : "border-zinc-200 bg-white"
                 }`}
               >
                 <div>
@@ -298,18 +505,30 @@ export function POSTablesBillsPanel({
                       <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                         {tv.table.area} • {tv.table.capacity} Kursi
                       </span>
-                      <h3 className="text-lg font-bold text-zinc-900">
-                        {tv.table.label}
+                      <h3 className="flex items-center gap-1.5 text-lg font-bold text-zinc-900">
+                        <span>{tv.table.label}</span>
+                        {tv.open_calls_count > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                            <BellRing className="h-3 w-3" />
+                            {tv.open_calls_count}
+                          </span>
+                        ) : null}
                       </h3>
                     </div>
                     <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                         isOccupied
                           ? "bg-amber-100 text-amber-900"
-                          : "bg-emerald-100 text-emerald-800"
+                          : needsCleaning
+                            ? "bg-sky-100 text-sky-900"
+                            : "bg-emerald-100 text-emerald-800"
                       }`}
                     >
-                      {isOccupied ? "TERISI" : "KOSONG"}
+                      {isOccupied
+                        ? "TERISI"
+                        : needsCleaning
+                          ? "PERLU BERSIH"
+                          : "KOSONG"}
                     </span>
                   </div>
 
@@ -317,7 +536,7 @@ export function POSTablesBillsPanel({
                     <div className="mt-3 space-y-1.5 rounded-lg border border-zinc-200 bg-white p-3 text-xs">
                       <div className="flex items-center justify-between">
                         <span className="flex items-center gap-1 text-zinc-500">
-                          <Users className="h-3.5 w-3.5" /> Tamu
+                          <Users className="h-3.5 w-3.5" /> Tamu &amp; PIN
                         </span>
                         <span className="font-mono font-bold text-zinc-900">
                           {tv.active_session.guest_count} org • PIN{" "}
@@ -325,95 +544,189 @@ export function POSTablesBillsPanel({
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-zinc-500">Total Tagihan</span>
+                        <span className="flex items-center gap-1 text-zinc-500">
+                          <Clock className="h-3.5 w-3.5" /> Durasi Duduk
+                        </span>
+                        <span className="font-mono font-bold text-zinc-700 tabular-nums">
+                          {formatSeatedDuration(tv.active_session.opened_at)}
+                        </span>
+                      </div>
+                      {tv.unapplied_dp_idr > 0 ? (
+                        <div className="flex items-center justify-between text-emerald-800">
+                          <span className="font-semibold">DP Reservasi</span>
+                          <span className="font-mono font-bold tabular-nums">
+                            -{formatIDR(tv.unapplied_dp_idr)}
+                          </span>
+                        </div>
+                      ) : null}
+                      {tv.active_session.guest_notes ? (
+                        <p className="truncate rounded bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-950">
+                          {tv.active_session.guest_notes}
+                        </p>
+                      ) : null}
+                      <div className="flex items-center justify-between border-t border-zinc-100 pt-1.5">
+                        <span className="text-zinc-500">
+                          Sisa Tagihan ({unpaidOrders.length} bill)
+                        </span>
                         <span className="font-mono text-sm font-extrabold tabular-nums text-zinc-900">
                           {formatIDR(tv.total_due_idr)}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopySessionUrl(tv)}
-                        className="mt-1 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
-                      >
-                        {copiedId === tv.table.id ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            Link QR Tersalin
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Salin Link QR Sesi Tamu
-                          </>
-                        )}
-                      </button>
+                      <div className="grid grid-cols-2 gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCopySessionUrl(tv)}
+                          className="flex min-h-9 items-center justify-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100"
+                        >
+                          {copiedId === tv.table.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              Tersalin
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Link QR
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDepositModalTable(tv);
+                            setEditDepositInput(
+                              String(tv.active_session?.down_payment_idr ?? 0)
+                            );
+                            setEditGuestNotes(
+                              tv.active_session?.guest_notes ?? ""
+                            );
+                          }}
+                          className="flex min-h-9 items-center justify-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100"
+                        >
+                          <Wallet className="h-3.5 w-3.5" />
+                          {tv.unapplied_dp_idr > 0 ? "Edit DP" : "+ DP"}
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {!isOccupied ? (
+                <div className="mt-4 space-y-2">
+                  {needsCleaning ? (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === tv.table.id}
+                        onClick={() => void handleMarkClean(tv)}
+                        className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-700 px-3 text-xs font-bold text-white hover:bg-sky-800 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Tandai Sudah Bersih</span>
+                      </button>
+                    </div>
+                  ) : !isOccupied ? (
                     <button
                       type="button"
                       disabled={busyId === tv.table.id}
-                      onClick={() => handleOpenSession(tv)}
-                      className="min-h-11 flex-1 rounded-lg bg-zinc-900 px-3 text-xs font-semibold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+                      onClick={() => {
+                        setOpenModalTable(tv);
+                        setOpenGuestCount(
+                          String(Math.min(6, Math.max(2, tv.table.capacity)))
+                        );
+                        setOpenDepositInput("");
+                        setOpenGuestNotes("");
+                      }}
+                      className="min-h-11 w-full rounded-lg bg-zinc-900 px-3 text-xs font-semibold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
                     >
-                      {busyId === tv.table.id
-                        ? "Membuka..."
-                        : "Buka Sesi Meja"}
+                      Buka Sesi Saung / Meja
                     </button>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => onSelectTableForOrder(tv)}
-                        className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-semibold text-white hover:bg-zinc-800"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Pesan / Reorder
-                      </button>
-                      {tv.active_orders[0] ? (
+                      <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
-                          onClick={() => {
-                            const ord = tv.active_orders[0];
-                            if (ord) onPayOrder(ord);
-                          }}
-                          className="min-h-11 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
+                          onClick={() => onSelectTableForOrder(tv)}
+                          className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-semibold text-white hover:bg-zinc-800"
                         >
-                          Bayar
+                          <Plus className="h-3.5 w-3.5" /> Pesan / Reorder
                         </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        disabled={availableTables.length === 0}
-                        onClick={() => {
-                          setMoveSource(tv);
-                          setMoveTargetTableId(availableTables[0]?.table.id ?? "");
-                        }}
-                        title="Pindah Meja"
-                        className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
-                      >
-                        <ArrowRightLeft className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={occupiedTables.length < 2}
-                        onClick={() => {
-                          setMergeSourceTarget(tv);
-                          setMergeSourceIds([]);
-                        }}
-                        title="Gabung Meja"
-                        className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
-                      >
-                        <GitMerge className="h-4 w-4" />
-                      </button>
+                        <button
+                          type="button"
+                          disabled={availableTables.length === 0}
+                          onClick={() => {
+                            setMoveSource(tv);
+                            setMoveTargetTableId(availableTables[0]?.table.id ?? "");
+                          }}
+                          title="Pindah Saung / Meja"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+                        >
+                          <ArrowRightLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={occupiedTables.length < 2}
+                          onClick={() => {
+                            setMergeSourceTarget(tv);
+                            setMergeSourceIds([]);
+                          }}
+                          title="Gabung Saung / Meja"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+                        >
+                          <GitMerge className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {/* Multi-Order Pay Buttons (Fixes Split Bill card UX!) + Proforma Pre-Bill */}
+                      {unpaidOrders.length > 0 ? (
+                        <div className="space-y-1.5">
+                          {unpaidOrders.map((ord, idx) => {
+                            const ordRem = Math.max(
+                              0,
+                              ord.grand_total_idr - ord.paid_total_idr
+                            );
+                            return (
+                              <div key={ord.id} className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onPayOrder(ord)}
+                                  className="min-h-10 flex-1 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
+                                >
+                                  {unpaidOrders.length > 1
+                                    ? `Bayar Bill #${idx + 1} (${formatIDR(ordRem)})`
+                                    : `Bayar (${formatIDR(tv.total_due_idr)})`}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === `PROFORMA_${ord.id}`}
+                                  onClick={() => void handlePrintProforma(ord)}
+                                  title="Cetak Nota Sementara (Pre-Bill)"
+                                  className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-800 hover:bg-zinc-100"
+                                >
+                                  <FileText className="h-3.5 w-3.5" />
+                                  <span>Nota</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === tv.active_session?.id}
+                          onClick={() => void handleCancelEmptySession(tv)}
+                          className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          <span>Batal Sesi Kosong</span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
               </div>
             );
           })}
+          </div>
         </div>
       ) : activeOrders.length === 0 ? (
         <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-10 text-center">
@@ -574,6 +887,24 @@ export function POSTablesBillsPanel({
                       </button>
                     </>
                   ) : null}
+                  {ord.payment_status !== "PAID" ? (
+                    <button
+                      type="button"
+                      disabled={busyId === `PROFORMA_${ord.id}`}
+                      onClick={() => void handlePrintProforma(ord)}
+                      className="flex min-h-11 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100"
+                    >
+                      <FileText className="h-3.5 w-3.5" /> Nota Sementara
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={busyId === `CHECKER_${ord.id}`}
+                    onClick={() => void handlePrintChecker(ord)}
+                    className="flex min-h-11 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-zinc-800 hover:bg-zinc-100"
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" /> Checker Slip
+                  </button>
                   <button
                     type="button"
                     disabled={busyId === ord.id}
@@ -588,6 +919,153 @@ export function POSTablesBillsPanel({
           })}
         </div>
       )}
+
+      {/* Open Saung Session Modal (Pax + Optional DP & Notes) */}
+      {openModalTable ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(e) => void handleOpenSessionSubmit(e)}
+            className="w-full max-w-md space-y-3 rounded-xl border border-zinc-200 bg-white p-5 shadow-xl"
+          >
+            <h3 className="text-base font-bold text-zinc-900">
+              Buka Sesi {openModalTable.table.label}
+            </h3>
+            <p className="text-xs text-zinc-600">
+              Zona {openModalTable.table.area} • Kapasitas{" "}
+              {openModalTable.table.capacity} kursi. Sistem akan membuat PIN
+              keamanan 4 digit otomatis.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Jumlah Tamu (Pax)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                required
+                value={openGuestCount}
+                onChange={(e) => setOpenGuestCount(e.target.value)}
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                DP Reservasi Saung (IDR — Opsional)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={openDepositInput}
+                onChange={(e) =>
+                  setOpenDepositInput(e.target.value.replace(/\D/g, ""))
+                }
+                placeholder="0 (mis. 250000)"
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Catatan Rombongan / Reservasi (Opsional)
+              </label>
+              <input
+                type="text"
+                maxLength={250}
+                value={openGuestNotes}
+                onChange={(e) => setOpenGuestNotes(e.target.value)}
+                placeholder="Mis. Keluarga Pak Budi — DP Transfer BCA"
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setOpenModalTable(null)}
+                className="min-h-11 rounded-lg border border-zinc-300 px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-100"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === openModalTable.table.id}
+                className="min-h-11 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              >
+                {busyId === openModalTable.table.id
+                  ? "Membuka..."
+                  : "Buka Sesi Saung"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Edit Reservation DP Modal */}
+      {depositModalTable?.active_session ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(e) => void handleUpdateDepositSubmit(e)}
+            className="w-full max-w-md space-y-3 rounded-xl border border-zinc-200 bg-white p-5 shadow-xl"
+          >
+            <h3 className="text-base font-bold text-zinc-900">
+              DP Reservasi &amp; Catatan — {depositModalTable.table.label}
+            </h3>
+            <p className="text-xs text-zinc-600">
+              DP Reservasi dicatat terpisah sebagai pengurang sisa bayar (tidak memotong dasar pajak PBJT 10%).
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Nominal DP Reservasi (IDR)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={editDepositInput}
+                onChange={(e) =>
+                  setEditDepositInput(e.target.value.replace(/\D/g, ""))
+                }
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-700">
+                Catatan Rombongan / Bukti DP
+              </label>
+              <input
+                type="text"
+                maxLength={250}
+                value={editGuestNotes}
+                onChange={(e) => setEditGuestNotes(e.target.value)}
+                placeholder="Mis. DP Transfer BCA a/n Sari"
+                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDepositModalTable(null)}
+                className="min-h-11 rounded-lg border border-zinc-300 px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-100"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === depositModalTable.active_session.id}
+                className="min-h-11 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              >
+                Simpan DP Reservasi
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {/* Move Table Modal */}
       {moveSource ? (

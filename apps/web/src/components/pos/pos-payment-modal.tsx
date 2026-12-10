@@ -25,7 +25,7 @@ import {
 import type { OrderDetail } from "@/lib/schemas";
 import type { POSCartItem } from "./types";
 
-type PaymentMethod = "CASH" | "QRIS_DYNAMIC" | "EDC" | "TRANSFER";
+type PaymentMethod = "CASH" | "QRIS_DYNAMIC" | "EDC" | "TRANSFER" | "DEPOSIT_DP";
 
 interface POSPaymentModalProps {
   outletId: string;
@@ -34,6 +34,8 @@ interface POSPaymentModalProps {
   isOnline: boolean;
   /** When set, settles this existing order instead of creating a new one from cart. */
   existingOrder?: OrderDetail | null;
+  /** Unapplied Reservation DP available on the table session (Saung Open Bill). */
+  availableDPIDR?: number;
   /** Used when existingOrder is absent (NEW_CART flow). */
   cartItems?: POSCartItem[];
   orderChannel?: "POS_DINE_IN" | "POS_TAKEAWAY" | "POS_PICKUP";
@@ -57,6 +59,7 @@ export function POSPaymentModal({
   accessToken,
   isOnline,
   existingOrder,
+  availableDPIDR = 0,
   cartItems = [],
   orderChannel = "POS_TAKEAWAY",
   tableId,
@@ -70,9 +73,53 @@ export function POSPaymentModal({
   onClose,
 }: POSPaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethod>("CASH");
-  const [payAmountInput, setPayAmountInput] = useState(String(totalDueIDR));
+  const [applySessionDP, setApplySessionDP] = useState<boolean>(
+    Boolean(existingOrder && availableDPIDR > 0)
+  );
+  const [finalDiscountInput, setFinalDiscountInput] = useState("");
+  const [finalVoucherInput, setFinalVoucherInput] = useState("");
+  const [finalManagerPin, setFinalManagerPin] = useState("");
+
+  const finalManualDiscountIDR = useMemo(() => {
+    if (!existingOrder) return 0;
+    const parsed = Number.parseInt(finalDiscountInput.replace(/\D/g, ""), 10);
+    return Number.isFinite(parsed) && parsed > 0
+      ? Math.min(parsed, existingOrder.subtotal_idr)
+      : 0;
+  }, [existingOrder, finalDiscountInput]);
+
+  const finalDiscountNeedsPin =
+    Boolean(existingOrder) &&
+    finalManualDiscountIDR > 0 &&
+    (existingOrder?.subtotal_idr ?? 0) > 0 &&
+    (finalManualDiscountIDR * 10000) / (existingOrder?.subtotal_idr ?? 1) > 2000;
+
+  const estimatedAfterDiscountIDR = Math.max(
+    0,
+    totalDueIDR - finalManualDiscountIDR
+  );
+  const effectiveDPCreditIDR =
+    existingOrder && applySessionDP && availableDPIDR > 0
+      ? Math.min(availableDPIDR, estimatedAfterDiscountIDR)
+      : 0;
+  const estimatedNetDueIDR = Math.max(
+    0,
+    estimatedAfterDiscountIDR - effectiveDPCreditIDR
+  );
+
+  const [payAmountInput, setPayAmountInput] = useState(
+    String(
+      existingOrder && availableDPIDR > 0
+        ? Math.max(0, totalDueIDR - Math.min(availableDPIDR, totalDueIDR))
+        : totalDueIDR
+    )
+  );
   const [cashReceivedInput, setCashReceivedInput] = useState(
-    String(totalDueIDR)
+    String(
+      existingOrder && availableDPIDR > 0
+        ? Math.max(0, totalDueIDR - Math.min(availableDPIDR, totalDueIDR))
+        : totalDueIDR
+    )
   );
   const [manualRef, setManualRef] = useState("");
   const [busy, setBusy] = useState(false);
@@ -80,6 +127,12 @@ export function POSPaymentModal({
   const [qrisOrder, setQrisOrder] = useState<OrderDetail | null>(null);
   const [qrisDataUrl, setQrisDataUrl] = useState<string>("");
   const [settledOrder, setSettledOrder] = useState<OrderDetail | null>(null);
+
+  useEffect(() => {
+    if (!existingOrder) return;
+    setPayAmountInput(String(estimatedNetDueIDR));
+    setCashReceivedInput(String(estimatedNetDueIDR));
+  }, [estimatedNetDueIDR, existingOrder]);
 
   useEffect(() => {
     let active = true;
@@ -111,18 +164,22 @@ export function POSPaymentModal({
 
   const amountToPay = useMemo(() => {
     if (!existingOrder) return totalDueIDR;
+    if (estimatedNetDueIDR === 0 && effectiveDPCreditIDR > 0) return 0;
     const parsed = Number.parseInt(payAmountInput.replace(/\D/g, ""), 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) return totalDueIDR;
-    return Math.min(parsed, totalDueIDR);
-  }, [existingOrder, payAmountInput, totalDueIDR]);
+    if (!Number.isFinite(parsed) || parsed <= 0) return estimatedNetDueIDR;
+    return Math.min(parsed, estimatedNetDueIDR);
+  }, [effectiveDPCreditIDR, estimatedNetDueIDR, existingOrder, payAmountInput, totalDueIDR]);
 
   const cashReceived = useMemo(() => {
     const parsed = Number.parseInt(cashReceivedInput.replace(/\D/g, ""), 10);
     return Number.isFinite(parsed) ? parsed : 0;
   }, [cashReceivedInput]);
 
+  const isFullyCoveredByDP =
+    Boolean(existingOrder) && effectiveDPCreditIDR > 0 && estimatedNetDueIDR === 0;
   const cashChange = Math.max(0, cashReceived - amountToPay);
-  const cashInsufficient = method === "CASH" && cashReceived < amountToPay;
+  const cashInsufficient =
+    !isFullyCoveredByDP && method === "CASH" && cashReceived < amountToPay;
 
   const quickCashOptions = useMemo(() => {
     const set = new Set<number>([amountToPay]);
@@ -139,6 +196,11 @@ export function POSPaymentModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (finalDiscountNeedsPin && finalManagerPin.trim().length < 4) {
+      setErrorMsg("Diskon akhir di atas 20% memerlukan PIN Manajer 6 digit.");
+      return;
+    }
 
     if (cashInsufficient) {
       setErrorMsg("Uang tunai yang diterima kurang dari total tagihan.");
@@ -199,19 +261,35 @@ export function POSPaymentModal({
     try {
       let result: OrderDetail;
       if (existingOrder) {
+        const submitMethod: PaymentMethod = isFullyCoveredByDP
+          ? "DEPOSIT_DP"
+          : method;
         result = await payPOSOrder(
           outletId,
           existingOrder.id,
           accessToken,
           {
-            method,
-            amount_idr: amountToPay,
-            cash_received_idr: method === "CASH" ? cashReceived : 0,
+            method: submitMethod,
+            amount_idr: isFullyCoveredByDP ? 0 : amountToPay,
+            cash_received_idr:
+              submitMethod === "CASH" ? cashReceived : 0,
             manual_ref_number: manualRef.trim(),
+            discount_idr:
+              finalManualDiscountIDR > 0 ? finalManualDiscountIDR : undefined,
+            voucher_code: finalVoucherInput.trim()
+              ? finalVoucherInput.trim().toUpperCase()
+              : undefined,
+            manager_pin:
+              finalDiscountNeedsPin && finalManagerPin.trim()
+                ? finalManagerPin.trim()
+                : undefined,
+            apply_session_dp: applySessionDP && availableDPIDR > 0,
           },
           idemKey
         );
       } else {
+        const cartMethod =
+          method === "DEPOSIT_DP" ? "CASH" : method;
         result = await createPOSOrder(
           outletId,
           accessToken,
@@ -222,8 +300,8 @@ export function POSPaymentModal({
             table_session_id: tableSessionId ?? null,
             customer_name: customerName.trim(),
             customer_phone: customerPhone.trim(),
-            payment_method: method,
-            cash_received_idr: method === "CASH" ? cashReceived : 0,
+            payment_method: cartMethod,
+            cash_received_idr: cartMethod === "CASH" ? cashReceived : 0,
             manual_ref_number: manualRef.trim(),
             discount_idr: discountIDR > 0 ? discountIDR : undefined,
             manager_pin: managerPin.trim() ? managerPin.trim() : undefined,
@@ -440,30 +518,104 @@ export function POSPaymentModal({
               </div>
 
               {existingOrder ? (
-                <div>
-                  <label
-                    htmlFor="pay-amount-input"
-                    className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
-                  >
-                    Nominal Bayar (Sisa {formatIDR(totalDueIDR)})
-                  </label>
-                  <input
-                    id="pay-amount-input"
-                    type="text"
-                    inputMode="numeric"
-                    value={payAmountInput}
-                    onChange={(e) => {
-                      setPayAmountInput(e.target.value);
-                      if (method === "CASH") {
-                        setCashReceivedInput(e.target.value);
-                      }
-                    }}
-                    className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-lg font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
-                  />
+                <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                  {availableDPIDR > 0 ? (
+                    <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-950">
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={applySessionDP}
+                          onChange={(e) => setApplySessionDP(e.target.checked)}
+                          className="h-4 w-4 accent-emerald-700"
+                        />
+                        <span>Potong DP Reservasi Saung (tanpa ubah pajak PBJT)</span>
+                      </span>
+                      <span className="font-mono tabular-nums text-emerald-800">
+                        -{formatIDR(effectiveDPCreditIDR)}
+                      </span>
+                    </label>
+                  ) : null}
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-600">
+                        Voucher Promo Akhir (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={finalVoucherInput}
+                        onChange={(e) =>
+                          setFinalVoucherInput(e.target.value.toUpperCase())
+                        }
+                        placeholder="Mis. HEMAT10"
+                        className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 font-mono text-xs font-bold uppercase text-zinc-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-zinc-600">
+                        Diskon Manual Akhir (IDR)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={finalDiscountInput}
+                        onChange={(e) =>
+                          setFinalDiscountInput(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="0"
+                        className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 font-mono text-xs font-bold tabular-nums text-zinc-900"
+                      />
+                    </div>
+                  </div>
+
+                  {finalDiscountNeedsPin ? (
+                    <div>
+                      <label className="block text-[11px] font-bold text-red-700">
+                        Diskon &gt;20% — Masukkan PIN Manajer (6 Digit)
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={12}
+                        value={finalManagerPin}
+                        onChange={(e) => setFinalManagerPin(e.target.value)}
+                        placeholder="••••••"
+                        className="mt-1 min-h-10 w-full rounded-lg border border-red-300 bg-white px-3 font-mono text-sm font-bold text-zinc-900"
+                      />
+                    </div>
+                  ) : null}
+
+                  {!isFullyCoveredByDP ? (
+                    <div>
+                      <label
+                        htmlFor="pay-amount-input"
+                        className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                      >
+                        Nominal Bayar (Sisa {formatIDR(estimatedNetDueIDR)})
+                      </label>
+                      <input
+                        id="pay-amount-input"
+                        type="text"
+                        inputMode="numeric"
+                        value={payAmountInput}
+                        onChange={(e) => {
+                          setPayAmountInput(e.target.value);
+                          if (method === "CASH") {
+                            setCashReceivedInput(e.target.value);
+                          }
+                        }}
+                        className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 bg-white px-3.5 font-mono text-lg font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-900">
+                      Seluruh sisa tagihan tertutup penuh oleh DP Reservasi Saung! Klik tombol di bawah untuk melunasi.
+                    </div>
+                  )}
                 </div>
               ) : null}
 
-              {method === "CASH" ? (
+              {method === "CASH" && !isFullyCoveredByDP ? (
                 <div className="space-y-3">
                   <div>
                     <label

@@ -89,6 +89,92 @@ func main() {
 	ensureDemoSuperadmin(ctx, q, string(passHash), string(pinHash), log)
 	ensureDemoV12CommercialData(ctx, pool, q, string(passHash), log)
 	ensureDemoV13CommercialProData(ctx, q, log)
+	ensureDemoSaungProData(ctx, pool, q, log)
+}
+
+func ensureDemoSaungProData(ctx context.Context, pool *pgxpool.Pool, q *db.Queries, log *slog.Logger) {
+	saung, err := q.GetOutletBySlug(ctx, "saung-nusantara")
+	if err != nil {
+		return
+	}
+
+	// 1. Apply warm Terracotta editorial branding, PBJT 10%, WiFi & IG for Saung Nusantara.
+	if saung.BrandPrimaryHex == "" || saung.BrandPrimaryHex == "#18181B" {
+		if _, uErr := q.UpdateOutletBranding(ctx, db.UpdateOutletBrandingParams{
+			OutletID:        saung.ID,
+			BrandPrimaryHex: "#9A3412",
+			LogoUrl:         "/images/menu/gurame-bakar.webp",
+		}); uErr != nil {
+			log.Warn("seed: failed updating saung branding", "err", uErr)
+		}
+	}
+	if sRow, sErr := q.GetOutletSettings(ctx, saung.ID); sErr == nil {
+		if cfg, pErr := outlet.ParseSettingsConfig(sRow.Config); pErr == nil {
+			changed := false
+			if cfg.ThemePreset == "" || cfg.ThemePreset == "CLASSIC" {
+				cfg.ThemePreset = "TERRACOTTA"
+				changed = true
+			}
+			if cfg.TaxLabel == "" || cfg.TaxLabel == "PB1" {
+				cfg.TaxLabel = "PBJT 10%"
+				changed = true
+			}
+			if cfg.InstagramHandle == "" {
+				cfg.InstagramHandle = "@saungnusantara.id"
+				changed = true
+			}
+			if cfg.WifiSSID == "" {
+				cfg.WifiSSID = "SaungNusantara_Guest"
+				cfg.WifiPassword = "makanenak2026"
+				changed = true
+			}
+			if changed {
+				if raw, mErr := json.Marshal(cfg); mErr == nil {
+					if _, uErr := q.UpsertOutletSettings(ctx, db.UpsertOutletSettingsParams{
+						OutletID: saung.ID,
+						Config:   raw,
+					}); uErr != nil {
+						log.Warn("seed: failed updating saung settings", "err", uErr)
+					}
+				}
+			}
+		}
+	}
+
+	// 2. Organize Saung zones (SAUNG KOLAM, LESEHAN TAMAN, PENDOPO VIP) for realistic floor operations.
+	if _, err := pool.Exec(
+		ctx,
+		`UPDATE dining_tables SET area = 'SAUNG KOLAM', capacity = 6 WHERE outlet_id = $1 AND code IN ('S-01', 'S-02', 'S-03') AND area = 'SAUNG'`,
+		saung.ID,
+	); err != nil {
+		log.Warn("seed: failed updating saung kolam area", "err", err)
+	}
+	if _, err := pool.Exec(
+		ctx,
+		`UPDATE dining_tables SET area = 'LESEHAN TAMAN', capacity = 8 WHERE outlet_id = $1 AND code IN ('S-04', 'S-05', 'S-06') AND area = 'SAUNG'`,
+		saung.ID,
+	); err != nil {
+		log.Warn("seed: failed updating lesehan taman area", "err", err)
+	}
+
+	existingTables, err := q.ListDiningTablesByOutlet(ctx, saung.ID)
+	if err == nil {
+		hasCode := make(map[string]bool, len(existingTables))
+		for _, t := range existingTables {
+			hasCode[t.Code] = true
+		}
+		vipSeeds := []db.CreateDiningTableParams{
+			{OutletID: saung.ID, Code: "VIP-01", Label: "Pendopo VIP 01", Area: "PENDOPO VIP", Capacity: 14, StaticQrToken: "qr-saung-vip01"},
+			{OutletID: saung.ID, Code: "VIP-02", Label: "Pendopo VIP 02", Area: "PENDOPO VIP", Capacity: 20, StaticQrToken: "qr-saung-vip02"},
+		}
+		for _, vt := range vipSeeds {
+			if !hasCode[vt.Code] {
+				if _, cErr := q.CreateDiningTable(ctx, vt); cErr != nil {
+					log.Warn("seed: failed creating VIP pendopo", "code", vt.Code, "err", cErr)
+				}
+			}
+		}
+	}
 }
 
 func ensureDemoV13CommercialProData(ctx context.Context, q *db.Queries, log *slog.Logger) {

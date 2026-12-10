@@ -181,3 +181,70 @@ WHERE outlet_id = $1
   AND payment_status <> 'PAID'
   AND status IN ('OPEN', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'READY')
 ORDER BY created_at ASC;
+
+-- name: SetDiningTableCleaningStatus :one
+UPDATE dining_tables
+SET cleaning_status = $3, updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING *;
+
+-- name: CancelTableSession :one
+UPDATE table_sessions
+SET
+    status = 'CANCELLED',
+    closed_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
+RETURNING *;
+
+-- name: UpdateTableSessionDeposit :one
+UPDATE table_sessions
+SET
+    down_payment_idr = $3,
+    guest_notes = $4
+WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
+RETURNING *;
+
+-- name: IncrementTableSessionDPApplied :one
+UPDATE table_sessions
+SET dp_applied_idr = dp_applied_idr + sqlc.arg(delta_dp_idr)::bigint
+WHERE outlet_id = $1 AND id = $2
+RETURNING *;
+
+-- name: IncrementOrderPrebillPrintCount :one
+UPDATE orders
+SET
+    prebill_print_count = prebill_print_count + 1,
+    updated_at = NOW()
+WHERE outlet_id = $1 AND id = $2
+RETURNING prebill_print_count;
+
+-- name: CreateTableServiceCall :one
+INSERT INTO table_service_calls (
+    outlet_id, table_id, table_session_id, table_label, call_type, note, status
+) VALUES (
+    $1, $2, $3, $4, $5, $6, 'OPEN'
+)
+RETURNING *;
+
+-- name: ListOpenTableServiceCallsByOutlet :many
+SELECT * FROM table_service_calls
+WHERE outlet_id = $1 AND status = 'OPEN'
+ORDER BY created_at ASC
+LIMIT 100;
+
+-- name: ResolveTableServiceCall :one
+UPDATE table_service_calls
+SET
+    status = 'RESOLVED',
+    resolved_by_user_id = $3,
+    resolved_at = NOW()
+WHERE outlet_id = $1 AND id = $2 AND status = 'OPEN'
+RETURNING *;
+
+-- name: ResolveAllTableServiceCallsByTable :exec
+UPDATE table_service_calls
+SET
+    status = 'RESOLVED',
+    resolved_by_user_id = $3,
+    resolved_at = NOW()
+WHERE outlet_id = $1 AND table_id = $2 AND status = 'OPEN';

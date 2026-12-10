@@ -1053,21 +1053,7 @@ func (s *Service) GetPublicOrderByNumber(ctx context.Context, slug, orderNumber 
 	if err != nil {
 		return nil, fmt.Errorf("order.GetPublicOrderByNumber: list payments: %w", err)
 	}
-	var latestPayment *PaymentView
-	if len(payments) > 0 {
-		p := payments[0]
-		latestPayment = &PaymentView{
-			ID:                  p.ID,
-			Method:              p.Method,
-			Provider:            p.Provider,
-			Status:              p.Status,
-			AmountIDR:           p.AmountIdr,
-			ExternalReferenceID: p.ExternalReferenceID,
-			QRISString:          p.QrisString,
-			QRISExpiresAt:       p.QrisExpiresAt,
-			PaidAt:              p.PaidAt,
-		}
-	}
+	latestPayment := selectPrimaryPaymentView(payments, orderRow.PaymentStatus)
 
 	tickets, err := s.queries.ListKitchenTicketsByOrder(ctx, db.ListKitchenTicketsByOrderParams{
 		OutletID: outletRow.ID,
@@ -1203,19 +1189,66 @@ func (s *Service) SimulateDevPaymentPaid(ctx context.Context, slug, orderNumber 
 			return nil, fmt.Errorf("order.SimulateDevPaymentPaid: mark order paid: %w", err)
 		}
 
-		createdTickets, err := createKitchenTicketsForOrderTx(ctx, qtx, updatedOrder)
-		if err != nil {
-			return nil, fmt.Errorf("order.SimulateDevPaymentPaid: split kitchen tickets: %w", err)
-		}
-
-		createdTicketCards, err = kitchen.BuildTicketCardsForOrder(ctx, qtx, updatedOrder, createdTickets)
-		if err != nil {
-			return nil, fmt.Errorf("order.SimulateDevPaymentPaid: build ticket cards: %w", err)
+		// Do not duplicate kitchen tickets if OPEN_BILL already dispatched them to kitchen.
+		existingTickets, tErr := qtx.ListKitchenTicketsByOrder(ctx, db.ListKitchenTicketsByOrderParams{
+			OutletID: outletRow.ID,
+			OrderID:  updatedOrder.ID,
+		})
+		var createdTickets []db.KitchenTicket
+		if tErr == nil && len(existingTickets) == 0 {
+			createdTickets, err = createKitchenTicketsForOrderTx(ctx, qtx, updatedOrder)
+			if err != nil {
+				return nil, fmt.Errorf("order.SimulateDevPaymentPaid: split kitchen tickets: %w", err)
+			}
+			createdTicketCards, err = kitchen.BuildTicketCardsForOrder(ctx, qtx, updatedOrder, createdTickets)
+			if err != nil {
+				return nil, fmt.Errorf("order.SimulateDevPaymentPaid: build ticket cards: %w", err)
+			}
 		}
 
 		settingsCfg := outlet.DefaultQSRConfig()
 		if cfgLoaded, cfgErr := s.outletSvc.GetSettings(ctx, outletRow.ID); cfgErr == nil {
 			settingsCfg = cfgLoaded
+		}
+
+		// Auto-close Open Bill table session & mark Saung as NEEDS_CLEANING when all orders are paid.
+		if updatedOrder.TableSessionID != nil && (updatedOrder.BillingMode == "OPEN_BILL" || settingsCfg.OperationMode == "RESTO_OPEN_BILL") {
+			if _, stErr := qtx.RecordOrderPaymentProgress(ctx, db.RecordOrderPaymentProgressParams{
+				OutletID:      outletRow.ID,
+				ID:            updatedOrder.ID,
+				PaidTotalIdr:  updatedOrder.GrandTotalIdr,
+				PaymentStatus: "PAID",
+				Status:        "COMPLETED",
+			}); stErr == nil {
+				updatedOrder.Status = "COMPLETED"
+			}
+			sessOrders, sErr := qtx.ListActiveOrdersByTableSession(ctx, db.ListActiveOrdersByTableSessionParams{
+				OutletID:       outletRow.ID,
+				TableSessionID: updatedOrder.TableSessionID,
+			})
+			allPaid := true
+			if sErr == nil {
+				for _, so := range sessOrders {
+					if so.ID != updatedOrder.ID && so.PaymentStatus != "PAID" {
+						allPaid = false
+						break
+					}
+				}
+			}
+			if allPaid {
+				if closedSess, cErr := qtx.CloseTableSession(ctx, db.CloseTableSessionParams{
+					OutletID: outletRow.ID,
+					ID:       *updatedOrder.TableSessionID,
+				}); cErr == nil {
+					if _, clErr := qtx.SetDiningTableCleaningStatus(ctx, db.SetDiningTableCleaningStatusParams{
+						OutletID:       outletRow.ID,
+						ID:             closedSess.TableID,
+						CleaningStatus: "NEEDS_CLEANING",
+					}); clErr != nil {
+						return nil, fmt.Errorf("order.SimulateDevPaymentPaid: mark table cleaning: %w", clErr)
+					}
+				}
+			}
 		}
 		if settledPaymentID != uuid.Nil && (settingsCfg.FoodcourtRules.Enabled || settingsCfg.OperationMode == "FOODCOURT_MULTI_TENANT") {
 			if err := foodcourt.RecordOrderLedgersTx(

@@ -337,6 +337,40 @@ func (s *Service) recordAndSettleWebhook(
 				}
 			}
 
+			// For RESTO_OPEN_BILL orders settled via QRIS from the Saung, auto-close table session
+			// when all orders in the session are PAID and mark table as NEEDS_CLEANING.
+			if orderRow.TableSessionID != nil && (orderRow.BillingMode == "OPEN_BILL" || settingsCfg.OperationMode == "RESTO_OPEN_BILL") {
+				sessOrders, sErr := qtx.ListActiveOrdersByTableSession(ctx, db.ListActiveOrdersByTableSessionParams{
+					OutletID:       outletID,
+					TableSessionID: orderRow.TableSessionID,
+				})
+				allPaid := true
+				if sErr == nil {
+					for _, so := range sessOrders {
+						if so.ID != orderRow.ID && so.PaymentStatus != "PAID" {
+							allPaid = false
+							break
+						}
+					}
+				}
+				if allPaid {
+					if closedSess, cErr := qtx.CloseTableSession(ctx, db.CloseTableSessionParams{
+						OutletID: outletID,
+						ID:       *orderRow.TableSessionID,
+					}); cErr == nil {
+						if _, clErr := qtx.SetDiningTableCleaningStatus(ctx, db.SetDiningTableCleaningStatusParams{
+							OutletID:       outletID,
+							ID:             closedSess.TableID,
+							CleaningStatus: "NEEDS_CLEANING",
+						}); clErr != nil {
+							return nil, fmt.Errorf("payment.recordAndSettleWebhook: mark table needs cleaning: %w", clErr)
+						}
+					} else if !errors.Is(cErr, pgx.ErrNoRows) {
+						return nil, fmt.Errorf("payment.recordAndSettleWebhook: close table session: %w", cErr)
+					}
+				}
+			}
+
 			if oRow, oErr := qtx.GetOutletByID(ctx, outletID); oErr == nil {
 				outletSlug = oRow.Slug
 				outletName = oRow.Name

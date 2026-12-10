@@ -1,9 +1,9 @@
-# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.3 Commercial Pro)
+# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.4-S1 Saung Pro)
 
-**Disusun pada:** 9 Desember 2026  
-**Status:** Seluruh roadmap **v1.1 + v1.2 + v1.3 Commercial Pro** (P0.4 UU PDP, P0.6 Strict `DYNAMIC_SESSION_QR`, P1-A Kafe Skena Branding/TSPL Cup Sticker/Stamp Card/Auto Happy Hour, P1-B KDS Speed Analytics & Pajak PBJT UU HKPD) serta konfigurasi **Arsitektur Split Vercel + VPS 1 GB** telah selesai, lulus full automated test suite, dan dipush ke GitHub (`v1.3.0`).
+**Disusun pada:** 10 Desember 2026  
+**Status:** Fokus pengembangan kini dipertajam khusus untuk **Sektor Restoran Saung & Lesehan** ([SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md)). **Fase S1 (Seluruh Bottleneck P0 Saung/Lesehan)** telah selesai, lulus full test suite, dan dipush ke GitHub (`v1.4.0-s1`).
 
-> **Langkah Selanjutnya (Go-Live Eksternal):** Buka **[docs/TOMORROW_ACTION_PLAN.md](TOMORROW_ACTION_PLAN.md)** & **[docs/DEPLOYMENT.md](DEPLOYMENT.md)** untuk eksekusi **Deploy Split Vercel + VPS sisa 1 GB RAM**, uji **Midtrans/Xendit Sandbox**, dan uji **Printer Thermal / TSPL Fisik**.
+> **Tahap Berikutnya:** Eksekusi **Fase S2** (Portal Pramusaji Mobile `/waiter`, Layar Checker/Expediter per item, Menu Timbangan per Ons `PER_100G`, & 1-Tap 86 Habis) lalu **Fase S3** (Reservasi Saung & Waiting List) — atau langsung uji live **Deploy Split Vercel + VPS 1 GB**.
 
 ---
 
@@ -44,7 +44,7 @@ Seluruh langkah uji pihak ketiga & perangkat fisik terdokumentasi rinci di **[do
 
 ## 3. Catatan Teknis Penting
 
-- **Database Migrasi:** Goose saat ini berada di **versi `3`** (`00003_v13_commercial_pro.sql`). Jalankan `goose -dir db/migrations postgres "<DATABASE_URL>" up` saat deploy server baru.
+- **Database Migrasi:** Goose saat ini berada di **versi `4`** (`00004_saung_lesehan_s1.sql`). Jalankan `goose -dir db/migrations postgres "<DATABASE_URL>" up` saat deploy server baru.
 - **PostgreSQL Dev:** `localhost:5439` (`qsr-postgres-dev`), **Redis Dev:** `localhost:6379` (`qsr-redis-dev`).
 - **Diskon Persentase Voucher:** Disimpan dalam basis points (`1000 = 10%`, `10000 = 100%`) untuk 100% aritmetika integer exact tanpa `float`.
 - **Kompresi Media Upload:** Upload foto menu otomatis di-resize ke maks `640×640` dan dikompres JPEG `q=80` (pure Go stdlib) ke `UPLOAD_DIR`.

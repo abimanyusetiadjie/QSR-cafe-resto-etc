@@ -164,6 +164,8 @@ func New(deps Dependencies) http.Handler {
 				pub.With(publicOrderLimiter.Middleware).Post("/orders", deps.OrderHandler.CreatePublicOrder)
 				pub.Get("/orders/{order_number}", deps.OrderHandler.GetPublicOrder)
 				pub.Get("/table-bill", deps.OrderHandler.GetPublicTableBill)
+				pub.With(publicOrderLimiter.Middleware).Post("/table-bill/pay-qris", deps.OrderHandler.PayPublicTableBillQRIS)
+				pub.With(loyaltyLimiter.Middleware).Post("/table-calls", deps.OrderHandler.CreatePublicTableCall)
 				if deps.PromoHandler != nil {
 					pub.Get("/vouchers/auto", deps.PromoHandler.PublicAutoPromo)
 					pub.With(loyaltyLimiter.Middleware).Post("/vouchers/validate", deps.PromoHandler.PublicValidate)
@@ -206,8 +208,13 @@ func New(deps Dependencies) http.Handler {
 
 					pos.Get("/tables", deps.OrderHandler.ListPOSTables)
 					pos.Post("/tables/{table_id}/open-session", deps.OrderHandler.OpenTableSession)
+					pos.Post("/tables/{table_id}/mark-clean", deps.OrderHandler.MarkTableClean)
 					pos.Post("/table-sessions/{session_id}/move", deps.OrderHandler.MoveTableSession)
+					pos.Post("/table-sessions/{session_id}/cancel", deps.OrderHandler.CancelTableSession)
+					pos.Patch("/table-sessions/{session_id}/deposit", deps.OrderHandler.UpdateTableSessionDeposit)
 					pos.Post("/table-sessions/merge", deps.OrderHandler.MergeTableSessions)
+					pos.Get("/table-calls", deps.OrderHandler.ListOpenTableCalls)
+					pos.Post("/table-calls/{call_id}/resolve", deps.OrderHandler.ResolveTableCall)
 
 					pos.Get("/orders", deps.OrderHandler.ListActivePOSOrders)
 					pos.Post("/orders", deps.OrderHandler.CreatePOSOrder)
@@ -216,6 +223,8 @@ func New(deps Dependencies) http.Handler {
 					pos.Post("/orders/{order_id}/split", deps.OrderHandler.SplitPOSOrder)
 					pos.With(voidLimiter.Middleware).Post("/orders/{order_id}/void", deps.OrderHandler.VoidPOSOrder)
 					pos.Post("/orders/{order_id}/reprint", deps.OrderHandler.ReprintPOSOrder)
+					pos.Post("/orders/{order_id}/print-proforma", deps.OrderHandler.PrintProformaBill)
+					pos.Post("/orders/{order_id}/print-checker", deps.OrderHandler.PrintCheckerSlip)
 				})
 
 				// KDS & Queue TV

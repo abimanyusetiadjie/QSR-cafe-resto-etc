@@ -30,13 +30,15 @@ import (
 	"qsr-o2o/api/internal/ws"
 )
 
-// POSTableView combines a dining table with its live session and open bill summary.
+// POSTableView combines a dining table with its live session, housekeeping status, service calls, and open bill summary.
 type POSTableView struct {
-	Table         db.DiningTable    `json:"table"`
-	Status        string            `json:"status"` // AVAILABLE | OCCUPIED
-	ActiveSession *db.TableSession  `json:"active_session,omitempty"`
-	ActiveOrders  []OrderDetailView `json:"active_orders"`
-	TotalDueIDR   int64             `json:"total_due_idr"`
+	Table          db.DiningTable    `json:"table"`
+	Status         string            `json:"status"` // AVAILABLE | OCCUPIED | NEEDS_CLEANING
+	ActiveSession  *db.TableSession  `json:"active_session,omitempty"`
+	ActiveOrders   []OrderDetailView `json:"active_orders"`
+	TotalDueIDR    int64             `json:"total_due_idr"`
+	UnappliedDPIDR int64             `json:"unapplied_dp_idr"`
+	OpenCallsCount int               `json:"open_calls_count"`
 }
 
 // CreatePOSOrderInput is submitted by cashiers from the POS terminal.
@@ -55,12 +57,17 @@ type CreatePOSOrderInput struct {
 	Items           []CheckoutItemInput `json:"items" validate:"required,min=1,max=80,dive"`
 }
 
-// PayPOSOrderInput pays an existing OPEN_BILL or AWAITING_PAYMENT order (full or partial).
+// PayPOSOrderInput pays an existing OPEN_BILL or AWAITING_PAYMENT order (full or partial payment),
+// optionally applying a final settlement discount/voucher and/or crediting Reservation DP.
 type PayPOSOrderInput struct {
-	Method          string `json:"method" validate:"required,oneof=CASH QRIS_DYNAMIC EDC TRANSFER"`
+	Method          string `json:"method" validate:"required,oneof=CASH QRIS_DYNAMIC EDC TRANSFER DEPOSIT_DP"`
 	AmountIDR       int64  `json:"amount_idr" validate:"gte=0"`
 	CashReceivedIDR int64  `json:"cash_received_idr" validate:"gte=0"`
 	ManualRefNumber string `json:"manual_ref_number" validate:"max=100"`
+	DiscountIDR     int64  `json:"discount_idr" validate:"gte=0"`
+	VoucherCode     string `json:"voucher_code" validate:"max=40"`
+	ManagerPin      string `json:"manager_pin" validate:"max=12"`
+	ApplySessionDP  bool   `json:"apply_session_dp"`
 }
 
 // SplitPOSOrderInput splits an existing order either by selected item_ids or by fixed IDR amount.
@@ -124,17 +131,33 @@ func (s *Service) ListPOSTables(ctx context.Context, outletID uuid.UUID) ([]POST
 		sessionByTable[sess.TableID] = sess
 	}
 
+	openCalls, callsErr := s.queries.ListOpenTableServiceCallsByOutlet(ctx, outletID)
+	callsCountByTable := make(map[uuid.UUID]int)
+	if callsErr == nil {
+		for _, c := range openCalls {
+			callsCountByTable[c.TableID]++
+		}
+	}
+
 	views := make([]POSTableView, 0, len(tables))
 	for _, tbl := range tables {
+		tableStatus := "AVAILABLE"
+		if tbl.CleaningStatus == "NEEDS_CLEANING" {
+			tableStatus = "NEEDS_CLEANING"
+		}
 		view := POSTableView{
-			Table:        tbl,
-			Status:       "AVAILABLE",
-			ActiveOrders: []OrderDetailView{},
+			Table:          tbl,
+			Status:         tableStatus,
+			ActiveOrders:   []OrderDetailView{},
+			OpenCallsCount: callsCountByTable[tbl.ID],
 		}
 		if sess, ok := sessionByTable[tbl.ID]; ok {
 			sessCopy := sess
 			view.Status = "OCCUPIED"
 			view.ActiveSession = &sessCopy
+			if sess.DownPaymentIdr > sess.DpAppliedIdr {
+				view.UnappliedDPIDR = sess.DownPaymentIdr - sess.DpAppliedIdr
+			}
 
 			sessID := sess.ID
 			orders, oErr := s.queries.ListActiveOrdersByTableSession(ctx, db.ListActiveOrdersByTableSessionParams{
@@ -153,6 +176,13 @@ func (s *Service) ListPOSTables(ctx context.Context, outletID uuid.UUID) ([]POST
 				due := ord.GrandTotalIdr - ord.PaidTotalIdr
 				if due > 0 {
 					view.TotalDueIDR += due
+				}
+			}
+			if view.UnappliedDPIDR > 0 {
+				if view.TotalDueIDR > view.UnappliedDPIDR {
+					view.TotalDueIDR -= view.UnappliedDPIDR
+				} else {
+					view.TotalDueIDR = 0
 				}
 			}
 		}
@@ -184,8 +214,22 @@ func (s *Service) OpenTableSession(
 	outletID, tableID, openedByUserID uuid.UUID,
 	guestCount int32,
 ) (db.TableSession, error) {
+	return s.OpenTableSessionWithOptions(ctx, outletID, tableID, openedByUserID, guestCount, 0, "")
+}
+
+// OpenTableSessionWithOptions opens an active Saung/table session with optional Reservation DP and notes.
+func (s *Service) OpenTableSessionWithOptions(
+	ctx context.Context,
+	outletID, tableID, openedByUserID uuid.UUID,
+	guestCount int32,
+	downPaymentIDR int64,
+	guestNotes string,
+) (db.TableSession, error) {
 	if guestCount <= 0 {
 		guestCount = 1
+	}
+	if downPaymentIDR < 0 {
+		downPaymentIDR = 0
 	}
 
 	if _, err := s.queries.GetDiningTableByID(ctx, db.GetDiningTableByIDParams{
@@ -235,6 +279,29 @@ func (s *Service) OpenTableSession(
 	})
 	if err != nil {
 		return db.TableSession{}, fmt.Errorf("order.OpenTableSession: insert: %w", err)
+	}
+
+	// Automatically reset cleaning_status when seating a new party.
+	if _, clErr := s.queries.SetDiningTableCleaningStatus(ctx, db.SetDiningTableCleaningStatusParams{
+		OutletID:       outletID,
+		ID:             tableID,
+		CleaningStatus: "CLEAN",
+	}); clErr != nil {
+		return db.TableSession{}, fmt.Errorf("order.OpenTableSession: reset cleaning status: %w", clErr)
+	}
+
+	cleanNotes := strings.TrimSpace(guestNotes)
+	if downPaymentIDR > 0 || cleanNotes != "" {
+		updated, dErr := s.queries.UpdateTableSessionDeposit(ctx, db.UpdateTableSessionDepositParams{
+			OutletID:       outletID,
+			ID:             created.ID,
+			DownPaymentIdr: downPaymentIDR,
+			GuestNotes:     cleanNotes,
+		})
+		if dErr != nil {
+			return db.TableSession{}, fmt.Errorf("order.OpenTableSession: set deposit: %w", dErr)
+		}
+		created = updated
 	}
 	return created, nil
 }
@@ -887,15 +954,6 @@ func (s *Service) PayPOSOrder(
 		return nil, response.NewAppError(http.StatusConflict, "ALREADY_PAID", "Tagihan order ini sudah lunas.", nil, nil)
 	}
 
-	remaining := orderRow.GrandTotalIdr - orderRow.PaidTotalIdr
-	if remaining <= 0 {
-		return nil, response.NewAppError(http.StatusConflict, "ALREADY_PAID", "Tidak ada sisa tagihan untuk dibayar.", nil, nil)
-	}
-	payAmount := in.AmountIDR
-	if payAmount <= 0 || payAmount > remaining {
-		payAmount = remaining
-	}
-
 	var activeShiftID *uuid.UUID
 	if sh, shErr := qtx.GetActiveShiftByCashierAndOutlet(ctx, db.GetActiveShiftByCashierAndOutletParams{
 		OutletID:      outletID,
@@ -905,10 +963,218 @@ func (s *Service) PayPOSOrder(
 		activeShiftID = &sid
 	}
 
+	// Optional final settlement Voucher or Manual Discount (common at Saung/Resto checkout).
+	if strings.TrimSpace(in.VoucherCode) != "" || in.DiscountIDR > 0 {
+		extraDiscount := in.DiscountIDR
+		var voucherAppliedCode string
+		var voucherAppliedID *uuid.UUID
+		if strings.TrimSpace(in.VoucherCode) != "" && s.promoSvc != nil {
+			applied, vErr := s.promoSvc.ApplyVoucherTx(ctx, qtx, outletID, outletRow.Timezone, in.VoucherCode, orderRow.SubtotalIdr)
+			if vErr != nil {
+				return nil, vErr
+			}
+			if applied != nil {
+				extraDiscount += applied.DiscountIDR
+				vid := applied.VoucherID
+				voucherAppliedID = &vid
+				voucherAppliedCode = applied.Code
+			}
+		}
+		newDiscount := orderRow.DiscountIdr + extraDiscount
+		if newDiscount > orderRow.SubtotalIdr {
+			newDiscount = orderRow.SubtotalIdr
+		}
+		// Enforce 6-digit Manager PIN when manual cashier discount exceeds 20% of subtotal.
+		if in.DiscountIDR > 0 && orderRow.SubtotalIdr > 0 && (in.DiscountIDR*10000)/orderRow.SubtotalIdr > 2000 {
+			if strings.TrimSpace(in.ManagerPin) == "" {
+				return nil, response.NewAppError(http.StatusForbidden, "MANAGER_PIN_REQUIRED", "Diskon manual di atas 20% memerlukan PIN Manajer 6 digit.", nil, nil)
+			}
+			managers, mErr := qtx.ListManagersWithPinByOutlet(ctx, &outletID)
+			if mErr != nil {
+				return nil, fmt.Errorf("order.PayPOSOrder: list managers: %w", mErr)
+			}
+			var authManagerID uuid.UUID
+			for _, mgr := range managers {
+				if mgr.ManagerPinHash.Valid && bcrypt.CompareHashAndPassword([]byte(mgr.ManagerPinHash.String), []byte(strings.TrimSpace(in.ManagerPin))) == nil {
+					authManagerID = mgr.ID
+					break
+				}
+			}
+			if authManagerID == uuid.Nil {
+				return nil, response.NewAppError(http.StatusForbidden, "INVALID_MANAGER_PIN", "PIN Manajer untuk otorisasi diskon tidak valid.", nil, nil)
+			}
+			if _, audErr := qtx.CreateVoidAudit(ctx, db.CreateVoidAuditParams{
+				OutletID:              outletID,
+				OrderID:               orderRow.ID,
+				ActionType:            "MANUAL_DISCOUNT",
+				AmountIdr:             in.DiscountIDR,
+				Reason:                "Diskon akhir tagihan di kasir (>20%)",
+				RequestedByUserID:     cashierUserID,
+				AuthorizedByManagerID: authManagerID,
+			}); audErr != nil {
+				return nil, fmt.Errorf("order.PayPOSOrder: record manual discount audit: %w", audErr)
+			}
+		}
+
+		recalc := money.CalculateOrderTotals(money.OrderCalcInput{
+			SubtotalIDR:      orderRow.SubtotalIdr,
+			DiscountIDR:      newDiscount,
+			ServiceChargeBPS: settingsCfg.ServiceChargeBPS,
+			TaxPB1BPS:        settingsCfg.TaxPB1BPS,
+			TaxInclusive:     settingsCfg.TaxInclusive,
+			RoundingUnit:     settingsCfg.RoundingUnit,
+		})
+		orderRow, err = qtx.UpdateOrderTotals(ctx, db.UpdateOrderTotalsParams{
+			OutletID:         outletID,
+			ID:               orderRow.ID,
+			SubtotalIdr:      recalc.SubtotalIDR,
+			DiscountIdr:      recalc.DiscountIDR,
+			ServiceChargeIdr: recalc.ServiceChargeIDR,
+			TaxPb1Idr:        recalc.TaxPB1IDR,
+			RoundingIdr:      recalc.RoundingIDR,
+			GrandTotalIdr:    recalc.GrandTotalIDR,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("order.PayPOSOrder: update totals with discount: %w", err)
+		}
+		if voucherAppliedID != nil {
+			if err := qtx.UpdateOrderPromoMetadata(ctx, db.UpdateOrderPromoMetadataParams{
+				OutletID:              outletID,
+				ID:                    orderRow.ID,
+				VoucherID:             voucherAppliedID,
+				VoucherCode:           voucherAppliedCode,
+				LoyaltyPointsRedeemed: orderRow.LoyaltyPointsRedeemed,
+				LoyaltyDiscountIdr:    orderRow.LoyaltyDiscountIdr,
+			}); err != nil {
+				return nil, fmt.Errorf("order.PayPOSOrder: update voucher metadata: %w", err)
+			}
+		}
+	}
+
+	remaining := orderRow.GrandTotalIdr - orderRow.PaidTotalIdr
+	if remaining <= 0 {
+		return nil, response.NewAppError(http.StatusConflict, "ALREADY_PAID", "Tidak ada sisa tagihan untuk dibayar.", nil, nil)
+	}
+
+	// Credit unapplied Reservation Down Payment (DP) as a real DEPOSIT_DP payment row
+	// so PBJT tax & Service Charge remain 100% compliant with UU HKPD!
+	var appliedDPPaymentRow *db.Payment
+	if (in.ApplySessionDP || in.Method == "DEPOSIT_DP") && orderRow.TableSessionID != nil && remaining > 0 {
+		sess, sErr := qtx.GetTableSessionByIDAndOutlet(ctx, db.GetTableSessionByIDAndOutletParams{
+			OutletID: outletID,
+			ID:       *orderRow.TableSessionID,
+		})
+		if sErr == nil && sess.DownPaymentIdr > sess.DpAppliedIdr {
+			availDP := sess.DownPaymentIdr - sess.DpAppliedIdr
+			dpToUse := availDP
+			if dpToUse > remaining {
+				dpToUse = remaining
+			}
+			if in.Method == "DEPOSIT_DP" && in.AmountIDR > 0 && in.AmountIDR < dpToUse {
+				dpToUse = in.AmountIDR
+			}
+			if dpToUse > 0 {
+				dpPay, dpErr := qtx.CreatePayment(ctx, db.CreatePaymentParams{
+					OutletID:        outletID,
+					OrderID:         orderRow.ID,
+					ShiftID:         activeShiftID,
+					Method:          "DEPOSIT_DP",
+					Provider:        "MANUAL",
+					Status:          "PAID",
+					AmountIdr:       dpToUse,
+					ManualRefNumber: "DP-RESERVASI",
+				})
+				if dpErr != nil {
+					return nil, fmt.Errorf("order.PayPOSOrder: insert deposit payment: %w", dpErr)
+				}
+				appliedDPPaymentRow = &dpPay
+				if _, incErr := qtx.IncrementTableSessionDPApplied(ctx, db.IncrementTableSessionDPAppliedParams{
+					OutletID:   outletID,
+					ID:         sess.ID,
+					DeltaDpIdr: dpToUse,
+				}); incErr != nil {
+					return nil, fmt.Errorf("order.PayPOSOrder: increment dp applied: %w", incErr)
+				}
+				newPaid := orderRow.PaidTotalIdr + dpToUse
+				dpPayStatus := "PARTIALLY_PAID"
+				dpOrdStatus := orderRow.Status
+				if newPaid >= orderRow.GrandTotalIdr {
+					dpPayStatus = "PAID"
+					if dpOrdStatus == "OPEN" || dpOrdStatus == "AWAITING_PAYMENT" {
+						dpOrdStatus = "COMPLETED"
+					}
+				}
+				orderRow, err = qtx.RecordOrderPaymentProgress(ctx, db.RecordOrderPaymentProgressParams{
+					OutletID:      outletID,
+					ID:            orderRow.ID,
+					PaidTotalIdr:  newPaid,
+					PaymentStatus: dpPayStatus,
+					Status:        dpOrdStatus,
+				})
+				if err != nil {
+					return nil, fmt.Errorf("order.PayPOSOrder: record DP progress: %w", err)
+				}
+				remaining = orderRow.GrandTotalIdr - orderRow.PaidTotalIdr
+			}
+		}
+	}
+
+	payAmount := in.AmountIDR
+	if in.Method == "DEPOSIT_DP" {
+		payAmount = 0
+	} else if payAmount <= 0 || payAmount > remaining {
+		payAmount = remaining
+	}
+
 	var loyaltyReceipt *crm.SendWahaReceiptPayload
 	var createdTicketCards []kitchen.TicketCardView
 
-	if in.Method == "QRIS_DYNAMIC" {
+	if payAmount == 0 && orderRow.PaymentStatus == "PAID" && appliedDPPaymentRow != nil {
+		// Reservation DP covered 100% of remaining bill — finalize session & receipt!
+		if settingsCfg.FoodcourtRules.Enabled || settingsCfg.OperationMode == "FOODCOURT_MULTI_TENANT" {
+			if err := foodcourt.RecordOrderLedgersTx(
+				ctx, qtx, outletID, orderRow, appliedDPPaymentRow.ID, settingsCfg.FoodcourtRules.DefaultCommissionBPS,
+			); err != nil {
+				return nil, fmt.Errorf("order.PayPOSOrder: record DP foodcourt ledger: %w", err)
+			}
+		}
+		if orderRow.TableSessionID != nil {
+			sessOrders, sErr := qtx.ListActiveOrdersByTableSession(ctx, db.ListActiveOrdersByTableSessionParams{
+				OutletID:       outletID,
+				TableSessionID: orderRow.TableSessionID,
+			})
+			allPaid := true
+			if sErr == nil {
+				for _, so := range sessOrders {
+					if so.PaymentStatus != "PAID" {
+						allPaid = false
+						break
+					}
+				}
+			}
+			if allPaid {
+				if closedSess, cErr := qtx.CloseTableSession(ctx, db.CloseTableSessionParams{
+					OutletID: outletID,
+					ID:       *orderRow.TableSessionID,
+				}); cErr == nil && (orderRow.BillingMode == "OPEN_BILL" || settingsCfg.OperationMode == "RESTO_OPEN_BILL") {
+					if _, clErr := qtx.SetDiningTableCleaningStatus(ctx, db.SetDiningTableCleaningStatusParams{
+						OutletID:       outletID,
+						ID:             closedSess.TableID,
+						CleaningStatus: "NEEDS_CLEANING",
+					}); clErr != nil {
+						return nil, fmt.Errorf("order.PayPOSOrder: mark table cleaning after DP: %w", clErr)
+					}
+				}
+			}
+		}
+		if s.printingSvc != nil {
+			if err := s.printingSvc.EnqueuePaidOrderJobsTx(ctx, qtx, orderRow, settingsCfg.ReceiptFooterText, nil); err != nil {
+				return nil, fmt.Errorf("order.PayPOSOrder: enqueue DP receipt print: %w", err)
+			}
+		}
+	} else if in.Method == "DEPOSIT_DP" && appliedDPPaymentRow == nil {
+		return nil, response.NewAppError(http.StatusUnprocessableEntity, "NO_AVAILABLE_DP", "Tidak ada saldo DP reservasi tersisa pada sesi saung ini.", nil, nil)
+	} else if payAmount > 0 && in.Method == "QRIS_DYNAMIC" {
 		chargeRes, err := s.paymentSvc.CreateDynamicQRISWithQuerier(ctx, qtx, outletID, payment.QRISChargeRequest{
 			OrderNumber:   orderRow.OrderNumber,
 			AmountIDR:     payAmount,
@@ -933,7 +1199,7 @@ func (s *Service) PayPOSOrder(
 		}); err != nil {
 			return nil, fmt.Errorf("order.PayPOSOrder: insert qris payment: %w", err)
 		}
-	} else {
+	} else if payAmount > 0 {
 		var cashReceived, cashChange pgtype.Int8
 		if in.Method == "CASH" {
 			received := in.CashReceivedIDR
@@ -1026,11 +1292,19 @@ func (s *Service) PayPOSOrder(
 					}
 				}
 				if allPaid {
-					if _, cErr := qtx.CloseTableSession(ctx, db.CloseTableSessionParams{
+					if closedSess, cErr := qtx.CloseTableSession(ctx, db.CloseTableSessionParams{
 						OutletID: outletID,
 						ID:       *orderRow.TableSessionID,
 					}); cErr != nil && !errors.Is(cErr, pgx.ErrNoRows) {
 						return nil, fmt.Errorf("order.PayPOSOrder: close table session: %w", cErr)
+					} else if cErr == nil && (orderRow.BillingMode == "OPEN_BILL" || settingsCfg.OperationMode == "RESTO_OPEN_BILL") {
+						if _, clErr := qtx.SetDiningTableCleaningStatus(ctx, db.SetDiningTableCleaningStatusParams{
+							OutletID:       outletID,
+							ID:             closedSess.TableID,
+							CleaningStatus: "NEEDS_CLEANING",
+						}); clErr != nil {
+							return nil, fmt.Errorf("order.PayPOSOrder: mark table needs cleaning: %w", clErr)
+						}
 					}
 				}
 			}
@@ -2111,21 +2385,7 @@ func (s *Service) loadOrderDetail(
 	if err != nil {
 		return nil, fmt.Errorf("list payments: %w", err)
 	}
-	var latestPayment *PaymentView
-	if len(payments) > 0 {
-		p := payments[0]
-		latestPayment = &PaymentView{
-			ID:                  p.ID,
-			Method:              p.Method,
-			Provider:            p.Provider,
-			Status:              p.Status,
-			AmountIDR:           p.AmountIdr,
-			ExternalReferenceID: p.ExternalReferenceID,
-			QRISString:          p.QrisString,
-			QRISExpiresAt:       p.QrisExpiresAt,
-			PaidAt:              p.PaidAt,
-		}
-	}
+	latestPayment := selectPrimaryPaymentView(payments, orderRow.PaymentStatus)
 
 	tickets, err := q.ListKitchenTicketsByOrder(ctx, db.ListKitchenTicketsByOrderParams{
 		OutletID: outletID,

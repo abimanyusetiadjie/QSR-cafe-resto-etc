@@ -1,27 +1,125 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Receipt, RefreshCw, Utensils, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  BellRing,
+  ChefHat,
+  ChevronRight,
+  QrCode,
+  Receipt,
+  RefreshCw,
+  Utensils,
+  X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import {
+  ApiClientError,
+  createPublicTableCall,
+  payPublicTableBillQRIS,
+} from "@/lib/api";
 import { formatIDR } from "@/lib/format";
 import type { PublicTableBill } from "@/lib/schemas";
+import { saveLastActiveOrder } from "@/stores/cart-store";
 
 interface TableBillSheetProps {
   outletSlug: string;
+  tableToken?: string;
+  sessionToken?: string;
   tableBill: PublicTableBill;
   refreshing: boolean;
   onRefresh: () => void;
+  onToast?: (msg: string) => void;
   onClose: () => void;
+}
+
+function ticketBadgeMeta(status: string): {
+  label: string;
+  tone: "neutral" | "warning" | "success" | "danger";
+} {
+  switch (status) {
+    case "QUEUED":
+      return { label: "Antre Dapur", tone: "neutral" };
+    case "COOKING":
+      return { label: "Sedang Dimasak", tone: "warning" };
+    case "READY":
+      return { label: "Siap Diantar", tone: "success" };
+    case "SERVED":
+      return { label: "Sudah Diantar", tone: "success" };
+    default:
+      return { label: status, tone: "neutral" };
+  }
 }
 
 export function TableBillSheet({
   outletSlug,
+  tableToken,
+  sessionToken,
   tableBill,
   refreshing,
   onRefresh,
+  onToast,
   onClose,
 }: TableBillSheetProps) {
+  const router = useRouter();
+  const [payingQRIS, setPayingQRIS] = useState(false);
+  const [callingBill, setCallingBill] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const taxLabel = tableBill.tax_label?.trim() || "PB1";
+  const unappliedDP = Math.max(
+    0,
+    (tableBill.down_payment_idr ?? 0) - (tableBill.dp_applied_idr ?? 0)
+  );
+
+  async function handlePayQRISFromSaung() {
+    if (payingQRIS || tableBill.remaining_due_idr <= 0) return;
+    setPayingQRIS(true);
+    setActionError(null);
+    try {
+      const updated = await payPublicTableBillQRIS(outletSlug, {
+        table_token: tableToken,
+        session_token: sessionToken,
+      });
+      saveLastActiveOrder(outletSlug, updated.order_number);
+      onClose();
+      router.push(
+        `/o/${encodeURIComponent(outletSlug)}/orders/${encodeURIComponent(updated.order_number)}`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal menyiapkan kode QRIS tagihan saung."
+      );
+    } finally {
+      setPayingQRIS(false);
+    }
+  }
+
+  async function handleRequestPaperBill() {
+    if (callingBill) return;
+    setCallingBill(true);
+    setActionError(null);
+    try {
+      await createPublicTableCall(outletSlug, {
+        table_token: tableToken,
+        session_token: sessionToken,
+        call_type: "REQUEST_BILL",
+        note: "Mohon antar nota sementara (Pre-Bill) ke saung",
+      });
+      onToast?.("Permintaan Nota Sementara telah dikirim ke pramusaji.");
+    } catch (err) {
+      setActionError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal memanggil pelayan untuk nota."
+      );
+    } finally {
+      setCallingBill(false);
+    }
+  }
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -92,8 +190,19 @@ export function TableBillSheet({
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
           <div className="rounded-2xl border border-amber-200 bg-amber-50/75 px-4 py-3 text-xs leading-relaxed text-amber-950">
-            <span className="font-bold">Info Open Bill:</span> Anda bisa tetap menambah menu baru dari halaman utama kapan saja. Pelunasan tagihan dilakukan di kasir saat selesai bersantap.
+            <span className="font-bold">Info Open Bill Saung:</span> Anda dapat terus menambah pesanan kapan saja, meminta Nota Sementara ke saung, atau langsung melunasi via <span className="font-bold">QRIS dari Saung</span> tanpa perlu antre di kasir!
+            {tableBill.guest_notes ? (
+              <p className="mt-1 font-semibold text-amber-900">
+                Catatan Sesi: {tableBill.guest_notes}
+              </p>
+            ) : null}
           </div>
+
+          {actionError ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-status-danger">
+              {actionError}
+            </div>
+          ) : null}
 
           {/* Orders List */}
           <div className="space-y-3">
@@ -128,6 +237,20 @@ export function TableBillSheet({
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
+
+                {ord.kitchen_tickets && ord.kitchen_tickets.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle bg-surface px-3.5 py-2">
+                    <ChefHat className="h-3.5 w-3.5 text-text-secondary" />
+                    {ord.kitchen_tickets.map((tk) => {
+                      const meta = ticketBadgeMeta(tk.status);
+                      return (
+                        <Badge key={tk.id} tone={meta.tone}>
+                          {tk.station_name}: {meta.label}
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                ) : null}
 
                 <div className="divide-y divide-border-subtle px-3.5">
                   {ord.items.map((item) => (
@@ -180,6 +303,14 @@ export function TableBillSheet({
                 {formatIDR(tableBill.running_subtotal_idr)}
               </span>
             </div>
+            {tableBill.running_discount_idr > 0 ? (
+              <div className="flex justify-between font-semibold text-status-success">
+                <span>Diskon</span>
+                <span className="font-mono tabular-nums">
+                  -{formatIDR(tableBill.running_discount_idr)}
+                </span>
+              </div>
+            ) : null}
             {tableBill.running_service_idr > 0 ? (
               <div className="flex justify-between text-text-secondary">
                 <span>Service Charge</span>
@@ -190,7 +321,7 @@ export function TableBillSheet({
             ) : null}
             {tableBill.running_tax_pb1_idr > 0 ? (
               <div className="flex justify-between text-text-secondary">
-                <span>PB1</span>
+                <span>{taxLabel}</span>
                 <span className="font-mono tabular-nums">
                   {formatIDR(tableBill.running_tax_pb1_idr)}
                 </span>
@@ -204,8 +335,16 @@ export function TableBillSheet({
                 </span>
               </div>
             ) : null}
+            {unappliedDP > 0 ? (
+              <div className="flex justify-between font-semibold text-status-success">
+                <span>DP Reservasi Saung</span>
+                <span className="font-mono tabular-nums">
+                  -{formatIDR(unappliedDP)}
+                </span>
+              </div>
+            ) : null}
             <div className="flex justify-between border-t border-dashed border-border-subtle pt-2.5 text-base font-bold text-text-primary">
-              <span>Estimasi Bayar di Kasir</span>
+              <span>Sisa Tagihan Saung</span>
               <span className="font-mono text-lg tabular-nums">
                 {formatIDR(tableBill.remaining_due_idr)}
               </span>
@@ -213,15 +352,41 @@ export function TableBillSheet({
           </section>
         </div>
 
-        {/* Footer */}
-        <div className="border-t border-border-subtle bg-surface px-5 pt-3 pb-safe">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex min-h-12 w-full items-center justify-center rounded-2xl bg-brand-primary px-5 text-sm font-bold text-white transition hover:opacity-95"
-          >
-            Tutup &amp; Tambah Menu Lagi
-          </button>
+        {/* Footer Actions: Bayar QRIS dari Saung + Minta Bill + Tambah Menu */}
+        <div className="space-y-2 border-t border-border-subtle bg-surface px-5 pt-3 pb-safe">
+          {tableBill.remaining_due_idr > 0 ? (
+            <button
+              type="button"
+              disabled={payingQRIS}
+              onClick={() => void handlePayQRISFromSaung()}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-primary px-5 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-50"
+            >
+              <QrCode className="h-4 w-4" />
+              <span>
+                {payingQRIS
+                  ? "Menyiapkan QRIS..."
+                  : `Bayar QRIS dari Saung (${formatIDR(tableBill.remaining_due_idr)})`}
+              </span>
+            </button>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={callingBill}
+              onClick={() => void handleRequestPaperBill()}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-border-subtle/50 disabled:opacity-50"
+            >
+              <BellRing className="h-3.5 w-3.5 text-brand-accent" />
+              <span>{callingBill ? "Memanggil..." : "Minta Nota"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex min-h-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-border-subtle/50"
+            >
+              + Tambah Menu
+            </button>
+          </div>
         </div>
       </div>
     </div>

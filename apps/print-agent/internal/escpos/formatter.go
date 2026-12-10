@@ -40,6 +40,9 @@ type Document struct {
 	TableLabel       string     `json:"table_label,omitempty"`
 	CustomerName     string     `json:"customer_name,omitempty"`
 	OrderChannel     string     `json:"order_channel,omitempty"`
+	BatchNo          int16      `json:"batch_no,omitempty"`
+	PrintCount       int32      `json:"print_count,omitempty"`
+	TaxLabel         string     `json:"tax_label,omitempty"`
 	Items            []LineItem `json:"items"`
 	SubtotalIDR      int64      `json:"subtotal_idr,omitempty"`
 	DiscountIDR      int64      `json:"discount_idr,omitempty"`
@@ -47,6 +50,9 @@ type Document struct {
 	TaxPB1IDR        int64      `json:"tax_pb1_idr,omitempty"`
 	RoundingIDR      int64      `json:"rounding_idr,omitempty"`
 	GrandTotalIDR    int64      `json:"grand_total_idr,omitempty"`
+	PaidTotalIDR     int64      `json:"paid_total_idr,omitempty"`
+	DownPaymentIDR   int64      `json:"down_payment_idr,omitempty"`
+	RemainingDueIDR  int64      `json:"remaining_due_idr,omitempty"`
 	PaymentMethod    string     `json:"payment_method,omitempty"`
 	FooterText       string     `json:"footer_text,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
@@ -177,10 +183,13 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 		}
 	}
 
+	isKitchenLike := jobType == "KITCHEN_TICKET" || jobType == "CHECKER_SLIP"
+
 	esc.Write(CmdInit)
 	esc.Write(CmdAlignCenter)
 	esc.Write(CmdBoldOn)
-	if jobType == "KITCHEN_TICKET" {
+	switch jobType {
+	case "KITCHEN_TICKET":
 		esc.Write(CmdDoubleHeight)
 		header := "TIKET DAPUR"
 		if doc.StationName != "" {
@@ -190,14 +199,38 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 			writeLine(l)
 		}
 		esc.Write(CmdNormalSize)
-	} else {
+	case "CHECKER_SLIP":
+		esc.Write(CmdDoubleHeight)
+		for _, l := range WordWrap("CHECKER SLIP RUNNER", cols) {
+			writeLine(l)
+		}
+		esc.Write(CmdNormalSize)
+		if doc.BatchNo > 0 {
+			writeLine(fmt.Sprintf("GELOMBANG #%d", doc.BatchNo))
+		}
+	case "PROFORMA_BILL":
+		for _, l := range WordWrap(strings.ToUpper(doc.OutletName), cols) {
+			writeLine(l)
+		}
+		esc.Write(CmdDoubleHeight)
+		for _, l := range WordWrap("*** NOTA SEMENTARA ***", cols) {
+			writeLine(l)
+		}
+		esc.Write(CmdNormalSize)
+		for _, l := range WordWrap("BUKAN BUKTI PEMBAYARAN", cols) {
+			writeLine(l)
+		}
+		if doc.PrintCount > 1 {
+			writeLine(fmt.Sprintf("(CETAK KE-%d)", doc.PrintCount))
+		}
+	default:
 		for _, l := range WordWrap(strings.ToUpper(doc.OutletName), cols) {
 			writeLine(l)
 		}
 	}
 	esc.Write(CmdBoldOff)
 
-	if jobType != "KITCHEN_TICKET" && doc.OutletAddress != "" {
+	if !isKitchenLike && doc.OutletAddress != "" {
 		for _, l := range WordWrap(doc.OutletAddress, cols) {
 			writeLine(l)
 		}
@@ -249,13 +282,18 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 	// Items
 	for _, it := range doc.Items {
 		qtyLabel := fmt.Sprintf("%dx %s", it.Quantity, it.Name)
-		if jobType == "KITCHEN_TICKET" {
+		switch jobType {
+		case "KITCHEN_TICKET":
 			esc.Write(CmdBoldOn)
 			esc.Write(CmdDoubleHeight)
 			writeWrapped("", qtyLabel)
 			esc.Write(CmdNormalSize)
 			esc.Write(CmdBoldOff)
-		} else {
+		case "CHECKER_SLIP":
+			esc.Write(CmdBoldOn)
+			writeWrapped("[ ] ", qtyLabel)
+			esc.Write(CmdBoldOff)
+		default:
 			priceStr := FormatIDR(it.LineTotal)
 			if len(qtyLabel)+1+len(priceStr) <= cols {
 				writeLine(FormatTwoColumns(qtyLabel, priceStr, cols))
@@ -266,7 +304,7 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 		}
 
 		for _, mod := range it.Modifiers {
-			if jobType == "KITCHEN_TICKET" {
+			if isKitchenLike {
 				esc.Write(CmdBoldOn)
 				writeWrapped("  >> ", strings.ToUpper(mod))
 				esc.Write(CmdBoldOff)
@@ -282,7 +320,11 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 		}
 	}
 
-	if jobType != "KITCHEN_TICKET" {
+	if !isKitchenLike {
+		taxLabel := strings.TrimSpace(doc.TaxLabel)
+		if taxLabel == "" {
+			taxLabel = "PB1"
+		}
 		writeLine(sep)
 		writeLine(FormatTwoColumns("Subtotal", FormatIDR(doc.SubtotalIDR), cols))
 		if doc.DiscountIDR > 0 {
@@ -292,7 +334,7 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 			writeLine(FormatTwoColumns("Service", FormatIDR(doc.ServiceChargeIDR), cols))
 		}
 		if doc.TaxPB1IDR > 0 {
-			writeLine(FormatTwoColumns("PB1", FormatIDR(doc.TaxPB1IDR), cols))
+			writeLine(FormatTwoColumns(taxLabel, FormatIDR(doc.TaxPB1IDR), cols))
 		}
 		if doc.RoundingIDR != 0 {
 			writeLine(FormatTwoColumns("Pembulatan", FormatIDR(doc.RoundingIDR), cols))
@@ -300,12 +342,26 @@ func FormatDocument(jobType string, paperWidthMM int16, doc Document) ([]byte, s
 		writeLine(doubleSep)
 		esc.Write(CmdBoldOn)
 		writeLine(FormatTwoColumns("TOTAL", FormatIDR(doc.GrandTotalIDR), cols))
-		if doc.PaymentMethod != "" {
+		if jobType == "PROFORMA_BILL" {
+			if doc.PaidTotalIDR > 0 {
+				writeLine(FormatTwoColumns("Sudah Dibayar", "-"+FormatIDR(doc.PaidTotalIDR), cols))
+			}
+			if doc.DownPaymentIDR > 0 {
+				writeLine(FormatTwoColumns("DP Reservasi", "-"+FormatIDR(doc.DownPaymentIDR), cols))
+			}
+			writeLine(FormatTwoColumns("SISA BAYAR", FormatIDR(doc.RemainingDueIDR), cols))
+		} else if doc.PaymentMethod != "" {
 			writeLine(FormatTwoColumns("Bayar ("+doc.PaymentMethod+")", "LUNAS", cols))
 		}
 		esc.Write(CmdBoldOff)
 		writeLine(sep)
-		if doc.FooterText != "" {
+		if jobType == "PROFORMA_BILL" {
+			esc.Write(CmdAlignCenter)
+			for _, l := range WordWrap("Mohon periksa rincian sebelum bayar di kasir atau scan QRIS.", cols) {
+				writeLine(l)
+			}
+			esc.Write(CmdAlignLeft)
+		} else if doc.FooterText != "" {
 			esc.Write(CmdAlignCenter)
 			for _, l := range WordWrap(doc.FooterText, cols) {
 				writeLine(l)

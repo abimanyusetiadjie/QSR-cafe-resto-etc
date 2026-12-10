@@ -13,14 +13,16 @@ import (
 
 // Standard real-time event types defined in docs/api-contract.md.
 const (
-	EventKDSTicketCreated = "KDS_TICKET_CREATED"
-	EventKDSTicketUpdated = "KDS_TICKET_UPDATED"
-	EventOrderPaymentPaid = "ORDER_PAYMENT_PAID"
-	EventOrderExpired     = "ORDER_EXPIRED"
-	EventPrintAgentStatus = "PRINT_AGENT_STATUS"
-	EventPrintJobDispatch = "PRINT_JOB_DISPATCH"
-	EventAgentHeartbeat   = "AGENT_HEARTBEAT"
-	EventPrintJobAck      = "PRINT_JOB_ACK"
+	EventKDSTicketCreated  = "KDS_TICKET_CREATED"
+	EventKDSTicketUpdated  = "KDS_TICKET_UPDATED"
+	EventOrderPaymentPaid  = "ORDER_PAYMENT_PAID"
+	EventOrderExpired      = "ORDER_EXPIRED"
+	EventPrintAgentStatus  = "PRINT_AGENT_STATUS"
+	EventPrintJobDispatch  = "PRINT_JOB_DISPATCH"
+	EventAgentHeartbeat    = "AGENT_HEARTBEAT"
+	EventPrintJobAck       = "PRINT_JOB_ACK"
+	EventTableCallCreated  = "TABLE_CALL_CREATED"
+	EventTableCallResolved = "TABLE_CALL_RESOLVED"
 )
 
 // Event is the canonical JSON frame sent over all WebSocket rooms.

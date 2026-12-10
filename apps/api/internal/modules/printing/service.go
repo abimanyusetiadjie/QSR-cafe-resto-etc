@@ -40,6 +40,9 @@ type PrintDocumentPayload struct {
 	TableLabel       string          `json:"table_label,omitempty"`
 	CustomerName     string          `json:"customer_name,omitempty"`
 	OrderChannel     string          `json:"order_channel,omitempty"`
+	BatchNo          int16           `json:"batch_no,omitempty"`
+	PrintCount       int32           `json:"print_count,omitempty"`
+	TaxLabel         string          `json:"tax_label,omitempty"`
 	Items            []PrintLineItem `json:"items"`
 	SubtotalIDR      int64           `json:"subtotal_idr,omitempty"`
 	DiscountIDR      int64           `json:"discount_idr,omitempty"`
@@ -47,6 +50,9 @@ type PrintDocumentPayload struct {
 	TaxPB1IDR        int64           `json:"tax_pb1_idr,omitempty"`
 	RoundingIDR      int64           `json:"rounding_idr,omitempty"`
 	GrandTotalIDR    int64           `json:"grand_total_idr,omitempty"`
+	PaidTotalIDR     int64           `json:"paid_total_idr,omitempty"`
+	DownPaymentIDR   int64           `json:"down_payment_idr,omitempty"`
+	RemainingDueIDR  int64           `json:"remaining_due_idr,omitempty"`
 	PaymentMethod    string          `json:"payment_method,omitempty"`
 	FooterText       string          `json:"footer_text,omitempty"`
 	CreatedAt        time.Time       `json:"created_at"`
@@ -442,6 +448,7 @@ func (s *Service) EnqueueKitchenTicketsOnlyTx(
 			TableLabel:   tk.TableLabel,
 			CustomerName: orderRow.CustomerName,
 			OrderChannel: orderRow.OrderChannel,
+			BatchNo:      tk.BatchNo,
 			Items:        lines,
 			CreatedAt:    time.Now().UTC(),
 		}
@@ -468,6 +475,272 @@ func (s *Service) EnqueueKitchenTicketsOnlyTx(
 			}
 		}
 	}
+
+	// Also enqueue a consolidated CHECKER_SLIP for the batch on CASHIER_RECEIPT printer(s)
+	// so runners/expediters in Saung/Lesehan outlets have a master tray checklist per table.
+	batchNo := tickets[0].BatchNo
+	checkerLines := make([]PrintLineItem, 0, len(items))
+	for _, it := range items {
+		if it.Status != "ACTIVE" || it.BatchNo != batchNo {
+			continue
+		}
+		checkerLines = append(checkerLines, PrintLineItem{
+			Name:      it.ProductNameSnapshot,
+			Quantity:  it.Quantity,
+			Modifiers: modsByItem[it.ID],
+			Notes:     it.Notes,
+		})
+	}
+	if len(checkerLines) > 0 {
+		receiptPrinters, prErr := qtx.ListActivePrintersByOutletAndRole(ctx, db.ListActivePrintersByOutletAndRoleParams{
+			OutletID: orderRow.OutletID,
+			Role:     "CASHIER_RECEIPT",
+		})
+		if prErr == nil && len(receiptPrinters) > 0 {
+			checkerDoc := PrintDocumentPayload{
+				OutletName:   outletRow.Name,
+				StationName:  "CHECKER / RUNNER",
+				OrderNumber:  orderRow.OrderNumber,
+				QueueNumber:  orderRow.QueueNumber,
+				TableLabel:   tickets[0].TableLabel,
+				CustomerName: orderRow.CustomerName,
+				OrderChannel: orderRow.OrderChannel,
+				BatchNo:      batchNo,
+				Items:        checkerLines,
+				CreatedAt:    time.Now().UTC(),
+			}
+			rawChecker, mErr := json.Marshal(checkerDoc)
+			if mErr == nil {
+				oid := orderRow.ID
+				for _, pr := range receiptPrinters {
+					if _, cErr := qtx.CreatePrintJob(ctx, db.CreatePrintJobParams{
+						OutletID:  orderRow.OutletID,
+						PrinterID: pr.ID,
+						OrderID:   &oid,
+						JobType:   "CHECKER_SLIP",
+						Payload:   rawChecker,
+					}); cErr != nil {
+						return fmt.Errorf("printing.EnqueueKitchenTicketsOnlyTx: create checker slip: %w", cErr)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// EnqueueProformaBill queues a watermarked Nota Sementara (Pre-Bill) to cashier receipt printers.
+func (s *Service) EnqueueProformaBill(
+	ctx context.Context,
+	orderRow db.Order,
+	taxLabel, footerText string,
+	downPaymentIDR int64,
+	printCount int32,
+) error {
+	outletRow, err := s.queries.GetOutletByID(ctx, orderRow.OutletID)
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueProformaBill: get outlet: %w", err)
+	}
+	receiptPrinters, err := s.queries.ListActivePrintersByOutletAndRole(ctx, db.ListActivePrintersByOutletAndRoleParams{
+		OutletID: orderRow.OutletID,
+		Role:     "CASHIER_RECEIPT",
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueProformaBill: list printers: %w", err)
+	}
+	if len(receiptPrinters) == 0 {
+		return response.NewAppError(http.StatusUnprocessableEntity, "NO_PRINTER_CONFIGURED", "Belum ada printer kasir aktif untuk mencetak Nota Sementara.", nil, nil)
+	}
+
+	items, err := s.queries.ListOrderItemsByOrder(ctx, db.ListOrderItemsByOrderParams{
+		OutletID: orderRow.OutletID,
+		OrderID:  orderRow.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueProformaBill: list items: %w", err)
+	}
+	itemMods, err := s.queries.ListOrderItemModifiersByOrder(ctx, db.ListOrderItemModifiersByOrderParams{
+		OutletID: orderRow.OutletID,
+		OrderID:  orderRow.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueProformaBill: list item modifiers: %w", err)
+	}
+	modsByItem := make(map[uuid.UUID][]string)
+	for _, m := range itemMods {
+		modsByItem[m.OrderItemID] = append(modsByItem[m.OrderItemID], m.ModifierNameSnapshot)
+	}
+
+	tableLabel := "Takeaway / Pickup"
+	if orderRow.TableID != nil {
+		if tbl, tblErr := s.queries.GetDiningTableByID(ctx, db.GetDiningTableByIDParams{
+			OutletID: orderRow.OutletID,
+			ID:       *orderRow.TableID,
+		}); tblErr == nil {
+			tableLabel = tbl.Label
+		}
+	}
+
+	lines := make([]PrintLineItem, 0, len(items))
+	for _, it := range items {
+		if it.Status != "ACTIVE" {
+			continue
+		}
+		lines = append(lines, PrintLineItem{
+			Name:      it.ProductNameSnapshot,
+			Quantity:  it.Quantity,
+			LineTotal: it.LineTotalIdr,
+			Modifiers: modsByItem[it.ID],
+			Notes:     it.Notes,
+		})
+	}
+
+	remaining := orderRow.GrandTotalIdr - orderRow.PaidTotalIdr - downPaymentIDR
+	if remaining < 0 {
+		remaining = 0
+	}
+	if strings.TrimSpace(taxLabel) == "" {
+		taxLabel = "PB1"
+	}
+
+	doc := PrintDocumentPayload{
+		OutletName:       outletRow.Name,
+		OutletAddress:    outletRow.Address,
+		OrderNumber:      orderRow.OrderNumber,
+		QueueNumber:      orderRow.QueueNumber,
+		TableLabel:       tableLabel,
+		CustomerName:     orderRow.CustomerName,
+		OrderChannel:     orderRow.OrderChannel,
+		PrintCount:       printCount,
+		TaxLabel:         taxLabel,
+		Items:            lines,
+		SubtotalIDR:      orderRow.SubtotalIdr,
+		DiscountIDR:      orderRow.DiscountIdr,
+		ServiceChargeIDR: orderRow.ServiceChargeIdr,
+		TaxPB1IDR:        orderRow.TaxPb1Idr,
+		RoundingIDR:      orderRow.RoundingIdr,
+		GrandTotalIDR:    orderRow.GrandTotalIdr,
+		PaidTotalIDR:     orderRow.PaidTotalIdr,
+		DownPaymentIDR:   downPaymentIDR,
+		RemainingDueIDR:  remaining,
+		FooterText:       footerText,
+		CreatedAt:        time.Now().UTC(),
+	}
+	payloadBytes, err := json.Marshal(doc)
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueProformaBill: marshal: %w", err)
+	}
+
+	oid := orderRow.ID
+	for _, pr := range receiptPrinters {
+		if _, err := s.queries.CreatePrintJob(ctx, db.CreatePrintJobParams{
+			OutletID:  orderRow.OutletID,
+			PrinterID: pr.ID,
+			OrderID:   &oid,
+			JobType:   "PROFORMA_BILL",
+			Payload:   payloadBytes,
+		}); err != nil {
+			return fmt.Errorf("printing.EnqueueProformaBill: create job: %w", err)
+		}
+	}
+	go s.DispatchPendingForOutlet(context.Background(), orderRow.OutletID)
+	return nil
+}
+
+// EnqueueCheckerSlip manually queues a CHECKER_SLIP tray checklist for an order (all active items or specific batch).
+func (s *Service) EnqueueCheckerSlip(ctx context.Context, orderRow db.Order, batchNo int16) error {
+	outletRow, err := s.queries.GetOutletByID(ctx, orderRow.OutletID)
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueCheckerSlip: get outlet: %w", err)
+	}
+	receiptPrinters, err := s.queries.ListActivePrintersByOutletAndRole(ctx, db.ListActivePrintersByOutletAndRoleParams{
+		OutletID: orderRow.OutletID,
+		Role:     "CASHIER_RECEIPT",
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueCheckerSlip: list printers: %w", err)
+	}
+	if len(receiptPrinters) == 0 {
+		return response.NewAppError(http.StatusUnprocessableEntity, "NO_PRINTER_CONFIGURED", "Belum ada printer aktif untuk mencetak Checker Slip.", nil, nil)
+	}
+
+	items, err := s.queries.ListOrderItemsByOrder(ctx, db.ListOrderItemsByOrderParams{
+		OutletID: orderRow.OutletID,
+		OrderID:  orderRow.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueCheckerSlip: list items: %w", err)
+	}
+	itemMods, err := s.queries.ListOrderItemModifiersByOrder(ctx, db.ListOrderItemModifiersByOrderParams{
+		OutletID: orderRow.OutletID,
+		OrderID:  orderRow.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueCheckerSlip: list modifiers: %w", err)
+	}
+	modsByItem := make(map[uuid.UUID][]string)
+	for _, m := range itemMods {
+		modsByItem[m.OrderItemID] = append(modsByItem[m.OrderItemID], m.ModifierNameSnapshot)
+	}
+
+	tableLabel := "Takeaway / Pickup"
+	if orderRow.TableID != nil {
+		if tbl, tblErr := s.queries.GetDiningTableByID(ctx, db.GetDiningTableByIDParams{
+			OutletID: orderRow.OutletID,
+			ID:       *orderRow.TableID,
+		}); tblErr == nil {
+			tableLabel = tbl.Label
+		}
+	}
+
+	lines := make([]PrintLineItem, 0, len(items))
+	for _, it := range items {
+		if it.Status != "ACTIVE" {
+			continue
+		}
+		if batchNo > 0 && it.BatchNo != batchNo {
+			continue
+		}
+		lines = append(lines, PrintLineItem{
+			Name:      it.ProductNameSnapshot,
+			Quantity:  it.Quantity,
+			Modifiers: modsByItem[it.ID],
+			Notes:     it.Notes,
+		})
+	}
+	if len(lines) == 0 {
+		return response.NewAppError(http.StatusUnprocessableEntity, "NO_ACTIVE_ITEMS", "Tidak ada item aktif untuk dicetak pada Checker Slip.", nil, nil)
+	}
+
+	doc := PrintDocumentPayload{
+		OutletName:   outletRow.Name,
+		StationName:  "CHECKER / RUNNER",
+		OrderNumber:  orderRow.OrderNumber,
+		QueueNumber:  orderRow.QueueNumber,
+		TableLabel:   tableLabel,
+		CustomerName: orderRow.CustomerName,
+		OrderChannel: orderRow.OrderChannel,
+		BatchNo:      batchNo,
+		Items:        lines,
+		CreatedAt:    time.Now().UTC(),
+	}
+	payloadBytes, err := json.Marshal(doc)
+	if err != nil {
+		return fmt.Errorf("printing.EnqueueCheckerSlip: marshal: %w", err)
+	}
+	oid := orderRow.ID
+	for _, pr := range receiptPrinters {
+		if _, err := s.queries.CreatePrintJob(ctx, db.CreatePrintJobParams{
+			OutletID:  orderRow.OutletID,
+			PrinterID: pr.ID,
+			OrderID:   &oid,
+			JobType:   "CHECKER_SLIP",
+			Payload:   payloadBytes,
+		}); err != nil {
+			return fmt.Errorf("printing.EnqueueCheckerSlip: create job: %w", err)
+		}
+	}
+	go s.DispatchPendingForOutlet(context.Background(), orderRow.OutletID)
 	return nil
 }
 

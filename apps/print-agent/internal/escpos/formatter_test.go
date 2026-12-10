@@ -158,3 +158,73 @@ func TestFormatDocument_CupStickerTSPL_40And50mm(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatDocument_ProformaBill_And_CheckerSlip(t *testing.T) {
+	doc := Document{
+		OutletName:       "Saung Nusantara — Resto Keluarga",
+		OutletAddress:    "Jl. Raya Bogor KM 28, Cibubur",
+		OrderNumber:      "ORD-20261210-0005-SNG1",
+		QueueNumber:      5,
+		TableLabel:       "Saung S-02",
+		CustomerName:     "Keluarga Pak Budi",
+		BatchNo:          2,
+		PrintCount:       2,
+		TaxLabel:         "PBJT 10%",
+		Items: []LineItem{
+			{
+				Name:      "Gurame Bakar Kecap Madu",
+				Quantity:  2,
+				LineTotal: 196000,
+				Modifiers: []string{"Sambal Cobek", "Bakar Sedang"},
+				Notes:     "Antar duluan",
+			},
+			{
+				Name:      "Nasi Liwet Kastrol (4 Pax)",
+				Quantity:  1,
+				LineTotal: 65000,
+			},
+		},
+		SubtotalIDR:      261000,
+		ServiceChargeIDR: 13050,
+		TaxPB1IDR:        27405,
+		RoundingIDR:      45,
+		GrandTotalIDR:    301500,
+		DownPaymentIDR:   100000,
+		RemainingDueIDR:  201500,
+		CreatedAt:        time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC),
+	}
+
+	for _, width := range []int16{58, 80} {
+		cols := ColumnsForPaperWidth(width)
+
+		rawPre, prevPre := FormatDocument("PROFORMA_BILL", width, doc)
+		if !bytes.HasPrefix(rawPre, CmdInit) || !bytes.HasSuffix(rawPre, CmdFeedAndCut) {
+			t.Fatalf("proforma %dmm missing init/cut", width)
+		}
+		for _, line := range strings.Split(strings.TrimRight(prevPre, "\n"), "\n") {
+			if len(line) > cols {
+				t.Fatalf("proforma %dmm (%d cols) overflow (%d): %q", width, cols, len(line), line)
+			}
+		}
+		for _, must := range []string{"NOTA SEMENTARA", "BUKAN BUKTI PEMBAYARAN", "CETAK KE-2", "PBJT 10%", "DP Reservasi", "Rp201.500"} {
+			if !strings.Contains(prevPre, must) {
+				t.Fatalf("proforma %dmm missing %q in:\n%s", width, must, prevPre)
+			}
+		}
+
+		rawChk, prevChk := FormatDocument("CHECKER_SLIP", width, doc)
+		if !bytes.HasPrefix(rawChk, CmdInit) || !bytes.HasSuffix(rawChk, CmdFeedAndCut) {
+			t.Fatalf("checker %dmm missing init/cut", width)
+		}
+		for _, line := range strings.Split(strings.TrimRight(prevChk, "\n"), "\n") {
+			if len(line) > cols {
+				t.Fatalf("checker %dmm (%d cols) overflow (%d): %q", width, cols, len(line), line)
+			}
+		}
+		for _, must := range []string{"CHECKER SLIP RUNNER", "GELOMBANG #2", "[ ] 2x Gurame Bakar", "[ ] 1x Nasi Liwet"} {
+			if !strings.Contains(prevChk, must) {
+				t.Fatalf("checker %dmm missing %q in:\n%s", width, must, prevChk)
+			}
+		}
+	}
+}

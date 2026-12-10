@@ -122,3 +122,17 @@ Seluruh akun staf demo menggunakan:
    - **Tab Analitik & Laba:** Lihat kartu **Kecepatan Layanan Dapur (KDS Speed-of-Service)** (`mm:ss` per stasiun), tabel **Rekap Pajak Daerah Harian (PBJT)**, dan klik **Export Pajak PBJT (CSV)**.
    - **Tab Promo & Voucher:** Buat promo baru dengan centang **Auto-Apply Happy Hour** + jam mulai/selesai.
    - **Tab Pengaturan & Hardware:** Uji **Preset Tema Editorial**, upload Logo/Cover, tambah printer **`Label Gelas TSPL (Stiker Cup)` (`50×30mm`/`40×30mm`)**, dan uji tombol **Anonimkan (UU PDP)** pada **Direktori Pelanggan** bermasking.
+
+---
+
+### Skenario 9: Restoran Saung & Lesehan Pro — Fase S1 (`saung-nusantara`)
+1. **Buka Sesi Saung + DP Reservasi + Zona Saung (`/pos` → `kasir-saung@kedainusantara.id`):**
+   - Buka tab **Meja / Saung** → lihat filter zona (**SAUNG KOLAM**, **LESEHAN TAMAN**, **PENDOPO VIP**) dan status live.
+   - Klik **Buka Sesi Saung / Meja** pada `Saung S-01` → isi `6 pax`, DP Reservasi `100000`, catatan `"Keluarga Pak Budi - DP BCA"` → catat PIN 4 digit.
+   - *(Opsional)* Uji buka sesi pada `Saung S-02` lalu klik **Batal Sesi Kosong** → saung langsung kembali **KOSONG**.
+2. **Pesan dari HP Tamu + Panggil Pelayan + Bayar QRIS dari Saung (`/o/saung-nusantara?table_token=qr-saung-s01`):**
+   - Pesan *Gurame Bakar* & *Nasi Liwet* menggunakan 4 digit PIN sesi meja.
+   - Klik tombol **Pelayan** di pojok kanan atas → pilih **Minta Sambal / Alat / Tisu** atau **Minta Nota / Bill** → perhatikan banner oranye **Panggilan Saung** muncul real-time di `/pos` → klik **Selesai**.
+   - Buka banner **Tagihan Berjalan** → lihat status dapur live tiap stasiun, potongan **DP Reservasi**, label **PBJT 10%**, lalu klik **Bayar QRIS dari Saung** (atau cetak **Nota Sementara** & **Checker Slip** dari `/pos`).
+3. **Settlement Kasir & Siklus Housekeeping Saung (`/pos`):**
+   - Klik **Bayar** di kartu saung → pastikan centang **Potong DP Reservasi Saung** aktif (pajak PBJT tetap utuh!) + uji input diskon akhir → begitu lunas, status saung otomatis menjadi **PERLU BERSIH** (`NEEDS_CLEANING`) → klik **Tandai Sudah Bersih** untuk menerima rombongan berikutnya.

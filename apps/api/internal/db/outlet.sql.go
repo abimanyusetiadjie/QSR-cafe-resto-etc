@@ -14,7 +14,7 @@ import (
 const createDiningTable = `-- name: CreateDiningTable :one
 INSERT INTO dining_tables (outlet_id, code, label, area, capacity, static_qr_token)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at
+RETURNING id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at, cleaning_status
 `
 
 type CreateDiningTableParams struct {
@@ -47,6 +47,7 @@ func (q *Queries) CreateDiningTable(ctx context.Context, arg CreateDiningTablePa
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CleaningStatus,
 	)
 	return i, err
 }
@@ -200,7 +201,7 @@ func (q *Queries) GetActiveOutletPaymentConfig(ctx context.Context, outletID uui
 }
 
 const getActiveTableSessionByToken = `-- name: GetActiveTableSessionByToken :one
-SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at FROM table_sessions
+SELECT id, outlet_id, table_id, session_token, pin_code, status, merged_into_session_id, guest_count, opened_by_user_id, opened_at, closed_at, expires_at, down_payment_idr, dp_applied_idr, guest_notes FROM table_sessions
 WHERE outlet_id = $1 AND session_token = $2 AND status = 'OPEN'
 LIMIT 1
 `
@@ -226,12 +227,15 @@ func (q *Queries) GetActiveTableSessionByToken(ctx context.Context, arg GetActiv
 		&i.OpenedAt,
 		&i.ClosedAt,
 		&i.ExpiresAt,
+		&i.DownPaymentIdr,
+		&i.DpAppliedIdr,
+		&i.GuestNotes,
 	)
 	return i, err
 }
 
 const getDiningTableByID = `-- name: GetDiningTableByID :one
-SELECT id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at FROM dining_tables
+SELECT id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at, cleaning_status FROM dining_tables
 WHERE outlet_id = $1 AND id = $2 AND is_active = TRUE
 LIMIT 1
 `
@@ -255,12 +259,13 @@ func (q *Queries) GetDiningTableByID(ctx context.Context, arg GetDiningTableByID
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CleaningStatus,
 	)
 	return i, err
 }
 
 const getDiningTableByStaticToken = `-- name: GetDiningTableByStaticToken :one
-SELECT id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at FROM dining_tables
+SELECT id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at, cleaning_status FROM dining_tables
 WHERE outlet_id = $1 AND static_qr_token = $2 AND is_active = TRUE
 LIMIT 1
 `
@@ -284,6 +289,7 @@ func (q *Queries) GetDiningTableByStaticToken(ctx context.Context, arg GetDining
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CleaningStatus,
 	)
 	return i, err
 }
@@ -406,7 +412,7 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (Tenant, err
 }
 
 const listDiningTablesByOutlet = `-- name: ListDiningTablesByOutlet :many
-SELECT id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at FROM dining_tables
+SELECT id, outlet_id, code, label, area, capacity, static_qr_token, is_active, created_at, updated_at, cleaning_status FROM dining_tables
 WHERE outlet_id = $1 AND is_active = TRUE
 ORDER BY area ASC, code ASC
 `
@@ -431,6 +437,7 @@ func (q *Queries) ListDiningTablesByOutlet(ctx context.Context, outletID uuid.UU
 			&i.IsActive,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CleaningStatus,
 		); err != nil {
 			return nil, err
 		}

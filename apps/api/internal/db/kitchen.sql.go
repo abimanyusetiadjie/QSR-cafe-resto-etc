@@ -599,7 +599,7 @@ SET
     completed_at = CASE WHEN $3 = 'COMPLETED' THEN COALESCE(completed_at, NOW()) ELSE completed_at END,
     updated_at = NOW()
 WHERE outlet_id = $1 AND id = $2
-RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr
+RETURNING id, outlet_id, order_number, queue_number, order_channel, billing_mode, status, payment_status, table_id, table_session_id, customer_id, shift_id, parent_order_id, customer_name, customer_phone, pickup_eta_at, subtotal_idr, discount_idr, service_charge_idr, tax_pb1_idr, rounding_idr, grand_total_idr, paid_total_idr, offline_client_id, created_by_user_id, paid_at, completed_at, created_at, updated_at, voucher_id, voucher_code, loyalty_points_redeemed, loyalty_discount_idr, prebill_print_count
 `
 
 type UpdateOrderStatusByOutletParams struct {
@@ -645,6 +645,7 @@ func (q *Queries) UpdateOrderStatusByOutlet(ctx context.Context, arg UpdateOrder
 		&i.VoucherCode,
 		&i.LoyaltyPointsRedeemed,
 		&i.LoyaltyDiscountIdr,
+		&i.PrebillPrintCount,
 	)
 	return i, err
 }

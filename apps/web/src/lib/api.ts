@@ -18,6 +18,7 @@ import {
   paymentConfigSummarySchema,
   posTableViewSchema,
   printAgentSchema,
+  printProformaResultSchema,
   printerSchema,
   publicBootstrapSchema,
   publicCatalogSchema,
@@ -35,6 +36,7 @@ import {
   superadminOverviewSchema,
   superadminTenantSchema,
   syncOfflineOrderEntrySchema,
+  tableServiceCallSchema,
   tableSessionSchema,
   tokenPairSchema,
   uploadedImageResultSchema,
@@ -62,6 +64,7 @@ import {
   type PaymentConfigSummary,
   type POSTableView,
   type PrintAgentView,
+  type PrintProformaResult,
   type PrinterView,
   type PublicBootstrap,
   type PublicCatalog,
@@ -78,6 +81,7 @@ import {
   type SuperadminOverview,
   type SuperadminTenant,
   type SyncOfflineOrderEntry,
+  type TableServiceCall,
   type TableSession,
   type TokenPair,
   type UploadedImageResult,
@@ -560,7 +564,8 @@ export async function openTableSession(
   outletId: string,
   tableId: string,
   accessToken: string,
-  guestCount: number
+  guestCount: number,
+  opts?: { down_payment_idr?: number; guest_notes?: string }
 ): Promise<TableSession> {
   return requestValidated(
     `/outlets/${encodeURIComponent(outletId)}/pos/tables/${encodeURIComponent(tableId)}/open-session`,
@@ -568,7 +573,84 @@ export async function openTableSession(
     {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ guest_count: guestCount }),
+      body: JSON.stringify({
+        guest_count: guestCount,
+        down_payment_idr: opts?.down_payment_idr ?? 0,
+        guest_notes: opts?.guest_notes ?? "",
+      }),
+    }
+  );
+}
+
+export async function markPOSTableClean(
+  outletId: string,
+  tableId: string,
+  accessToken: string
+): Promise<DiningTable> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/tables/${encodeURIComponent(tableId)}/mark-clean`,
+    diningTableSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function cancelPOSTableSession(
+  outletId: string,
+  sessionId: string,
+  accessToken: string
+): Promise<TableSession> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/table-sessions/${encodeURIComponent(sessionId)}/cancel`,
+    tableSessionSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function updatePOSTableSessionDeposit(
+  outletId: string,
+  sessionId: string,
+  accessToken: string,
+  payload: { down_payment_idr: number; guest_notes: string }
+): Promise<TableSession> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/table-sessions/${encodeURIComponent(sessionId)}/deposit`,
+    tableSessionSchema,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchPOSTableCalls(
+  outletId: string,
+  accessToken: string
+): Promise<TableServiceCall[]> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/table-calls`,
+    z.array(tableServiceCallSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+}
+
+export async function resolvePOSTableCall(
+  outletId: string,
+  callId: string,
+  accessToken: string
+): Promise<TableServiceCall> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/table-calls/${encodeURIComponent(callId)}/resolve`,
+    tableServiceCallSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
     }
   );
 }
@@ -662,10 +744,14 @@ export async function createPOSOrder(
 }
 
 export interface PayPOSOrderPayload {
-  method: "CASH" | "QRIS_DYNAMIC" | "EDC" | "TRANSFER";
+  method: "CASH" | "QRIS_DYNAMIC" | "EDC" | "TRANSFER" | "DEPOSIT_DP";
   amount_idr: number;
   cash_received_idr?: number;
   manual_ref_number?: string;
+  discount_idr?: number;
+  voucher_code?: string;
+  manager_pin?: string;
+  apply_session_dp?: boolean;
 }
 
 export async function payPOSOrder(
@@ -741,6 +827,73 @@ export async function reprintPOSOrder(
     {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function printPOSProformaBill(
+  outletId: string,
+  orderId: string,
+  accessToken: string
+): Promise<PrintProformaResult> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/orders/${encodeURIComponent(orderId)}/print-proforma`,
+    printProformaResultSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function printPOSCheckerSlip(
+  outletId: string,
+  orderId: string,
+  accessToken: string
+): Promise<{ queued: boolean }> {
+  return requestValidated(
+    `/outlets/${encodeURIComponent(outletId)}/pos/orders/${encodeURIComponent(orderId)}/print-checker`,
+    reprintResultSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+}
+
+export async function createPublicTableCall(
+  slug: string,
+  payload: {
+    table_token?: string;
+    session_token?: string;
+    call_type: "CALL_WAITER" | "REQUEST_BILL" | "CUTLERY_REFILL" | "CLEAR_TABLE";
+    note?: string;
+  }
+): Promise<TableServiceCall> {
+  return requestValidated(
+    `/public/outlets/${encodeURIComponent(slug)}/table-calls`,
+    tableServiceCallSchema,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function payPublicTableBillQRIS(
+  slug: string,
+  payload: {
+    table_token?: string;
+    session_token?: string;
+    order_id?: string;
+  }
+): Promise<OrderDetail> {
+  return requestValidated(
+    `/public/outlets/${encodeURIComponent(slug)}/table-bill/pay-qris`,
+    orderDetailSchema,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
     }
   );
 }
