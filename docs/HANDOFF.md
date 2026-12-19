@@ -1,9 +1,9 @@
-# Catatan Handoff & Checklist Menuju Pilot Gerai (v1.5-S2 Saung Operations Pro)
+# Catatan Handoff & Checklist Menuju Pilot Gerai (v2.0 Vite SPA + Native Android UI)
 
-**Disusun pada:** 10 Desember 2026  
-**Status:** Fokus pengembangan dipertajam untuk **Sektor Restoran Saung & Lesehan** ([SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md)). **Fase S1 (Bottleneck P0)** dan **Fase S2 (Portal Pramusaji `/waiter`, Checker per Item, Menu Timbangan `PER_100G`, & 1-Tap `86`)** telah selesai, lulus full test suite, dan dipush ke GitHub (`v1.5.0-s2`).
+**Disusun pada:** 19 Desember 2026  
+**Status:** Frontend `apps/web` telah **bermigrasi penuh ke Pure React 19 + Vite 6 + React Router 7 + Tailwind CSS v4** dengan perombakan UI mobile berkelas **Native Android / Flutter Material 3** (lulus typecheck, `vite build`, dan Browser Visual QA `390×844` — Tag **`v2.0.0-vite-android-ui`**). Seluruh fondasi backend Go `chi/v5`, Saung Pro Fase S1 & S2, serta Commercial Pro v1.3 tetap aktif 100%.
 
-> **Tahap Berikutnya:** Eksekusi **Fase S3** (Reservasi Saung & Waiting List Rombongan dengan check-in transfer DP otomatis) atau langsung **Deploy Split Production** (`apps/web` di Vercel + Backend Go/Postgres/Redis/Caddy di VPS 1 GB).
+> **Tahap Berikutnya:** Uji coba langsung di HP/browser, lanjut **Fase S3** (Reservasi Saung & Waiting List Rombongan + Split/Merge Bill), atau **Deploy VPS 1 GB All-in-One** (sekarang tanpa Node.js karena frontend Vite statis cukup di-serve oleh Caddy!) / Split Static Frontend di Vercel/Cloudflare Pages.
 
 ---
 

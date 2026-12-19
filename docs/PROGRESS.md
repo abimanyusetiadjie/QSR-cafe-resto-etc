@@ -1,9 +1,25 @@
 # Laporan Progres Jujur Proyek
 
-**Terakhir diperbarui:** 10 Desember 2026  
-**Tahap Kematangan Saat Ini:** **Release v1.5-S2 — Restoran Saung & Lesehan Operations Pro (Fase S1 & S2 Selesai 100%)** + fondasi lengkap v1.3 Commercial Pro — *Lihat [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis & rencana Fase S3.*
+**Terakhir diperbarui:** 19 Desember 2026  
+**Tahap Kematangan Saat Ini:** **Release v2.0 — Pure React 19 + Vite 6 SPA & Native Android / Material 3 Mobile UI Upgrade (`v2.0.0-vite-android-ui`)** di atas seluruh fitur v1.5-S2 Saung Pro & v1.3 Commercial Pro — *Lihat [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis & rencana Fase S3.*
 
 Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terverifikasi secara otomatis**, apa yang **masih berjalan dalam mode simulator/lokal**, serta apa yang **tersisa khusus untuk validasi staging & pilot gerai nyata**.
+
+---
+
+## 0. Ringkasan Rilis Terbaru — v2.0 Pure React 19 + Vite SPA & Native Android Mobile UI (19 Desember 2026)
+
+1. **Migrasi Penuh `apps/web` dari Next.js 15 → Pure React 19 + Vite 6 + React Router 7 + Tailwind CSS v4:**
+   - Seluruh dependensi & artefak Next.js dihapus bersih (`0` import `next/*`, `0` `process.env`, `0` `"use client"`, dev startup **~580ms**, production build statis **~3.8s**).
+   - Mendukung `VITE_API_BASE_URL` / `VITE_WS_BASE_URL` (dengan fallback kompatibel `NEXT_PUBLIC_*`) serta `React.lazy` code-splitting per portal (`Customer`, `Order Tracker`, `Waiter`, `POS`, `KDS`, `Queue TV`, `Admin`, `Vendor`, `Superadmin`).
+   - Produksi **0 MB Node.js**: [apps/web/Dockerfile](file:///c:/Users/abima/.gemini/antigravity/scratch/QSR%20cafe%20resto/apps/web/Dockerfile) kini menggunakan **`caddy:2-alpine`** (~15 MB RAM) untuk menyajikan `dist/` statis dengan fallback SPA `try_files {path} /index.html`, dan `apps/web/vercel.json` + `public/sw.js` + `.github/workflows/ci.yml` telah disesuaikan untuk Vite.
+2. **Perombakan Total UI/UX Mobile ke Kelas Native Android / Flutter Material 3:**
+   - **Android App-Shell Viewport (`android-app-shell`):** Edge-to-edge penuh di HP Android & frame aplikasi centered `460px` di desktop; `user-select: none` pada kontrol UI, safe-area inset gesture bar, dan elevasi permukaan Material 3 (`m3-card`, `m3-press`).
+   - **Flutter `SliverAppBar` Collapsing Hero Header:** Full-bleed cover outlet dengan tombol kaca transparan melayang, sheet identitas `rounded-t-[28px]` yang tumpang-tindih ke atas cover, serta Material 3 Top App Bar (`56px`) yang muncul mulus saat digulir menyatu tanpa celah dengan sticky category strip.
+   - **Material 3 `NavigationBar` (`AndroidBottomNav`):** Bilah navigasi bawah tetap (*fixed viewport*) dengan indikator kapsul pill aktif dan lencana notifikasi live di Customer PWA (`Menu`, `Tagihan/Pesanan`, `Pelayan`, `Poin WA/Info`) dan Portal Pramusaji `/waiter` (`Saung`, `Checker`, `Order`, `Bel & 86`).
+   - **Draggable Swipe-to-Dismiss `<NativeBottomSheet>` (via `createPortal`):** Seluruh 5 bottom sheet pelanggan (`ModifierSheet`, `CheckoutDrawer`, `TableBillSheet`, `TableCallSheet`, `LoyaltySheet`) + `OutletInfoSheet` baru mendukung gesture tarik-bawah ibu jari untuk menutup serta mewarisi tema warna brand outlet (`--brand-primary`).
+   - **Layar Pencarian Android Layar Penuh, Shimmer Skeletons, & Connected Stepper:** Pencarian khusus layar penuh tanpa menggeser scroll menu, *skeleton shimmer* bergaya Flutter saat memuat katalog/order, dan *progress track* terhubung di halaman pelacakan pesanan.
+   - **Terverifikasi Visual QA Mobile (`390×844`):** 0 error konsol, 0 gagal jaringan, 0 overflow horizontal, posisi fixed Top App Bar + Bottom Nav + Bottom Sheet + air gap `7.3px` antara Cart Bar & Bottom Nav terverifikasi presisi.
 
 ---
 

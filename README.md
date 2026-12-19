@@ -2,8 +2,8 @@
 
 Platform pemesanan F&B multi-tenant **Online-to-Offline (O2O)** dalam satu codebase yang dapat beralih mode operasional melalui konfigurasi outlet (`outlet_settings`), mencakup **QSR Pay-First**, **Cafe Order-Ahead**, **Resto Open Bill**, hingga **Food Court Multi-Tenant (1x Bayar QRIS + Bagi Hasil Ledger)**.
 
-> **Status Proyek Saat Ini (10 Desember 2026):** **Release v1.5-S2 — Restoran Saung & Lesehan Operations Pro (Fase S1 & S2 Selesai & Terverifikasi Otomatis — Tag `v1.5.0-s2`)**  
-> Selain seluruh fondasi Multi-Mode v1.3 Commercial Pro (UU PDP, Strict `DYNAMIC_SESSION_QR`, White-Label Branding, TSPL Cup Sticker, Stamp Card, Auto Happy Hour, KDS Speed Analytics, PBJT UU HKPD) dan Fase S1 (Siklus Saung 3-Status, DP Preservasi PBJT, Nota Sementara & Checker Slip ESC/POS, Bayar QRIS dari Saung, Bel Pelayan), rilis **Fase S2** melengkapi operasional lapangan Saung/Lesehan dengan **Portal Pramusaji Mobile (`/waiter`, RBAC `waiter` terisolasi)**, **Layar Checker / Expediter per Item (`served_at`)**, **Menu Timbangan Exact Integer (`PER_100G` / per Ons) dengan konfirmasi timbangan kolam/dapur**, serta **1-Tap `86 / Habis` dari KDS & Waiter**. Lihat cetak biru lengkap di [docs/SAUNG_LESEHAN_BLUEPRINT.md](docs/SAUNG_LESEHAN_BLUEPRINT.md).
+> **Status Proyek Saat Ini (19 Desember 2026):** **Release v2.0 — Pure React 19 + Vite SPA & Native Android / Material 3 Mobile UI Upgrade (Tag `v2.0.0-vite-android-ui`)**  
+> Frontend `apps/web` telah **bermigrasi penuh dari Next.js 15 ke Pure React 19 + Vite 6 + React Router 7 + Tailwind CSS v4** (build ~3.8s, runtime produksi **0 MB Node.js** via static Caddy/CDN, `React.lazy` code-splitting) disertai perombakan menyeluruh antarmuka mobile pelanggan, pelacakan pesanan, pramusaji `/waiter`, launcher, dan login menjadi berkelas **Native Android / Flutter Material 3** (*SliverAppBar collapsing hero*, *draggable swipe-to-dismiss bottom sheets*, *Material 3 bottom navigation bar*, *skeleton shimmers*, dan *dedicated Android search screen*). Seluruh fitur Multi-Mode v1.3 Commercial Pro serta Restoran Saung & Lesehan Fase S1 & S2 tetap berjalan 100% utuh di atas backend Go `chi/v5`. Lihat cetak biru Saung di [docs/SAUNG_LESEHAN_BLUEPRINT.md](docs/SAUNG_LESEHAN_BLUEPRINT.md).
 
 ---
 
@@ -12,8 +12,8 @@ Platform pemesanan F&B multi-tenant **Online-to-Offline (O2O)** dalam satu codeb
 ```text
 .
 ├── apps/
-│   ├── api/            # Backend Go 1.25 (Chi v5, pgx/v5, sqlc, Redis, Asynq, WebSocket Hub)
-│   ├── web/            # Frontend Next.js 15 App Router (React 19, Tailwind v4, Zustand, Dexie PWA)
+│   ├── api/            # Backend Go 1.27 (Chi v5, pgx/v5, sqlc, Redis, Asynq, WebSocket Hub)
+│   ├── web/            # Frontend Pure React 19 + Vite 6 SPA (React Router 7, Tailwind v4, Material 3 Mobile App-Shell, Zustand, Dexie PWA)
 │   └── print-agent/    # Local Print Agent Go (ESC/POS 58/80mm + TSPL Cup Sticker 40/50mm, BoltDB queue)
 ├── deploy/
 │   ├── docker-compose.dev.yml  # PostgreSQL 17 (port 5439) + Redis 8 (port 6379) untuk lokal
@@ -65,7 +65,7 @@ go run ./cmd/seed
   cd apps/api
   go run ./cmd/worker
   ```
-- **Terminal 3 — Frontend Next.js (`:3000`)**
+- **Terminal 3 — Frontend React 19 + Vite (`:3000`)**
   ```powershell
   cd apps/web
   npm run dev

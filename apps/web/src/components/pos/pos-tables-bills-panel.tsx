@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo, useState } from "react";
 import {
   ArrowRightLeft,
@@ -146,7 +144,7 @@ export function POSTablesBillsPanel({
       await onRefreshAll();
       onToast(
         !item.served_at
-          ? `✓ ${item.product_name} ditandai sudah diantar.`
+          ? `âœ“ ${item.product_name} ditandai sudah diantar.`
           : `Status antar ${item.product_name} dibatalkan.`
       );
     } catch (err) {
@@ -234,7 +232,7 @@ export function POSTablesBillsPanel({
       setOpenGuestNotes("");
       await onRefreshAll();
       onToast(
-        `Sesi ${openModalTable.table.label} dibuka (${pax} pax • PIN Tamu: ${sess.pin_code}${dp > 0 ? ` • DP ${formatIDR(dp)}` : ""}).`
+        `Sesi ${openModalTable.table.label} dibuka (${pax} pax â€¢ PIN Tamu: ${sess.pin_code}${dp > 0 ? ` â€¢ DP ${formatIDR(dp)}` : ""}).`
       );
     } catch (err) {
       setErrorMsg(
@@ -574,7 +572,7 @@ export function POSTablesBillsPanel({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                        {tv.table.area} • {tv.table.capacity} Kursi
+                        {tv.table.area} â€¢ {tv.table.capacity} Kursi
                       </span>
                       <h3 className="flex items-center gap-1.5 text-lg font-bold text-zinc-900">
                         <span>{tv.table.label}</span>
@@ -610,7 +608,7 @@ export function POSTablesBillsPanel({
                           <Users className="h-3.5 w-3.5" /> Tamu &amp; PIN
                         </span>
                         <span className="font-mono font-bold text-zinc-900">
-                          {tv.active_session.guest_count} org • PIN{" "}
+                          {tv.active_session.guest_count} org â€¢ PIN{" "}
                           {tv.active_session.pin_code}
                         </span>
                       </div>
@@ -894,7 +892,7 @@ export function POSTablesBillsPanel({
                                   : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                               }`}
                             >
-                              {it.served_at ? "✓ Diantar" : "Tandai Antar"}
+                              {it.served_at ? "âœ“ Diantar" : "Tandai Antar"}
                             </button>
                           ) : null}
                         </div>
@@ -908,7 +906,7 @@ export function POSTablesBillsPanel({
                               }`}
                             >
                               <Scale className="h-3 w-3" />
-                              {formatWeightLabel(it.weight_grams)} •{" "}
+                              {formatWeightLabel(it.weight_grams)} â€¢{" "}
                               {it.weight_confirmed ? "Aktual" : "Estimasi"}
                             </span>
                             {it.status === "ACTIVE" && ord.payment_status !== "PAID" ? (
@@ -932,7 +930,7 @@ export function POSTablesBillsPanel({
                               it.notes,
                             ]
                               .filter(Boolean)
-                              .join(" • ")}
+                              .join(" â€¢ ")}
                           </p>
                         ) : null}
                       </div>
@@ -1049,7 +1047,7 @@ export function POSTablesBillsPanel({
               Buka Sesi {openModalTable.table.label}
             </h3>
             <p className="text-xs text-zinc-600">
-              Zona {openModalTable.table.area} • Kapasitas{" "}
+              Zona {openModalTable.table.area} â€¢ Kapasitas{" "}
               {openModalTable.table.capacity} kursi. Sistem akan membuat PIN
               keamanan 4 digit otomatis.
             </p>
@@ -1069,7 +1067,7 @@ export function POSTablesBillsPanel({
             </div>
             <div>
               <label className="block text-xs font-bold text-zinc-700">
-                DP Reservasi Saung (IDR — Opsional)
+                DP Reservasi Saung (IDR â€” Opsional)
               </label>
               <input
                 type="text"
@@ -1091,7 +1089,7 @@ export function POSTablesBillsPanel({
                 maxLength={250}
                 value={openGuestNotes}
                 onChange={(e) => setOpenGuestNotes(e.target.value)}
-                placeholder="Mis. Keluarga Pak Budi — DP Transfer BCA"
+                placeholder="Mis. Keluarga Pak Budi â€” DP Transfer BCA"
                 className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
               />
             </div>
@@ -1129,7 +1127,7 @@ export function POSTablesBillsPanel({
             className="w-full max-w-md space-y-3 rounded-xl border border-zinc-200 bg-white p-5 shadow-xl"
           >
             <h3 className="text-base font-bold text-zinc-900">
-              DP Reservasi &amp; Catatan — {depositModalTable.table.label}
+              DP Reservasi &amp; Catatan â€” {depositModalTable.table.label}
             </h3>
             <p className="text-xs text-zinc-600">
               DP Reservasi dicatat terpisah sebagai pengurang sisa bayar (tidak memotong dasar pajak PBJT 10%).
@@ -1313,7 +1311,7 @@ export function POSTablesBillsPanel({
         >
           <div className="w-full max-w-lg rounded-xl border border-zinc-200 bg-white p-5 shadow-xl">
             <h3 className="text-base font-bold text-zinc-900">
-              Split Bill • {splitOrder.order_number}
+              Split Bill â€¢ {splitOrder.order_number}
             </h3>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
@@ -1459,7 +1457,7 @@ export function POSTablesBillsPanel({
                 inputMode="numeric"
                 value={managerPin}
                 onChange={(e) => setManagerPin(e.target.value)}
-                placeholder="••••••"
+                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢"
                 className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-lg tracking-widest text-zinc-900 focus:border-red-600 focus:outline-none"
               />
             </div>

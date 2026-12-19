@@ -1,5 +1,3 @@
-"use client";
-
 import { create } from "zustand";
 import { resolveProductImage } from "@/lib/menu-visuals";
 import type { ModifierItem, ProductView } from "@/lib/schemas";

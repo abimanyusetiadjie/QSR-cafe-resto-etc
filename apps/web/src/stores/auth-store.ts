@@ -1,5 +1,3 @@
-"use client";
-
 import { create } from "zustand";
 import { logoutStaff, registerAuthRefreshBridge } from "@/lib/api";
 import { tokenPairSchema, type TokenPair, type UserProfile } from "@/lib/schemas";

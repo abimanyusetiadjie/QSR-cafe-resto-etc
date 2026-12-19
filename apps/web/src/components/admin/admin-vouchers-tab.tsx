@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Plus, Tag, Trash2 } from "lucide-react";
 import {
@@ -338,7 +336,7 @@ export function AdminVouchersTab({
                         <span className="rounded bg-orange-100 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-900">
                           AUTO HAPPY HOUR
                           {v.happy_hour_start && v.happy_hour_end
-                            ? ` ${v.happy_hour_start}–${v.happy_hour_end}`
+                            ? ` ${v.happy_hour_start}â€“${v.happy_hour_end}`
                             : " (SEHARIAN)"}
                         </span>
                       ) : null}
@@ -347,8 +345,8 @@ export function AdminVouchersTab({
                       {v.discount_type === "PERCENT"
                         ? `Diskon ${(v.discount_value / 100).toFixed(0)}%${v.max_discount_idr > 0 ? ` (maks ${formatIDR(v.max_discount_idr)})` : ""}`
                         : `Potongan ${formatIDR(v.discount_value)}`}
-                      {" · "}Min belanja {formatIDR(v.min_order_idr)}
-                      {" · "}Terpakai:{" "}
+                      {" Â· "}Min belanja {formatIDR(v.min_order_idr)}
+                      {" Â· "}Terpakai:{" "}
                       <span className="font-mono font-bold text-zinc-800">
                         {v.used_count}
                         {v.usage_limit > 0 ? ` / ${v.usage_limit}` : " (Unlimited)"}

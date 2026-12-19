@@ -1,0 +1,264 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: #F4F5F7;
+  --color-surface: #FFFFFF;
+  --color-surface-tonal: #F8FAFC;
+  --color-border-subtle: #E6E8EE;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #526071;
+  --color-brand-primary: var(--brand-primary, #18181B);
+  --color-brand-accent: #EA580C;
+  --color-status-success: #16A34A;
+  --color-status-warning: #D97706;
+  --color-status-danger: #DC2626;
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Roboto", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --brand-primary: #18181B;
+  --app-shell-max-w: 460px;
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body {
+  background-color: #F4F5F7;
+  color: #0F172A;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: contain;
+}
+
+/* Native Android app-like touch feel: prevent accidental chrome text selection */
+button,
+a,
+nav,
+header,
+[role="tab"],
+[role="tablist"] {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+input,
+select,
+textarea {
+  touch-action: manipulation;
+  user-select: text;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Safe area insets for Android gesture bar & cutout displays */
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.pb-safe-lg {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-safe-float {
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* Centered Native Android App-Shell Viewport (Edge-to-Edge on Mobile, Phone Frame on Desktop) */
+.android-app-backdrop {
+  min-height: 100dvh;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(234, 88, 12, 0.05), transparent 42%),
+    radial-gradient(circle at 82% 84%, rgba(15, 23, 42, 0.045), transparent 45%),
+    #EAECEF;
+}
+
+.android-app-shell {
+  position: relative;
+  margin-inline: auto;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: var(--app-shell-max-w);
+  background-color: #F4F5F7;
+}
+
+@media (min-width: 640px) {
+  .android-app-shell {
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.06),
+      0 20px 60px -15px rgba(15, 23, 42, 0.14);
+  }
+}
+
+/* Material 3 Soft Surface Elevation */
+.m3-card {
+  background-color: #FFFFFF;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 14px -4px rgba(15, 23, 42, 0.05);
+}
+
+.m3-card-elevated {
+  background-color: #FFFFFF;
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.06),
+    0 12px 28px -8px rgba(15, 23, 42, 0.12);
+}
+
+.m3-press {
+  transition: transform 140ms cubic-bezier(0.2, 0.9, 0.25, 1), background-color 140ms ease, opacity 140ms ease;
+}
+
+.m3-press:active {
+  transform: scale(0.97);
+}
+
+/* Flutter-Grade Spring Keyframes */
+@keyframes sheet-up {
+  from {
+    transform: translate3d(0, 36px, 0);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes toast-pop {
+  from {
+    transform: translate3d(0, 14px, 0) scale(0.94);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes badge-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  60% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes m3-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.animate-page-enter {
+  animation: page-enter 200ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: backdrop-in 180ms ease-out both;
+}
+
+.animate-toast-pop {
+  animation: toast-pop 200ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.animate-badge-pop {
+  animation: badge-pop 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #E8ECF2 25%, #F4F6FA 50%, #E8ECF2 75%);
+  background-size: 200% 100%;
+  animation: m3-shimmer 1.35s ease-in-out infinite;
+}
+
+/* Ticket / Digital Receipt Cutout Notches */
+.ticket-divider {
+  position: relative;
+  border-top: 1.5px dashed #DCE2EA;
+}
+
+.ticket-divider::before,
+.ticket-divider::after {
+  content: "";
+  position: absolute;
+  top: -10px;
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background-color: #F4F5F7;
+}
+
+.ticket-divider::before {
+  left: -25px;
+}
+
+.ticket-divider::after {
+  right: -25px;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body,
+  .android-app-backdrop,
+  .android-app-shell {
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    max-width: none !important;
+  }
+}

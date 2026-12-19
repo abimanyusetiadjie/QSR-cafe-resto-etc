@@ -1,8 +1,5 @@
-"use client";
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRightLeft,
   Ban,
@@ -57,6 +54,7 @@ import {
   createResilientWebSocket,
   type WSConnectionState,
 } from "@/lib/ws-client";
+import { AndroidBottomNav } from "@/components/ui/android-nav-bar";
 import { useAuthStore } from "@/stores/auth-store";
 import { WaiterCheckerTab } from "./waiter-checker-tab";
 import { WaiterOrderTab } from "./waiter-order-tab";
@@ -111,7 +109,7 @@ function playWaiterChime() {
 }
 
 export function WaiterPortalClient() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { accessToken, user, hydrated, hydrate, clearSession, logoutAndRevoke } =
     useAuthStore();
 
@@ -174,13 +172,13 @@ export function WaiterPortalClient() {
   useEffect(() => {
     if (!hydrated) return;
     if (!accessToken || !user || !outletId) {
-      router.replace("/login?next=/waiter");
+      navigate("/login?next=/waiter", { replace: true });
     } else if (user.role === "kitchen") {
-      router.replace("/kds");
+      navigate("/kds", { replace: true });
     } else if (user.role === "vendor") {
-      router.replace("/vendor");
+      navigate("/vendor", { replace: true });
     }
-  }, [accessToken, hydrated, outletId, router, user]);
+  }, [accessToken, hydrated, outletId, navigate, user]);
 
   const refreshLive = useCallback(async () => {
     if (!outletId || !accessToken) return;
@@ -196,10 +194,10 @@ export function WaiterPortalClient() {
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearSession();
-        router.replace("/login?next=/waiter");
+        navigate("/login?next=/waiter", { replace: true });
       }
     }
-  }, [accessToken, clearSession, outletId, router]);
+  }, [accessToken, clearSession, outletId, navigate]);
 
   const refreshCatalog = useCallback(async () => {
     if (!outletId || !accessToken) return;
@@ -235,7 +233,7 @@ export function WaiterPortalClient() {
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearSession();
-        router.replace("/login?next=/waiter");
+        navigate("/login?next=/waiter", { replace: true });
         return;
       }
       setErrorMsg(
@@ -246,7 +244,7 @@ export function WaiterPortalClient() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, clearSession, outletId, router]);
+  }, [accessToken, clearSession, outletId, navigate]);
 
   useEffect(() => {
     if (!hydrated || !outletId || !accessToken) return;
@@ -582,81 +580,80 @@ export function WaiterPortalClient() {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 pb-24 text-zinc-900">
-      {/* Compact Mobile-First Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-extrabold text-zinc-900 sm:text-base">
-              {bootstrap?.outlet.name ?? "Portal Pramusaji"}
-            </h1>
-            <p className="truncate text-[11px] text-zinc-500">
-              {user?.full_name} ({user?.role})
-            </p>
-          </div>
+    <div className="android-app-backdrop text-text-primary">
+      <div className="android-app-shell animate-page-enter pb-28">
+        {/* Native Material 3 Top App Bar */}
+        <header className="sticky top-0 z-30 border-b border-border-subtle/80 bg-surface/96 backdrop-blur-md">
+          <div className="flex h-14 items-center justify-between gap-2 px-3.5">
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-extrabold text-text-primary">
+                {bootstrap?.outlet.name ?? "Portal Pramusaji"}
+              </h1>
+              <p className="truncate text-[11px] font-medium text-text-secondary">
+                {user?.full_name} ({user?.role})
+              </p>
+            </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span
-              className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2 text-[11px] font-bold ${
-                wsState === "connected"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-amber-300 bg-amber-50 text-amber-900"
-              }`}
-            >
-              {wsState === "connected" ? (
-                <Wifi className="h-3.5 w-3.5" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {wsState === "connected" ? "Live" : "Sync..."}
-              </span>
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((prev) => !prev)}
-              aria-label="Toggle bunyi notifikasi"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700"
-            >
-              {soundEnabled ? (
-                <Bell className="h-4 w-4 text-emerald-600" />
-              ) : (
-                <BellOff className="h-4 w-4 text-zinc-400" />
-              )}
-            </button>
-
-            {user && user.role !== "waiter" ? (
-              <Link
-                href="/pos"
-                className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-800 hover:bg-zinc-100"
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span
+                className={`inline-flex h-9 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+                  wsState === "connected"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-amber-300 bg-amber-50 text-amber-900"
+                }`}
               >
-                POS
-              </Link>
-            ) : null}
+                {wsState === "connected" ? (
+                  <Wifi className="h-3.5 w-3.5" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5" />
+                )}
+                <span>{wsState === "connected" ? "Live" : "Sync"}</span>
+              </span>
 
-            <button
-              type="button"
-              onClick={() => void refreshLive()}
-              aria-label="Segarkan data"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((prev) => !prev)}
+                aria-label="Toggle bunyi notifikasi"
+                className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-text-primary"
+              >
+                {soundEnabled ? (
+                  <Bell className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <BellOff className="h-4 w-4 text-text-secondary" />
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                void logoutAndRevoke().then(() => router.replace("/login"));
-              }}
-              aria-label="Keluar"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-red-600"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+              {user && user.role !== "waiter" ? (
+                <Link
+                  to="/pos"
+                  className="m3-press inline-flex h-9 items-center rounded-full bg-canvas px-3 text-[11px] font-bold text-text-primary"
+                >
+                  POS
+                </Link>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => void refreshLive()}
+                aria-label="Segarkan data"
+                className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-text-primary"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
+                }}
+                aria-label="Keluar"
+                className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-red-50 text-status-danger"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
       {/* Always-Visible High-Contrast Bel Panggilan Saung Alert Strip */}
       {tableCalls.length > 0 ? (
@@ -1125,73 +1122,42 @@ export function WaiterPortalClient() {
       </main>
 
       {/* Fixed Bottom 4-Tab Mobile Navigation Bar */}
-      <nav
-        aria-label="Navigasi Portal Pramusaji"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 backdrop-blur-xs pb-safe"
-      >
-        <div className="mx-auto grid max-w-3xl grid-cols-4">
-          {(
-            [
-              {
-                id: "TABLES" as const,
-                label: "Saung",
-                icon: Users,
-                badge: cleaningTables.length > 0 ? cleaningTables.length : 0,
-                badgeColor: "bg-sky-600",
-              },
-              {
-                id: "CHECKER" as const,
-                label: "Checker",
-                icon: ClipboardCheck,
-                badge: unservedOrdersCount,
-                badgeColor: "bg-orange-600",
-              },
-              {
-                id: "ORDER" as const,
-                label: "Order",
-                icon: Utensils,
-                badge: 0,
-                badgeColor: "bg-zinc-900",
-              },
-              {
-                id: "CALLS_86" as const,
-                label: "Bel & 86",
-                icon: BellRing,
-                badge: tableCalls.length,
-                badgeColor: "bg-red-600",
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
-                  active ? "text-zinc-900" : "text-zinc-400 hover:text-zinc-700"
-                }`}
-              >
-                <div className="relative">
-                  <Icon className={`h-5 w-5 ${active ? "stroke-[2.5]" : ""}`} />
-                  {tab.badge > 0 ? (
-                    <span
-                      className={`absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] font-extrabold text-white ${tab.badgeColor}`}
-                    >
-                      {tab.badge}
-                    </span>
-                  ) : null}
-                </div>
-                <span>{tab.label}</span>
-                {active ? (
-                  <span className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-zinc-900" />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Native Material 3 Bottom Navigation Bar */}
+      <AndroidBottomNav
+        activeId={activeTab}
+        items={[
+          {
+            id: "TABLES",
+            label: "Saung",
+            Icon: Users,
+            badgeCount: cleaningTables.length > 0 ? cleaningTables.length : undefined,
+            badgeTone: "accent",
+            onClick: () => setActiveTab("TABLES"),
+          },
+          {
+            id: "CHECKER",
+            label: "Checker",
+            Icon: ClipboardCheck,
+            badgeCount: unservedOrdersCount > 0 ? unservedOrdersCount : undefined,
+            badgeTone: "accent",
+            onClick: () => setActiveTab("CHECKER"),
+          },
+          {
+            id: "ORDER",
+            label: "Order",
+            Icon: Utensils,
+            onClick: () => setActiveTab("ORDER"),
+          },
+          {
+            id: "CALLS_86",
+            label: "Bel & 86",
+            Icon: BellRing,
+            badgeCount: tableCalls.length > 0 ? tableCalls.length : undefined,
+            badgeTone: "danger",
+            onClick: () => setActiveTab("CALLS_86"),
+          },
+        ]}
+      />
 
       {/* Open Saung Session Modal */}
       {openModalTable ? (
@@ -1384,6 +1350,7 @@ export function WaiterPortalClient() {
           </form>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

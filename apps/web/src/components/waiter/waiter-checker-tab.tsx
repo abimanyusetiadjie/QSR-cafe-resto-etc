@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo, useState } from "react";
 import {
   Check,
@@ -101,7 +99,7 @@ export function WaiterCheckerTab({
       await onRefresh();
       onToast(
         nextServed
-          ? `✓ ${item.quantity}x ${item.product_name} sudah diantar ke saung.`
+          ? `âœ“ ${item.quantity}x ${item.product_name} sudah diantar ke saung.`
           : `Centang antar ${item.product_name} dibatalkan.`
       );
     } catch (err) {
@@ -178,7 +176,7 @@ export function WaiterCheckerTab({
       setWeighInput("");
       await onRefresh();
       onToast(
-        `⚖️ Berat aktual ${weighTarget.item.product_name} disimpan (${formatWeightLabel(grams)}) & bill dihitung ulang.`
+        `âš–ï¸ Berat aktual ${weighTarget.item.product_name} disimpan (${formatWeightLabel(grams)}) & bill dihitung ulang.`
       );
     } catch (err) {
       setErrorMsg(
@@ -217,7 +215,7 @@ export function WaiterCheckerTab({
                 : "border border-zinc-200 bg-white text-zinc-700"
           }`}
         >
-          ⚖️ Perlu Timbang ({unweightedOrdersCount})
+          âš–ï¸ Perlu Timbang ({unweightedOrdersCount})
         </button>
         <button
           type="button"
@@ -386,7 +384,7 @@ export function WaiterCheckerTab({
 
                           {it.modifiers.length > 0 ? (
                             <p className="mt-0.5 text-xs text-zinc-600">
-                              {it.modifiers.map((m) => m.modifier_name).join(" • ")}
+                              {it.modifiers.map((m) => m.modifier_name).join(" â€¢ ")}
                             </p>
                           ) : null}
 
@@ -406,8 +404,8 @@ export function WaiterCheckerTab({
                                 }`}
                               >
                                 <Scale className="h-3.5 w-3.5" />
-                                {formatWeightLabel(it.weight_grams)} •{" "}
-                                {it.weight_confirmed ? "Aktual ✓" : "Estimasi"}
+                                {formatWeightLabel(it.weight_grams)} â€¢{" "}
+                                {it.weight_confirmed ? "Aktual âœ“" : "Estimasi"}
                               </span>
                               {ord.payment_status !== "PAID" ? (
                                 <button
@@ -489,7 +487,7 @@ export function WaiterCheckerTab({
                   Input Berat Aktual Timbangan
                 </h3>
                 <p className="text-xs text-zinc-500">
-                  {weighTarget.item.product_name} ({weighTarget.tableLabel}) •{" "}
+                  {weighTarget.item.product_name} ({weighTarget.tableLabel}) â€¢{" "}
                   {formatIDR(weighTarget.item.unit_price_idr)}/100g
                 </p>
               </div>

@@ -1,5 +1,3 @@
-"use client";
-
 export type WSConnectionState = "connecting" | "connected" | "reconnecting" | "closed";
 
 export interface WSEventFrame {
@@ -19,13 +17,24 @@ export interface ResilientWSOptions {
   onStateChange?: (state: WSConnectionState) => void;
 }
 
-const WS_BASE_URL =
-  process.env.NEXT_PUBLIC_WS_BASE_URL?.replace(/\/+$/, "") ||
-  "ws://localhost:8080/ws";
+function getWSBaseUrl(): string {
+  const configured =
+    import.meta.env.VITE_WS_BASE_URL ||
+    import.meta.env.NEXT_PUBLIC_WS_BASE_URL;
+  if (configured && configured.trim().length > 0) {
+    const cleaned = configured.trim().replace(/\/+$/, "");
+    if (cleaned.startsWith("/") && typeof window !== "undefined") {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${window.location.host}${cleaned}`;
+    }
+    return cleaned;
+  }
+  return "ws://localhost:8080/ws";
+}
 
 export function buildWSUrl(pathWithQuery: string): string {
   const normalized = pathWithQuery.startsWith("/") ? pathWithQuery : `/${pathWithQuery}`;
-  return `${WS_BASE_URL}${normalized}`;
+  return `${getWSBaseUrl()}${normalized}`;
 }
 
 /**

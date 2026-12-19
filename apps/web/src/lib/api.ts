@@ -97,13 +97,13 @@ import {
 } from "./schemas";
 
 function getApiBaseUrl(): string {
-  if (typeof window === "undefined" && process.env.INTERNAL_API_BASE_URL) {
-    return process.env.INTERNAL_API_BASE_URL.replace(/\/+$/, "");
+  const configured =
+    import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env.NEXT_PUBLIC_API_BASE_URL;
+  if (configured && configured.trim().length > 0) {
+    return configured.trim().replace(/\/+$/, "");
   }
-  return (
-    process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") ||
-    "http://localhost:8080/api/v1"
-  );
+  return "http://localhost:8080/api/v1";
 }
 
 interface AuthRefreshBridge {

@@ -1,9 +1,8 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { Award, Check, Coffee, Phone, Sparkles, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
 import { ApiClientError, fetchPublicLoyalty } from "@/lib/api";
 import type { PublicLoyalty } from "@/lib/schemas";
 import { loadGuestProfile } from "@/stores/cart-store";
@@ -27,14 +26,6 @@ export function LoyaltySheet({ outletSlug, outletName, onClose }: LoyaltySheetPr
     }
   }, []);
 
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = phone.trim();
@@ -57,23 +48,13 @@ export function LoyaltySheet({ outletSlug, outletName, onClose }: LoyaltySheetPr
   }
 
   return (
-    <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-text-primary/45 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="loyalty-sheet-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeBottomSheet
+      onClose={onClose}
+      ariaLabelledBy="loyalty-sheet-title"
+      maxHeightClass="max-h-[88dvh]"
     >
-      <div className="animate-sheet-up flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl">
-        {/* Mobile drag handle */}
-        <div className="flex justify-center pt-3 pb-1 sm:hidden">
-          <div className="h-1.5 w-11 rounded-full bg-border-subtle" />
-        </div>
-
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-5 pt-1 pb-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-brand-accent">
               <Award className="h-5 w-5" />
@@ -293,7 +274,6 @@ export function LoyaltySheet({ outletSlug, outletName, onClose }: LoyaltySheetPr
             </div>
           ) : null}
         </div>
-      </div>
-    </div>
+    </NativeBottomSheet>
   );
 }

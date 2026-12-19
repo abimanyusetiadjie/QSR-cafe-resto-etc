@@ -1,8 +1,7 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, CheckCircle2, Minus, Plus, Scale, StickyNote, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
 import {
   calculateItemLineTotalIDR,
   formatIDR,
@@ -101,14 +100,6 @@ export function ModifierSheet({
 
   const imageUrl = useMemo(() => resolveProductImage(product), [product]);
 
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
   const modifierLookup = useMemo(() => {
     const map = new Map<string, ModifierItem>();
     for (const g of product.modifier_groups) {
@@ -195,36 +186,29 @@ export function ModifierSheet({
   }
 
   return (
-    <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-text-primary/50 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modifier-sheet-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeBottomSheet
+      onClose={onClose}
+      ariaLabelledBy="modifier-sheet-title"
+      overlayHandle
     >
-      <div className="animate-sheet-up flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl">
         {/* Scrollable Content including Hero Photo */}
         <div className="flex-1 overflow-y-auto">
           {/* Hero Food Photo Banner */}
-          <div className="relative h-48 w-full bg-canvas sm:h-52">
+          <div className="relative h-52 w-full bg-canvas">
             <img
               src={imageUrl}
               alt={product.name}
               className={`h-full w-full object-cover ${isSoldOut ? "grayscale opacity-65" : ""}`}
             />
-            {/* Top drag pill for mobile */}
-            <div className="pointer-events-none absolute inset-x-0 top-2.5 flex justify-center sm:hidden">
-              <div className="h-1.5 w-11 rounded-full bg-white/85 shadow-xs" />
-            </div>
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-slate-950/45 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/35 to-transparent" />
 
             {/* High-contrast close button */}
             <button
               type="button"
               onClick={onClose}
               aria-label="Tutup detail menu"
-              className="absolute top-3.5 right-3.5 flex h-11 w-11 items-center justify-center rounded-full border border-border-subtle bg-surface/95 text-text-primary shadow-md transition hover:bg-surface active:scale-95"
+              className="m3-press absolute top-3.5 right-3.5 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-white/92 text-text-primary shadow-md backdrop-blur-sm"
             >
               <X className="h-5 w-5" />
             </button>
@@ -551,7 +535,6 @@ export function ModifierSheet({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </NativeBottomSheet>
   );
 }

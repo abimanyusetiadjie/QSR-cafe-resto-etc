@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { KeyRound, Plus, ShieldCheck, UserPlus, Users } from "lucide-react";
 import {
@@ -343,10 +341,10 @@ export function AdminStaffTab({
                       <p className="mt-0.5 text-xs text-zinc-500">
                         {m.email}
                         {m.assigned_station_id && stationNameById.get(m.assigned_station_id)
-                          ? ` • Stasiun: ${stationNameById.get(m.assigned_station_id)}`
+                          ? ` â€¢ Stasiun: ${stationNameById.get(m.assigned_station_id)}`
                           : ""}
                         {m.vendor_id && vendorNameById.get(m.vendor_id)
-                          ? ` • Booth: ${vendorNameById.get(m.vendor_id)}`
+                          ? ` â€¢ Booth: ${vendorNameById.get(m.vendor_id)}`
                           : ""}
                       </p>
                     </div>

@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo, useState } from "react";
 import { Scale, X } from "lucide-react";
 import {
@@ -318,7 +316,7 @@ export function POSModifierModal({
               ? `Pilih ${missingRequiredGroup}`
               : isWeighted && parsedWeightGrams < 50
                 ? "Masukkan Berat (min 50g)"
-                : `Tambah • ${formatIDR(lineTotal)}`}
+                : `Tambah â€¢ ${formatIDR(lineTotal)}`}
           </button>
         </div>
       </div>

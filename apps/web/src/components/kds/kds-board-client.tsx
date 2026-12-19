@@ -1,8 +1,5 @@
-"use client";
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   Ban,
@@ -150,7 +147,7 @@ function upsertTicketList(current: KDSTicketCard[], incoming: KDSTicketCard): KD
 }
 
 export function KDSBoardClient() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const hydrate = useAuthStore((s) => s.hydrate);
   const hydrated = useAuthStore((s) => s.hydrated);
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -200,9 +197,9 @@ export function KDSBoardClient() {
   useEffect(() => {
     if (!hydrated) return;
     if (!accessToken || !user || !user.outlet_id) {
-      router.replace("/login");
+      navigate("/login", { replace: true });
     }
-  }, [accessToken, hydrated, router, user]);
+  }, [accessToken, hydrated, navigate, user]);
 
   const outletId = user?.outlet_id ?? null;
 
@@ -223,7 +220,7 @@ export function KDSBoardClient() {
         if (reqId !== fetchCounterRef.current) return;
         if (err instanceof ApiClientError && err.status === 401) {
           clearSession();
-          router.replace("/login");
+          navigate("/login", { replace: true });
           return;
         }
         setErrorMsg(
@@ -235,7 +232,7 @@ export function KDSBoardClient() {
         if (!silent && reqId === fetchCounterRef.current) setLoading(false);
       }
     },
-    [accessToken, clearSession, outletId, router]
+    [accessToken, clearSession, outletId, navigate]
   );
 
   const loadBoardRef = useRef(loadBoard);
@@ -670,14 +667,14 @@ export function KDSBoardClient() {
             {user.role !== "kitchen" ? (
               <>
                 <Link
-                  href="/waiter"
+                  to="/waiter"
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100"
                 >
                   <span>Pramusaji</span>
                 </Link>
                 {user.role !== "waiter" ? (
                   <Link
-                    href="/pos"
+                    to="/pos"
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-primary bg-surface px-3 text-xs font-bold text-brand-primary hover:bg-canvas"
                   >
                     <span>POS Kasir</span>
@@ -687,7 +684,7 @@ export function KDSBoardClient() {
             ) : null}
 
             <Link
-              href="/kds/queue/kedai-nusantara"
+              to="/kds/queue/kedai-nusantara"
               target="_blank"
               className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-semibold text-text-primary hover:bg-border-subtle/50"
             >
@@ -707,7 +704,7 @@ export function KDSBoardClient() {
             <button
               type="button"
               onClick={() => {
-                void logoutAndRevoke().then(() => router.replace("/login"));
+                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
               }}
               aria-label="Keluar"
               className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-status-danger hover:bg-red-50"

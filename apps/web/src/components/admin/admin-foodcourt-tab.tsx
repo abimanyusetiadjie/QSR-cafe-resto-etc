@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { CheckCircle2, Download, Plus, Store } from "lucide-react";
 import {

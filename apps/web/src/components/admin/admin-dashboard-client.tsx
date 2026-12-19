@@ -1,8 +1,5 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   BookOpen,
@@ -80,7 +77,7 @@ type AdminTab =
   | "SETTINGS";
 
 export function AdminDashboardClient() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { accessToken, user, hydrated, hydrate, clearSession, logoutAndRevoke } =
     useAuthStore();
 
@@ -132,23 +129,23 @@ export function AdminDashboardClient() {
   useEffect(() => {
     if (!hydrated) return;
     if (user?.role === "vendor") {
-      router.replace("/vendor");
+      navigate("/vendor", { replace: true });
       return;
     }
     if (user?.role === "superadmin" && !outletId) {
-      router.replace("/superadmin");
+      navigate("/superadmin", { replace: true });
       return;
     }
     if (!accessToken || !user || !outletId) {
-      router.replace("/login?next=/admin");
+      navigate("/login?next=/admin", { replace: true });
       return;
     }
     if (user.role === "kitchen") {
-      router.replace("/kds");
+      navigate("/kds", { replace: true });
     } else if (user.role === "cashier") {
-      router.replace("/pos");
+      navigate("/pos", { replace: true });
     }
-  }, [hydrated, accessToken, user, outletId, router]);
+  }, [hydrated, accessToken, user, outletId, navigate]);
 
   useEffect(() => {
     if (
@@ -250,7 +247,7 @@ export function AdminDashboardClient() {
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) {
           clearSession();
-          router.replace("/login?next=/admin");
+          navigate("/login?next=/admin", { replace: true });
           return;
         }
         setErrorBanner(
@@ -262,7 +259,7 @@ export function AdminDashboardClient() {
         setLoading(false);
       }
     },
-    [outletId, accessToken, rangeDays, clearSession, router]
+    [outletId, accessToken, rangeDays, clearSession, navigate]
   );
 
   useEffect(() => {
@@ -320,20 +317,20 @@ export function AdminDashboardClient() {
             </button>
             {user?.role === "superadmin" ? (
               <Link
-                href="/superadmin"
+                to="/superadmin"
                 className="flex min-h-10 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-orange-800 hover:bg-orange-100"
               >
                 <Shield className="h-4 w-4" /> Superadmin
               </Link>
             ) : null}
             <Link
-              href="/pos"
+              to="/pos"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
             >
               <Receipt className="h-4 w-4" /> POS Kasir
             </Link>
             <Link
-              href="/kds"
+              to="/kds"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
             >
               <Monitor className="h-4 w-4" /> KDS
@@ -341,7 +338,7 @@ export function AdminDashboardClient() {
             <button
               type="button"
               onClick={() => {
-                void logoutAndRevoke().then(() => router.replace("/login"));
+                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
               }}
               className="flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100"
               title="Keluar"

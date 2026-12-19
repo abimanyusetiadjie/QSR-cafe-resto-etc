@@ -1,7 +1,5 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigate } from "react-router-dom";
 import {
   CheckCircle2,
   Clock,
@@ -24,7 +22,7 @@ import type { VendorPortalDashboard, VendorProductItem } from "@/lib/schemas";
 import { useAuthStore } from "@/stores/auth-store";
 
 export function VendorPortalClient() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { accessToken, user, hydrated, hydrate, clearSession, logoutAndRevoke } =
     useAuthStore();
 
@@ -50,17 +48,17 @@ export function VendorPortalClient() {
   useEffect(() => {
     if (!hydrated) return;
     if (!accessToken || !user) {
-      router.replace("/login?next=/vendor");
+      navigate("/login?next=/vendor", { replace: true });
       return;
     }
     if (user.role !== "vendor") {
-      if (user.role === "superadmin") router.replace("/superadmin");
+      if (user.role === "superadmin") navigate("/superadmin", { replace: true });
       else if (user.role === "owner" || user.role === "manager")
-        router.replace("/admin");
-      else if (user.role === "kitchen") router.replace("/kds");
-      else router.replace("/pos");
+        navigate("/admin", { replace: true });
+      else if (user.role === "kitchen") navigate("/kds", { replace: true });
+      else navigate("/pos", { replace: true });
     }
-  }, [accessToken, hydrated, router, user]);
+  }, [accessToken, hydrated, navigate, user]);
 
   const loadDashboard = useCallback(async () => {
     if (!accessToken) return;
@@ -72,7 +70,7 @@ export function VendorPortalClient() {
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearSession();
-        router.replace("/login?next=/vendor");
+        navigate("/login?next=/vendor", { replace: true });
         return;
       }
       setErrorMsg(
@@ -83,7 +81,7 @@ export function VendorPortalClient() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, clearSession, router]);
+  }, [accessToken, clearSession, navigate]);
 
   useEffect(() => {
     if (hydrated && accessToken && user?.role === "vendor") {
@@ -197,7 +195,7 @@ export function VendorPortalClient() {
             <button
               type="button"
               onClick={() => {
-                void logoutAndRevoke().then(() => router.replace("/login"));
+                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
               }}
               className="flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100"
               title="Keluar"

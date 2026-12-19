@@ -1,8 +1,5 @@
-"use client";
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
 import {
   BellRing,
   CheckCircle2,
@@ -75,7 +72,7 @@ type LeftTab = "CATALOG" | "TABLES" | "BILLS" | "OFFLINE";
 type POSChannel = "POS_DINE_IN" | "POS_TAKEAWAY" | "POS_PICKUP";
 
 export function POSTerminalClient() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { accessToken, user, hydrated, hydrate, clearSession, logoutAndRevoke } =
     useAuthStore();
 
@@ -145,13 +142,13 @@ export function POSTerminalClient() {
   useEffect(() => {
     if (!hydrated) return;
     if (!accessToken || !user || !outletId) {
-      router.replace("/login?next=/pos");
+      navigate("/login?next=/pos", { replace: true });
     } else if (user.role === "kitchen") {
-      router.replace("/kds");
+      navigate("/kds", { replace: true });
     } else if (user.role === "waiter") {
-      router.replace("/waiter");
+      navigate("/waiter", { replace: true });
     }
-  }, [hydrated, accessToken, user, outletId, router]);
+  }, [hydrated, accessToken, user, outletId, navigate]);
 
   const refreshOfflineList = useCallback(async () => {
     if (!outletId) return;
@@ -179,10 +176,10 @@ export function POSTerminalClient() {
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearSession();
-        router.replace("/login?next=/pos");
+        navigate("/login?next=/pos", { replace: true });
       }
     }
-  }, [outletId, accessToken, clearSession, router]);
+  }, [outletId, accessToken, clearSession, navigate]);
 
   const loadAllInitial = useCallback(async () => {
     if (!outletId || !accessToken) return;
@@ -218,7 +215,7 @@ export function POSTerminalClient() {
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearSession();
-        router.replace("/login?next=/pos");
+        navigate("/login?next=/pos", { replace: true });
         return;
       }
       // Fallback to Dexie cached catalog when offline or backend unreachable.
@@ -241,7 +238,7 @@ export function POSTerminalClient() {
     } finally {
       setLoading(false);
     }
-  }, [outletId, accessToken, clearSession, router, refreshOfflineList]);
+  }, [outletId, accessToken, clearSession, navigate, refreshOfflineList]);
 
   useEffect(() => {
     if (hydrated && outletId && accessToken) {
@@ -755,7 +752,7 @@ export function POSTerminalClient() {
               user.role === "manager" ||
               user.role === "superadmin") ? (
               <Link
-                href="/admin"
+                to="/admin"
                 className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-900 bg-white px-3 text-xs font-bold text-zinc-900 hover:bg-zinc-100"
               >
                 <span>Admin</span>
@@ -763,14 +760,14 @@ export function POSTerminalClient() {
             ) : null}
 
             <Link
-              href="/waiter"
+              to="/waiter"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-orange-900 hover:bg-orange-100"
             >
               <Utensils className="h-4 w-4" /> Pramusaji
             </Link>
 
             <Link
-              href="/kds"
+              to="/kds"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
             >
               <Monitor className="h-4 w-4" /> KDS
@@ -779,7 +776,7 @@ export function POSTerminalClient() {
             <button
               type="button"
               onClick={() => {
-                void logoutAndRevoke().then(() => router.replace("/login"));
+                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
               }}
               className="flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100"
               title="Keluar"

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   Download,
@@ -780,7 +778,7 @@ export function AdminCatalogTab({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs text-zinc-500">
-                          {p.sku || "—"}
+                          {p.sku || "â€”"}
                         </span>
                         <span className="font-bold text-zinc-900">{p.name}</span>
                         <span className="font-mono text-xs font-bold tabular-nums text-zinc-700">
@@ -806,7 +804,7 @@ export function AdminCatalogTab({
                       {p.modifier_groups.length > 0 ? (
                         <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
                           Modifier:{" "}
-                          {p.modifier_groups.map((mg) => mg.name).join(" • ")}
+                          {p.modifier_groups.map((mg) => mg.name).join(" â€¢ ")}
                         </p>
                       ) : null}
                     </div>
@@ -1350,7 +1348,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
                       {sh.actual_cash_idr != null
                         ? formatIDR(sh.actual_cash_idr)
-                        : "—"}
+                        : "â€”"}
                     </td>
                     <td
                       className={`py-2.5 text-right font-mono font-bold tabular-nums ${
@@ -1361,7 +1359,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                     >
                       {sh.variance_cash_idr != null
                         ? `${sh.variance_cash_idr > 0 ? "+" : ""}${formatIDR(sh.variance_cash_idr)}`
-                        : "—"}
+                        : "â€”"}
                     </td>
                   </tr>
                 ))}

@@ -1,8 +1,5 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   BellRing,
   CheckCircle2,
@@ -17,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
 import {
   ApiClientError,
   createPublicTableCall,
@@ -65,7 +63,7 @@ export function TableBillSheet({
   onToast,
   onClose,
 }: TableBillSheetProps) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [payingQRIS, setPayingQRIS] = useState(false);
   const [callingBill, setCallingBill] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -87,7 +85,7 @@ export function TableBillSheet({
       });
       saveLastActiveOrder(outletSlug, updated.order_number);
       onClose();
-      router.push(
+      navigate(
         `/o/${encodeURIComponent(outletSlug)}/orders/${encodeURIComponent(updated.order_number)}`
       );
     } catch (err) {
@@ -123,32 +121,16 @@ export function TableBillSheet({
       setCallingBill(false);
     }
   }
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
 
   return (
-    <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-text-primary/50 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="table-bill-sheet-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeBottomSheet
+      onClose={onClose}
+      ariaLabelledBy="table-bill-sheet-title"
+      maxHeightClass="max-h-[90dvh]"
+      surfaceClassName="bg-canvas"
     >
-      <div className="animate-sheet-up flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl sm:rounded-3xl">
-        {/* Mobile drag handle */}
-        <div className="flex justify-center bg-surface pt-3 pb-1 sm:hidden">
-          <div className="h-1.5 w-11 rounded-full bg-border-subtle" />
-        </div>
-
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface px-5 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface px-5 pt-1 pb-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-800">
               <Receipt className="h-5 w-5" />
@@ -233,7 +215,7 @@ export function TableBillSheet({
                     </div>
                   </div>
                   <Link
-                    href={`/o/${encodeURIComponent(outletSlug)}/orders/${encodeURIComponent(ord.order_number)}`}
+                    to={`/o/${encodeURIComponent(outletSlug)}/orders/${encodeURIComponent(ord.order_number)}`}
                     className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border-subtle bg-surface px-3 text-[11px] font-bold text-brand-primary hover:bg-canvas"
                   >
                     <span>Pantau</span>
@@ -415,7 +397,6 @@ export function TableBillSheet({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </NativeBottomSheet>
   );
 }

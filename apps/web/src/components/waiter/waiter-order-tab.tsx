@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo, useState } from "react";
 import {
   Minus,
@@ -379,7 +377,7 @@ export function WaiterOrderTab({
               <div className="text-left">
                 <p className="text-xs font-extrabold">
                   Kirim Captain Order{" "}
-                  {selectedTable ? `• ${selectedTable.table.label}` : ""}
+                  {selectedTable ? `â€¢ ${selectedTable.table.label}` : ""}
                 </p>
                 <p className="text-[11px] text-zinc-300">
                   Ketuk untuk tinjau &amp; kirim ke Dapur (Open Bill)
@@ -451,13 +449,13 @@ export function WaiterOrderTab({
                         </p>
                         {item.weightGrams ? (
                           <p className="mt-0.5 text-[11px] font-bold text-amber-800">
-                            ⚖️ {formatWeightLabel(item.weightGrams)} •{" "}
+                            âš–ï¸ {formatWeightLabel(item.weightGrams)} â€¢{" "}
                             {item.weightConfirmed ? "Berat Aktual" : "Estimasi"}
                           </p>
                         ) : null}
                         {item.selectedModifiers.length > 0 ? (
                           <p className="mt-0.5 text-xs text-zinc-500">
-                            {item.selectedModifiers.map((m) => m.name).join(" • ")}
+                            {item.selectedModifiers.map((m) => m.name).join(" â€¢ ")}
                           </p>
                         ) : null}
                         {item.notes ? (

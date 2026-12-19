@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import {
@@ -594,7 +592,7 @@ export function POSPaymentModal({
                   {finalDiscountNeedsPin ? (
                     <div>
                       <label className="block text-[11px] font-bold text-red-700">
-                        Diskon &gt;20% — Masukkan PIN Manajer (6 Digit)
+                        Diskon &gt;20% â€” Masukkan PIN Manajer (6 Digit)
                       </label>
                       <input
                         type="password"
@@ -602,7 +600,7 @@ export function POSPaymentModal({
                         maxLength={12}
                         value={finalManagerPin}
                         onChange={(e) => setFinalManagerPin(e.target.value)}
-                        placeholder="••••••"
+                        placeholder="â€¢â€¢â€¢â€¢â€¢â€¢"
                         className="mt-1 min-h-10 w-full rounded-lg border border-red-300 bg-white px-3 font-mono text-sm font-bold text-zinc-900"
                       />
                     </div>
@@ -712,10 +710,10 @@ export function POSPaymentModal({
                 {busy
                   ? "Memproses..."
                   : !isOnline
-                    ? `Simpan Tunai Offline • ${formatIDR(amountToPay)}`
+                    ? `Simpan Tunai Offline â€¢ ${formatIDR(amountToPay)}`
                     : method === "QRIS_DYNAMIC"
-                      ? `Buat QRIS Dinamis • ${formatIDR(amountToPay)}`
-                      : `Konfirmasi Bayar • ${formatIDR(amountToPay)}`}
+                      ? `Buat QRIS Dinamis â€¢ ${formatIDR(amountToPay)}`
+                      : `Konfirmasi Bayar â€¢ ${formatIDR(amountToPay)}`}
               </button>
             </form>
           )}

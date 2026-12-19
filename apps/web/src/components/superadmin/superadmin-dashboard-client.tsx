@@ -1,8 +1,5 @@
-"use client";
-
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Building2,
   ExternalLink,
@@ -31,7 +28,7 @@ type OperationModeOption =
   | "FOODCOURT_MULTI_TENANT";
 
 export function SuperadminDashboardClient() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { accessToken, user, hydrated, hydrate, clearSession, logoutAndRevoke } =
     useAuthStore();
 
@@ -79,7 +76,7 @@ export function SuperadminDashboardClient() {
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearSession();
-        router.replace("/login?next=/superadmin");
+        navigate("/login?next=/superadmin", { replace: true });
         return;
       }
       setErrorMsg(
@@ -90,20 +87,20 @@ export function SuperadminDashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, clearSession, router]);
+  }, [accessToken, clearSession, navigate]);
 
   useEffect(() => {
     if (!hydrated) return;
     if (!accessToken || !user) {
-      router.replace("/login?next=/superadmin");
+      navigate("/login?next=/superadmin", { replace: true });
       return;
     }
     if (user.role !== "superadmin") {
-      router.replace("/admin");
+      navigate("/admin", { replace: true });
       return;
     }
     void loadOverview();
-  }, [hydrated, accessToken, user, router, loadOverview]);
+  }, [hydrated, accessToken, user, navigate, loadOverview]);
 
   async function handleCreateTenant(e: React.FormEvent) {
     e.preventDefault();
@@ -208,7 +205,7 @@ export function SuperadminDashboardClient() {
               <RefreshCw className="h-3.5 w-3.5" /> Segarkan
             </button>
             <Link
-              href="/"
+              to="/"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100"
             >
               Beranda
@@ -216,7 +213,7 @@ export function SuperadminDashboardClient() {
             <button
               type="button"
               onClick={() => {
-                void logoutAndRevoke().then(() => router.replace("/login"));
+                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
               }}
               className="flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-bold text-zinc-600 hover:bg-zinc-100"
               title="Keluar"
@@ -571,14 +568,14 @@ export function SuperadminDashboardClient() {
                     <td className="py-3 text-right">
                       <div className="inline-flex items-center gap-2">
                         <Link
-                          href={`/o/${encodeURIComponent(o.slug)}`}
+                          to={`/o/${encodeURIComponent(o.slug)}`}
                           className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 font-bold text-zinc-800 hover:bg-zinc-100"
                         >
                           <span>Menu QR</span>
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                         <Link
-                          href={`/kds/queue/${encodeURIComponent(o.slug)}`}
+                          to={`/kds/queue/${encodeURIComponent(o.slug)}`}
                           className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 font-bold text-zinc-800 hover:bg-zinc-100"
                         >
                           <span>Queue TV</span>

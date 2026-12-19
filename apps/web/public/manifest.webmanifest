@@ -1,0 +1,18 @@
+{
+  "name": "QSR Cafe & Resto O2O",
+  "short_name": "QSR Order",
+  "description": "One-Engine Multi-Mode QSR, Cafe, Resto Saung & Food Court O2O Ordering Platform",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F4F5F7",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

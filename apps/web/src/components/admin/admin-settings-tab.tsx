@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import QRCode from "qrcode";
 import {
@@ -271,7 +269,7 @@ export function AdminSettingsTab({
       setOneTimeAgentKey(created.agent_key);
       setNewAgentName("");
       await onRefresh();
-      onToast("Print Agent dibuat — segera salin X-Agent-Key di bawah ini.");
+      onToast("Print Agent dibuat â€” segera salin X-Agent-Key di bawah ini.");
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError ? err.message : "Gagal membuat Print Agent."
@@ -351,7 +349,7 @@ export function AdminSettingsTab({
         setCoverUrl(res.url);
       }
       onToast(
-        `${kind === "LOGO" ? "Logo" : "Cover banner"} berhasil diunggah — klik Simpan Branding untuk menerapkan.`
+        `${kind === "LOGO" ? "Logo" : "Cover banner"} berhasil diunggah â€” klik Simpan Branding untuk menerapkan.`
       );
     } catch (err) {
       setErrorMsg(
@@ -1024,7 +1022,7 @@ export function AdminSettingsTab({
 
           <div>
             <label className="block text-xs font-bold text-zinc-700">
-              Target Kartu Stempel (3–30)
+              Target Kartu Stempel (3â€“30)
             </label>
             <input
               type="number"
@@ -1094,7 +1092,7 @@ export function AdminSettingsTab({
                     {pc.provider} ({pc.is_production ? "PROD" : "SANDBOX"})
                   </span>
                   <span className="font-mono text-zinc-600">
-                    Key: ••••{pc.server_key_last4 || "----"}
+                    Key: â€¢â€¢â€¢â€¢{pc.server_key_last4 || "----"}
                   </span>
                 </div>
               ))}

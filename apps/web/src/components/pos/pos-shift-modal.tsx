@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Lock, Unlock, X } from "lucide-react";
 import {
@@ -280,7 +278,7 @@ export function POSShiftModal({
                   type="text"
                   value={openNotes}
                   onChange={(e) => setOpenNotes(e.target.value)}
-                  placeholder="Contoh: Shift Pagi — Laci 1"
+                  placeholder="Contoh: Shift Pagi â€” Laci 1"
                   className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
                 />
               </div>

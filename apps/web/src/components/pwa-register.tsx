@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 
 export function PWARegister() {
@@ -7,7 +5,7 @@ export function PWARegister() {
     if (
       typeof window === "undefined" ||
       !("serviceWorker" in navigator) ||
-      process.env.NODE_ENV !== "production"
+      !import.meta.env.PROD
     ) {
       return;
     }

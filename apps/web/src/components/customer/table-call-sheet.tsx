@@ -1,6 +1,4 @@
-"use client";
-
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   BellRing,
   CheckCircle2,
@@ -9,6 +7,7 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
 import { ApiClientError, createPublicTableCall } from "@/lib/api";
 
 type CallType = "CALL_WAITER" | "CUTLERY_REFILL" | "REQUEST_BILL" | "CLEAR_TABLE";
@@ -68,14 +67,6 @@ export function TableCallSheet({
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
   async function handleSend() {
     if (sending) return;
     setSending(true);
@@ -104,21 +95,13 @@ export function TableCallSheet({
   }
 
   return (
-    <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-text-primary/50 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="table-call-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeBottomSheet
+      onClose={onClose}
+      ariaLabelledBy="table-call-title"
+      maxHeightClass="max-h-[90dvh]"
+      surfaceClassName="bg-canvas"
     >
-      <div className="animate-sheet-up flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl sm:rounded-3xl">
-        <div className="flex justify-center bg-surface pt-3 pb-1 sm:hidden">
-          <div className="h-1.5 w-11 rounded-full bg-border-subtle" />
-        </div>
-
-        <div className="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface px-5 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface px-5 pt-1 pb-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-brand-accent">
               <BellRing className="h-5 w-5" />
@@ -230,7 +213,6 @@ export function TableCallSheet({
             </button>
           </div>
         ) : null}
-      </div>
-    </div>
+    </NativeBottomSheet>
   );
 }

@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import { fetchPublicQueueDisplay } from "@/lib/api";

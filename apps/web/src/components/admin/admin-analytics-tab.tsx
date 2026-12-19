@@ -1,5 +1,3 @@
-"use client";
-
 import {
   BarChart3,
   Clock,
@@ -427,7 +425,7 @@ export function AdminAnalyticsTab({
                 Rekap Pajak Daerah Harian ({taxLabel} &middot; UU HKPD)
               </h3>
               <p className="text-xs text-zinc-500">
-                Siap lapor bulanan ke Bapenda — klik tombol Export Pajak {taxLabel} (CSV) di atas untuk mengunduh.
+                Siap lapor bulanan ke Bapenda â€” klik tombol Export Pajak {taxLabel} (CSV) di atas untuk mengunduh.
               </p>
             </div>
           </div>

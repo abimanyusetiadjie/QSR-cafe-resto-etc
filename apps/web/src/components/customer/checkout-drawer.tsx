@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigate } from "react-router-dom";
 import {
   Award,
   Check,
@@ -21,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
 import {
   ApiClientError,
   createPublicOrder,
@@ -86,7 +85,7 @@ export function CheckoutDrawer({
   onPickUpsell,
   onEditItem,
 }: CheckoutDrawerProps) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const items = useCartStore((s) => s.items);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
   const removeItem = useCartStore((s) => s.removeItem);
@@ -138,14 +137,6 @@ export function CheckoutDrawer({
     if (saved.name) setCustomerName(saved.name);
     if (saved.phone) setCustomerPhone(saved.phone);
   }, []);
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
 
   // Stable Idempotency-Key per cart snapshot so accidental double-taps cannot double-charge.
   const cartSignature = useMemo(
@@ -387,7 +378,7 @@ export function CheckoutDrawer({
 
       saveLastActiveOrder(bootstrap.outlet.slug, created.order_number);
       clearCart();
-      router.push(
+      navigate(
         `/o/${encodeURIComponent(bootstrap.outlet.slug)}/orders/${encodeURIComponent(created.order_number)}`
       );
     } catch (err) {
@@ -410,23 +401,14 @@ export function CheckoutDrawer({
   }
 
   return (
-    <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-text-primary/50 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="checkout-drawer-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeBottomSheet
+      onClose={onClose}
+      ariaLabelledBy="checkout-drawer-title"
+      maxHeightClass="max-h-[94dvh]"
+      surfaceClassName="bg-canvas"
     >
-      <div className="animate-sheet-up flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl sm:rounded-3xl">
-        {/* Mobile Drag Handle */}
-        <div className="flex justify-center bg-surface pt-3 pb-1 sm:hidden">
-          <div className="h-1.5 w-11 rounded-full bg-border-subtle" />
-        </div>
-
         {/* Sticky Sheet Header */}
-        <div className="flex items-center justify-between border-b border-border-subtle bg-surface px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-border-subtle bg-surface px-5 pt-1 pb-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary text-white">
               <ShoppingBag className="h-5 w-5" />
@@ -898,7 +880,7 @@ export function CheckoutDrawer({
                         {voucherBusy ? "..." : "Pakai"}
                       </button>
                     </div>
-                    {process.env.NODE_ENV !== "production" ? (
+                    {import.meta.env.DEV ? (
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
                         <span>Coba kode demo:</span>
                         <button
@@ -1090,7 +1072,6 @@ export function CheckoutDrawer({
             </span>
           </button>
         </div>
-      </div>
-    </div>
+    </NativeBottomSheet>
   );
 }

@@ -1,5 +1,5 @@
-const CACHE_NAME = "qsr-o2o-shell-v1";
-const PRECACHE_PATHS = ["/pos", "/login", "/manifest.webmanifest"];
+const CACHE_NAME = "qsr-o2o-vite-shell-v2";
+const PRECACHE_PATHS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -32,20 +32,45 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws/")) {
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/ws/") ||
+    url.pathname.startsWith("/uploads/")
+  ) {
     return;
   }
 
-  // Network-first for HTML navigations & Next static assets, falling back to cache offline.
+  // Immutable hashed Vite bundles: cache-first after fetch
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => undefined);
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // SPA HTML navigations: network-first, falling back to cached /index.html offline
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok && (url.pathname.startsWith("/_next/static/") || url.pathname === "/pos" || url.pathname === "/login")) {
+        if (res.ok && (req.mode === "navigate" || url.pathname === "/index.html")) {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
+          caches.open(CACHE_NAME).then((c) => c.put("/index.html", clone)).catch(() => undefined);
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() =>
+        req.mode === "navigate"
+          ? caches.match("/index.html")
+          : caches.match(req)
+      )
   );
 });
