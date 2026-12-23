@@ -354,19 +354,19 @@ export function POSPaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border-subtle bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
               {existingOrder
                 ? `Pelunasan ${existingOrder.order_number}`
                 : "Pembayaran Kasir POS"}
             </p>
-            <h2 className="mt-0.5 font-mono text-2xl font-extrabold tabular-nums text-zinc-900">
+            <h2 className="mt-0.5 font-mono text-2xl font-extrabold tabular-nums text-text-primary">
               {formatIDR(amountToPay)}
             </h2>
           </div>
@@ -379,7 +379,7 @@ export function POSPaymentModal({
                 onClose();
               }
             }}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-tonal"
             aria-label="Tutup"
           >
             <X className="h-5 w-5" />
@@ -402,17 +402,17 @@ export function POSPaymentModal({
                 <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
                   Pembayaran Berhasil
                 </p>
-                <h3 className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-zinc-900">
+                <h3 className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-text-primary">
                   Antrean #{String(settledOrder.queue_number).padStart(3, "0")}
                 </h3>
-                <p className="mt-1 font-mono text-sm text-zinc-600">
+                <p className="mt-1 font-mono text-sm text-text-secondary">
                   {settledOrder.order_number}
                 </p>
               </div>
               {method === "CASH" ? (
-                <div className="mx-auto max-w-xs rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-                  <p className="text-xs font-medium text-zinc-500">Kembalian</p>
-                  <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-zinc-900">
+                <div className="mx-auto max-w-xs rounded-xl border border-border-subtle bg-canvas p-4">
+                  <p className="text-xs font-medium text-text-secondary">Kembalian</p>
+                  <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-text-primary">
                     {formatIDR(cashChange)}
                   </p>
                 </div>
@@ -420,21 +420,21 @@ export function POSPaymentModal({
               <button
                 type="button"
                 onClick={() => onSuccess({ order: settledOrder })}
-                className="min-h-12 w-full rounded-lg bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-800"
+                className="min-h-12 w-full rounded-lg bg-brand-primary px-5 text-sm font-semibold text-white hover:opacity-92"
               >
                 Transaksi Berikutnya
               </button>
             </div>
           ) : qrisOrder ? (
             <div className="space-y-4 text-center">
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              <div className="rounded-xl border border-border-subtle bg-canvas p-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
                   Scan QRIS Pelanggan
                 </p>
-                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-zinc-900">
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-text-primary">
                   {formatIDR(qrisOrder.payment?.amount_idr ?? amountToPay)}
                 </p>
-                <div className="mx-auto my-4 inline-flex rounded-xl border border-zinc-200 bg-white p-4">
+                <div className="mx-auto my-4 inline-flex rounded-xl border border-border-subtle bg-white p-4">
                   {qrisDataUrl ? (
                     <img
                       src={qrisDataUrl}
@@ -442,12 +442,12 @@ export function POSPaymentModal({
                       className="h-52 w-52"
                     />
                   ) : (
-                    <div className="flex h-52 w-52 items-center justify-center text-xs text-zinc-500">
+                    <div className="flex h-52 w-52 items-center justify-center text-xs text-text-secondary">
                       Membuat QRIS...
                     </div>
                   )}
                 </div>
-                <p className="font-mono text-xs text-zinc-600">
+                <p className="font-mono text-xs text-text-secondary">
                   {qrisOrder.order_number}
                 </p>
               </div>
@@ -463,7 +463,7 @@ export function POSPaymentModal({
                 <button
                   type="button"
                   onClick={() => onSuccess({ order: qrisOrder })}
-                  className="min-h-12 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
+                  className="min-h-12 rounded-lg border border-border-subtle bg-white px-4 text-sm font-semibold text-text-primary hover:bg-surface-tonal"
                 >
                   Tutup (Menunggu Bayar)
                 </button>
@@ -525,10 +525,10 @@ export function POSPaymentModal({
                       onClick={() => setMethod(item.id)}
                       className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-semibold transition ${
                         disabled
-                          ? "cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-400"
+                          ? "cursor-not-allowed border-border-subtle bg-canvas text-text-secondary/75"
                           : active
-                            ? "border-zinc-900 bg-zinc-900 text-white"
-                            : "border-zinc-200 bg-white text-zinc-800 hover:border-zinc-400"
+                            ? "border-brand-primary bg-brand-primary text-white"
+                            : "border-border-subtle bg-white text-text-primary hover:border-text-secondary/40"
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -539,7 +539,7 @@ export function POSPaymentModal({
               </div>
 
               {existingOrder ? (
-                <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas p-3.5">
                   {availableDPIDR > 0 ? (
                     <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-950">
                       <span className="flex items-center gap-2">
@@ -559,7 +559,7 @@ export function POSPaymentModal({
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[11px] font-bold text-zinc-600">
+                      <label className="block text-[11px] font-bold text-text-secondary">
                         Voucher Promo Akhir (Opsional)
                       </label>
                       <input
@@ -569,11 +569,11 @@ export function POSPaymentModal({
                           setFinalVoucherInput(e.target.value.toUpperCase())
                         }
                         placeholder="Mis. HEMAT10"
-                        className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 font-mono text-xs font-bold uppercase text-zinc-900"
+                        className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-3 font-mono text-xs font-bold uppercase text-text-primary"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-zinc-600">
+                      <label className="block text-[11px] font-bold text-text-secondary">
                         Diskon Manual Akhir (IDR)
                       </label>
                       <input
@@ -584,7 +584,7 @@ export function POSPaymentModal({
                           setFinalDiscountInput(e.target.value.replace(/\D/g, ""))
                         }
                         placeholder="0"
-                        className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 font-mono text-xs font-bold tabular-nums text-zinc-900"
+                        className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-3 font-mono text-xs font-bold tabular-nums text-text-primary"
                       />
                     </div>
                   </div>
@@ -592,7 +592,7 @@ export function POSPaymentModal({
                   {finalDiscountNeedsPin ? (
                     <div>
                       <label className="block text-[11px] font-bold text-red-700">
-                        Diskon &gt;20% â€” Masukkan PIN Manajer (6 Digit)
+                        Diskon &gt;20% — Masukkan PIN Manajer (6 Digit)
                       </label>
                       <input
                         type="password"
@@ -600,8 +600,8 @@ export function POSPaymentModal({
                         maxLength={12}
                         value={finalManagerPin}
                         onChange={(e) => setFinalManagerPin(e.target.value)}
-                        placeholder="â€¢â€¢â€¢â€¢â€¢â€¢"
-                        className="mt-1 min-h-10 w-full rounded-lg border border-red-300 bg-white px-3 font-mono text-sm font-bold text-zinc-900"
+                        placeholder="••••••"
+                        className="mt-1 min-h-10 w-full rounded-lg border border-red-300 bg-white px-3 font-mono text-sm font-bold text-text-primary"
                       />
                     </div>
                   ) : null}
@@ -610,7 +610,7 @@ export function POSPaymentModal({
                     <div>
                       <label
                         htmlFor="pay-amount-input"
-                        className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                        className="block text-xs font-semibold uppercase tracking-wider text-text-secondary"
                       >
                         Nominal Bayar (Sisa {formatIDR(estimatedNetDueIDR)})
                       </label>
@@ -625,7 +625,7 @@ export function POSPaymentModal({
                             setCashReceivedInput(e.target.value);
                           }
                         }}
-                        className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 bg-white px-3.5 font-mono text-lg font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                        className="mt-1.5 min-h-12 w-full rounded-lg border border-border-subtle bg-white px-3.5 font-mono text-lg font-bold tabular-nums text-text-primary focus:border-brand-primary focus:outline-none"
                       />
                     </div>
                   ) : (
@@ -641,7 +641,7 @@ export function POSPaymentModal({
                   <div>
                     <label
                       htmlFor="cash-received-input"
-                      className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                      className="block text-xs font-semibold uppercase tracking-wider text-text-secondary"
                     >
                       Uang Tunai Diterima (IDR)
                     </label>
@@ -651,7 +651,7 @@ export function POSPaymentModal({
                       inputMode="numeric"
                       value={cashReceivedInput}
                       onChange={(e) => setCashReceivedInput(e.target.value)}
-                      className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-xl font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                      className="mt-1.5 min-h-12 w-full rounded-lg border border-border-subtle px-3.5 font-mono text-xl font-bold tabular-nums text-text-primary focus:border-brand-primary focus:outline-none"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -660,14 +660,14 @@ export function POSPaymentModal({
                         key={nom}
                         type="button"
                         onClick={() => setCashReceivedInput(String(nom))}
-                        className="min-h-11 rounded-lg border border-zinc-300 bg-zinc-50 px-3 font-mono text-xs font-semibold tabular-nums text-zinc-900 hover:border-zinc-900"
+                        className="min-h-11 rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-xs font-semibold tabular-nums text-text-primary hover:border-brand-primary"
                       >
                         {idx === 0 ? `Uang Pas (${formatIDR(nom)})` : formatIDR(nom)}
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-                    <span className="text-sm font-medium text-zinc-600">
+                  <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-canvas px-4 py-3">
+                    <span className="text-sm font-medium text-text-secondary">
                       Kembalian
                     </span>
                     <span
@@ -687,7 +687,7 @@ export function POSPaymentModal({
                 <div>
                   <label
                     htmlFor="manual-ref-input"
-                    className="block text-xs font-semibold uppercase tracking-wider text-zinc-600"
+                    className="block text-xs font-semibold uppercase tracking-wider text-text-secondary"
                   >
                     Nomor Referensi / Approval Code (Opsional)
                   </label>
@@ -697,7 +697,7 @@ export function POSPaymentModal({
                     value={manualRef}
                     onChange={(e) => setManualRef(e.target.value)}
                     placeholder="Contoh: EDC-BCA-882910"
-                    className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    className="mt-1.5 min-h-12 w-full rounded-lg border border-border-subtle px-3.5 font-mono text-sm text-text-primary focus:border-brand-primary focus:outline-none"
                   />
                 </div>
               ) : null}
@@ -705,15 +705,15 @@ export function POSPaymentModal({
               <button
                 type="submit"
                 disabled={busy || cashInsufficient}
-                className="min-h-12 w-full rounded-lg bg-zinc-900 px-5 text-base font-semibold text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+                className="min-h-12 w-full rounded-lg bg-brand-primary px-5 text-base font-semibold text-white hover:opacity-92 disabled:cursor-not-allowed disabled:bg-border-subtle"
               >
                 {busy
                   ? "Memproses..."
                   : !isOnline
-                    ? `Simpan Tunai Offline â€¢ ${formatIDR(amountToPay)}`
+                    ? `Simpan Tunai Offline • ${formatIDR(amountToPay)}`
                     : method === "QRIS_DYNAMIC"
-                      ? `Buat QRIS Dinamis â€¢ ${formatIDR(amountToPay)}`
-                      : `Konfirmasi Bayar â€¢ ${formatIDR(amountToPay)}`}
+                      ? `Buat QRIS Dinamis • ${formatIDR(amountToPay)}`
+                      : `Konfirmasi Bayar • ${formatIDR(amountToPay)}`}
               </button>
             </form>
           )}

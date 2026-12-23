@@ -143,17 +143,17 @@ export function POSShiftModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border-subtle bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
               Manajemen Shift Kasir
             </p>
-            <h2 className="text-lg font-bold text-zinc-900">
+            <h2 className="text-lg font-bold text-text-primary">
               {closedReceipt
                 ? "Rekonsiliasi Penutupan Shift"
                 : activeShift
@@ -164,7 +164,7 @@ export function POSShiftModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-tonal"
             aria-label="Tutup"
           >
             <X className="h-5 w-5" />
@@ -186,32 +186,32 @@ export function POSShiftModal({
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Modal Awal</p>
-                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-zinc-900">
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Modal Awal</p>
+                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-text-primary">
                     {formatIDR(closedReceipt.opening_cash_idr)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Penjualan Tunai</p>
-                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-zinc-900">
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Penjualan Tunai</p>
+                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-text-primary">
                     {formatIDR(closedReceipt.cash_sales_idr)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Kas Diharapkan</p>
-                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-zinc-900">
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Kas Diharapkan</p>
+                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-text-primary">
                     {formatIDR(closedReceipt.expected_cash_idr)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Kas Fisik Aktual</p>
-                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-zinc-900">
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Kas Fisik Aktual</p>
+                  <p className="mt-1 font-mono text-base font-bold tabular-nums text-text-primary">
                     {formatIDR(closedReceipt.actual_cash_idr ?? 0)}
                   </p>
                 </div>
-                <div className="col-span-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Selisih (Variance)</p>
+                <div className="col-span-2 rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Selisih (Variance)</p>
                   <p
                     className={`mt-1 font-mono text-lg font-bold tabular-nums ${
                       (closedReceipt.variance_cash_idr ?? 0) === 0
@@ -227,7 +227,7 @@ export function POSShiftModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-12 w-full rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-800"
+                className="min-h-12 w-full rounded-lg bg-brand-primary px-4 text-sm font-semibold text-white hover:opacity-92"
               >
                 Selesai
               </button>
@@ -241,7 +241,7 @@ export function POSShiftModal({
               <div>
                 <label
                   htmlFor="opening-cash-input"
-                  className="block text-sm font-semibold text-zinc-900"
+                  className="block text-sm font-semibold text-text-primary"
                 >
                   Modal Awal Laci Kas (IDR)
                 </label>
@@ -251,7 +251,7 @@ export function POSShiftModal({
                   inputMode="numeric"
                   value={openingCash}
                   onChange={(e) => setOpeningCash(e.target.value)}
-                  className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 font-mono text-base font-semibold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  className="mt-1.5 min-h-12 w-full rounded-lg border border-border-subtle px-3.5 font-mono text-base font-semibold tabular-nums text-text-primary focus:border-brand-primary focus:outline-none"
                 />
                 <div className="mt-2 flex flex-wrap gap-2">
                   {[200000, 300000, 500000, 1000000].map((preset) => (
@@ -259,7 +259,7 @@ export function POSShiftModal({
                       key={preset}
                       type="button"
                       onClick={() => setOpeningCash(String(preset))}
-                      className="min-h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 font-mono text-xs font-semibold tabular-nums text-zinc-800 hover:border-zinc-400"
+                      className="min-h-10 rounded-lg border border-border-subtle bg-canvas px-3 font-mono text-xs font-semibold tabular-nums text-text-primary hover:border-text-secondary/40"
                     >
                       {formatIDR(preset)}
                     </button>
@@ -269,7 +269,7 @@ export function POSShiftModal({
               <div>
                 <label
                   htmlFor="open-shift-notes"
-                  className="block text-sm font-semibold text-zinc-900"
+                  className="block text-sm font-semibold text-text-primary"
                 >
                   Catatan Shift (Opsional)
                 </label>
@@ -278,14 +278,14 @@ export function POSShiftModal({
                   type="text"
                   value={openNotes}
                   onChange={(e) => setOpenNotes(e.target.value)}
-                  placeholder="Contoh: Shift Pagi â€” Laci 1"
-                  className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 px-3.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  placeholder="Contoh: Shift Pagi — Laci 1"
+                  className="mt-1.5 min-h-12 w-full rounded-lg border border-border-subtle px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busy}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand-primary px-4 text-sm font-semibold text-white hover:opacity-92 disabled:bg-zinc-400"
               >
                 <Unlock className="h-4 w-4" />
                 {busy ? "Membuka Shift..." : "Buka Shift Sekarang"}
@@ -295,35 +295,35 @@ export function POSShiftModal({
             <div className="space-y-6">
               {/* Live Cash Summary */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Modal Awal</p>
-                  <p className="mt-1 font-mono text-sm font-bold tabular-nums text-zinc-900">
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Modal Awal</p>
+                  <p className="mt-1 font-mono text-sm font-bold tabular-nums text-text-primary">
                     {formatIDR(activeShift.opening_cash_idr)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Tunai Masuk (Sales)</p>
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Tunai Masuk (Sales)</p>
                   <p className="mt-1 font-mono text-sm font-bold tabular-nums text-emerald-700">
                     +{formatIDR(activeShift.cash_sales_idr)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Kas Masuk</p>
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Kas Masuk</p>
                   <p className="mt-1 font-mono text-sm font-bold tabular-nums text-emerald-700">
                     +{formatIDR(activeShift.cash_in_idr)}
                   </p>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Kas Keluar</p>
+                <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                  <p className="text-xs text-text-secondary">Kas Keluar</p>
                   <p className="mt-1 font-mono text-sm font-bold tabular-nums text-red-700">
                     -{formatIDR(activeShift.cash_out_idr)}
                   </p>
                 </div>
-                <div className="col-span-2 rounded-lg border-2 border-zinc-900 bg-white p-3 sm:col-span-1">
-                  <p className="text-xs font-semibold text-zinc-600">
+                <div className="col-span-2 rounded-lg border-2 border-brand-primary bg-white p-3 sm:col-span-1">
+                  <p className="text-xs font-semibold text-text-secondary">
                     Expected Kas
                   </p>
-                  <p className="mt-1 font-mono text-sm font-extrabold tabular-nums text-zinc-900">
+                  <p className="mt-1 font-mono text-sm font-extrabold tabular-nums text-text-primary">
                     {formatIDR(activeShift.expected_cash_idr)}
                   </p>
                 </div>
@@ -332,9 +332,9 @@ export function POSShiftModal({
               {/* Cash In / Cash Out Form */}
               <form
                 onSubmit={handleAddMovement}
-                className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4"
+                className="space-y-3 rounded-xl border border-border-subtle bg-canvas p-4"
               >
-                <h3 className="text-sm font-bold text-zinc-900">
+                <h3 className="text-sm font-bold text-text-primary">
                   Catat Kas Masuk / Kas Keluar
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
@@ -344,7 +344,7 @@ export function POSShiftModal({
                     className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold ${
                       mvType === "CASH_IN"
                         ? "border-emerald-700 bg-emerald-700 text-white"
-                        : "border-zinc-300 bg-white text-zinc-800"
+                        : "border-border-subtle bg-white text-text-primary"
                     }`}
                   >
                     <ArrowDownLeft className="h-4 w-4" /> Kas Masuk
@@ -355,7 +355,7 @@ export function POSShiftModal({
                     className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold ${
                       mvType === "CASH_OUT"
                         ? "border-amber-700 bg-amber-700 text-white"
-                        : "border-zinc-300 bg-white text-zinc-800"
+                        : "border-border-subtle bg-white text-text-primary"
                     }`}
                   >
                     <ArrowUpRight className="h-4 w-4" /> Kas Keluar
@@ -368,20 +368,20 @@ export function POSShiftModal({
                     value={mvAmount}
                     onChange={(e) => setMvAmount(e.target.value)}
                     placeholder="Nominal (contoh: 50000)"
-                    className="min-h-12 rounded-lg border border-zinc-300 bg-white px-3.5 font-mono text-sm font-semibold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    className="min-h-12 rounded-lg border border-border-subtle bg-white px-3.5 font-mono text-sm font-semibold tabular-nums text-text-primary focus:border-brand-primary focus:outline-none"
                   />
                   <input
                     type="text"
                     value={mvReason}
                     onChange={(e) => setMvReason(e.target.value)}
                     placeholder="Alasan (contoh: Beli es batu / Tambah receh)"
-                    className="min-h-12 rounded-lg border border-zinc-300 bg-white px-3.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    className="min-h-12 rounded-lg border border-border-subtle bg-white px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-11 rounded-lg border border-zinc-900 bg-white px-4 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 disabled:opacity-50"
+                  className="min-h-11 rounded-lg border border-brand-primary bg-white px-4 text-sm font-semibold text-text-primary hover:bg-surface-tonal disabled:opacity-50"
                 >
                   Simpan Mutasi Kas
                 </button>
@@ -389,10 +389,10 @@ export function POSShiftModal({
 
               {activeShift.movements.length > 0 ? (
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
                     Riwayat Mutasi Shift Ini
                   </h4>
-                  <div className="divide-y divide-zinc-200 rounded-lg border border-zinc-200">
+                  <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
                     {activeShift.movements.map((mv) => (
                       <div
                         key={mv.id}
@@ -410,9 +410,9 @@ export function POSShiftModal({
                               ? "MASUK"
                               : "KELUAR"}
                           </span>
-                          <span className="text-zinc-800">{mv.reason}</span>
+                          <span className="text-text-primary">{mv.reason}</span>
                         </div>
-                        <span className="font-mono font-semibold tabular-nums text-zinc-900">
+                        <span className="font-mono font-semibold tabular-nums text-text-primary">
                           {mv.movement_type === "CASH_IN" ? "+" : "-"}
                           {formatIDR(mv.amount_idr)}
                         </span>
@@ -427,14 +427,14 @@ export function POSShiftModal({
                 onSubmit={handleCloseShift}
                 className="space-y-3 rounded-xl border border-red-200 bg-red-50/40 p-4"
               >
-                <h3 className="text-sm font-bold text-zinc-900">
+                <h3 className="text-sm font-bold text-text-primary">
                   Tutup Shift & Rekonsiliasi Kas Fisik
                 </h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor="actual-cash-input"
-                      className="block text-xs font-semibold text-zinc-700"
+                      className="block text-xs font-semibold text-text-secondary"
                     >
                       Hitung Uang Fisik di Laci (IDR)
                     </label>
@@ -444,11 +444,11 @@ export function POSShiftModal({
                       inputMode="numeric"
                       value={actualCash}
                       onChange={(e) => setActualCash(e.target.value)}
-                      className="mt-1 min-h-12 w-full rounded-lg border border-zinc-300 bg-white px-3.5 font-mono text-base font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                      className="mt-1 min-h-12 w-full rounded-lg border border-border-subtle bg-white px-3.5 font-mono text-base font-bold tabular-nums text-text-primary focus:border-brand-primary focus:outline-none"
                     />
                   </div>
-                  <div className="rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5">
-                    <p className="text-xs text-zinc-500">Estimasi Selisih</p>
+                  <div className="rounded-lg border border-border-subtle bg-white px-3.5 py-2.5">
+                    <p className="text-xs text-text-secondary">Estimasi Selisih</p>
                     <p
                       className={`mt-1 font-mono text-base font-bold tabular-nums ${
                         liveVariance === 0
@@ -466,7 +466,7 @@ export function POSShiftModal({
                   value={closeNotes}
                   onChange={(e) => setCloseNotes(e.target.value)}
                   placeholder="Catatan serah terima shift (opsional)"
-                  className="min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
                 />
                 <button
                   type="submit"

@@ -154,21 +154,21 @@ export function AdminStaffTab({
       {/* Add Staff Form */}
       <form
         onSubmit={(e) => void handleCreateStaff(e)}
-        className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
+        className="space-y-4 rounded-xl border border-border-subtle bg-white p-5"
       >
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <UserPlus className="h-4 w-4 text-orange-600" />
             <span>Tambah Akun Staf Outlet</span>
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-text-secondary">
             Atur kasir, koki KDS, atau manajer beserta PIN Void 6 digit secara mandiri.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Nama Lengkap
             </label>
             <input
@@ -178,24 +178,24 @@ export function AdminStaffTab({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Contoh: Dita Kasir"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
             />
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-zinc-700">Email Login</label>
+            <label className="block text-xs font-bold text-text-secondary">Email Login</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="dita@outlet.id"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Password (min 8)
             </label>
             <input
@@ -205,16 +205,16 @@ export function AdminStaffTab({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="********"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">Peran (Role)</label>
+            <label className="block text-xs font-bold text-text-secondary">Peran (Role)</label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as StaffRoleOption)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-bold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-bold text-text-primary"
             >
               <option value="cashier">Kasir (POS)</option>
               <option value="waiter">Pramusaji / Runner (/waiter)</option>
@@ -231,13 +231,13 @@ export function AdminStaffTab({
 
           {role === "vendor" ? (
             <div className="lg:col-span-2">
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Booth Tenant Food Court
               </label>
               <select
                 value={vendorId}
                 onChange={(e) => setVendorId(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
               >
                 <option value="">-- Pilih Booth --</option>
                 {vendors.map((v) => (
@@ -251,13 +251,13 @@ export function AdminStaffTab({
 
           {role === "kitchen" ? (
             <div className="lg:col-span-2">
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Stasiun Dapur KDS
               </label>
               <select
                 value={stationId}
                 onChange={(e) => setStationId(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
               >
                 <option value="">-- Semua Stasiun --</option>
                 {stations.map((st) => (
@@ -271,7 +271,7 @@ export function AdminStaffTab({
 
           {role === "manager" || role === "owner" ? (
             <div className="lg:col-span-2">
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Manager Void PIN (6 digit angka)
               </label>
               <input
@@ -281,7 +281,7 @@ export function AdminStaffTab({
                 value={managerPin}
                 onChange={(e) => setManagerPin(e.target.value.replace(/\D/g, ""))}
                 placeholder="123456"
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tracking-widest text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tracking-widest text-text-primary"
               />
             </div>
           ) : null}
@@ -290,7 +290,7 @@ export function AdminStaffTab({
             <button
               type="submit"
               disabled={creating}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
             >
               <Plus className="h-4 w-4" />
               <span>{creating ? "Menyimpan..." : "Buat Akun Staf"}</span>
@@ -300,13 +300,13 @@ export function AdminStaffTab({
       </form>
 
       {/* Staff Directory */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+      <div className="rounded-xl border border-border-subtle bg-white p-5">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
           <Users className="h-4 w-4" />
           <span>Daftar Akun Staf Outlet ({staff.length})</span>
         </h3>
 
-        <div className="mt-3 divide-y divide-zinc-100">
+        <div className="mt-3 divide-y divide-border-subtle/70">
           {staff.map((m) => {
             const isEditing = editingId === m.id;
             const lockedForManager = actorRole === "manager" && m.role === "owner";
@@ -317,10 +317,10 @@ export function AdminStaffTab({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-zinc-900">
+                        <span className="text-sm font-bold text-text-primary">
                           {m.full_name}
                         </span>
-                        <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-white">
+                        <span className="rounded bg-brand-primary px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-white">
                           {m.role}
                         </span>
                         <span
@@ -338,13 +338,13 @@ export function AdminStaffTab({
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-0.5 text-xs text-zinc-500">
+                      <p className="mt-0.5 text-xs text-text-secondary">
                         {m.email}
                         {m.assigned_station_id && stationNameById.get(m.assigned_station_id)
-                          ? ` â€¢ Stasiun: ${stationNameById.get(m.assigned_station_id)}`
+                          ? ` • Stasiun: ${stationNameById.get(m.assigned_station_id)}`
                           : ""}
                         {m.vendor_id && vendorNameById.get(m.vendor_id)
-                          ? ` â€¢ Booth: ${vendorNameById.get(m.vendor_id)}`
+                          ? ` • Booth: ${vendorNameById.get(m.vendor_id)}`
                           : ""}
                       </p>
                     </div>
@@ -353,7 +353,7 @@ export function AdminStaffTab({
                       <button
                         type="button"
                         onClick={() => startEdit(m)}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 text-xs font-bold text-zinc-800 hover:bg-zinc-100"
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-3.5 text-xs font-bold text-text-primary hover:bg-surface-tonal"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                         <span>Edit / Reset PIN</span>
@@ -361,28 +361,28 @@ export function AdminStaffTab({
                     ) : null}
                   </div>
                 ) : (
-                  <div className="space-y-3 rounded-xl border border-zinc-300 bg-zinc-50 p-4">
+                  <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas p-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Nama Lengkap
                         </label>
                         <input
                           type="text"
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">Peran</label>
+                        <label className="block text-xs font-bold text-text-secondary">Peran</label>
                         <select
                           value={editRole}
                           onChange={(e) =>
                             setEditRole(e.target.value as StaffRoleOption)
                           }
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
                         >
                           <option value="cashier">Kasir</option>
                           <option value="waiter">Pramusaji (/waiter)</option>
@@ -398,7 +398,7 @@ export function AdminStaffTab({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Password Baru (Opsional)
                         </label>
                         <input
@@ -406,12 +406,12 @@ export function AdminStaffTab({
                           value={editPassword}
                           onChange={(e) => setEditPassword(e.target.value)}
                           placeholder="Kosongkan jika tetap"
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs text-text-primary"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Reset PIN Void 6 Digit
                         </label>
                         <input
@@ -423,12 +423,12 @@ export function AdminStaffTab({
                             setEditPin(e.target.value.replace(/\D/g, ""))
                           }
                           placeholder="Kosongkan jika tetap"
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 font-mono text-xs font-bold tracking-widest text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 font-mono text-xs font-bold tracking-widest text-text-primary"
                         />
                       </div>
 
                       <div className="flex items-end">
-                        <label className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-800">
+                        <label className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-border-subtle bg-white px-3 text-xs font-bold text-text-primary">
                           <input
                             type="checkbox"
                             disabled={actorUserId === m.id}
@@ -443,13 +443,13 @@ export function AdminStaffTab({
 
                     {editRole === "kitchen" ? (
                       <div className="max-w-xs">
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Stasiun Dapur
                         </label>
                         <select
                           value={editStationId}
                           onChange={(e) => setEditStationId(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
                         >
                           <option value="">-- Semua Stasiun --</option>
                           {stations.map((st) => (
@@ -463,13 +463,13 @@ export function AdminStaffTab({
 
                     {editRole === "vendor" ? (
                       <div className="max-w-xs">
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Booth Tenant Food Court
                         </label>
                         <select
                           value={editVendorId}
                           onChange={(e) => setEditVendorId(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
                         >
                           <option value="">-- Pilih Booth --</option>
                           {vendors.map((v) => (
@@ -485,7 +485,7 @@ export function AdminStaffTab({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="min-h-10 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700"
+                        className="min-h-10 rounded-lg border border-border-subtle bg-white px-4 text-xs font-bold text-text-secondary"
                       >
                         Batal
                       </button>
@@ -493,7 +493,7 @@ export function AdminStaffTab({
                         type="button"
                         disabled={savingEdit}
                         onClick={() => void handleSaveEdit(m.id)}
-                        className="min-h-10 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+                        className="min-h-10 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
                       >
                         {savingEdit ? "Menyimpan..." : "Simpan Perubahan"}
                       </button>

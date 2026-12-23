@@ -120,27 +120,27 @@ export function AdminFoodcourtTab({
 
       {/* Summary KPI */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-zinc-200 bg-white p-4">
-          <p className="text-xs font-semibold text-zinc-500">
+        <div className="rounded-xl border border-border-subtle bg-white p-4">
+          <p className="text-xs font-semibold text-text-secondary">
             Total Penjualan Bruto Tenant
           </p>
-          <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900">
+          <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-text-primary">
             {formatIDR(ledger?.total_gross_idr ?? 0)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4">
-          <p className="text-xs font-semibold text-zinc-500">
+        <div className="rounded-xl border border-border-subtle bg-white p-4">
+          <p className="text-xs font-semibold text-text-secondary">
             Komisi Pengelola Food Court
           </p>
           <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-emerald-700">
             {formatIDR(ledger?.total_commission_idr ?? 0)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4">
-          <p className="text-xs font-semibold text-zinc-500">
+        <div className="rounded-xl border border-border-subtle bg-white p-4">
+          <p className="text-xs font-semibold text-text-secondary">
             Total Hak Net Tenant
           </p>
-          <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-zinc-900">
+          <p className="mt-1.5 font-mono text-xl font-extrabold tabular-nums text-text-primary">
             {formatIDR(ledger?.total_net_vendor_idr ?? 0)}
           </p>
         </div>
@@ -157,10 +157,10 @@ export function AdminFoodcourtTab({
       {/* Add Vendor Form */}
       <form
         onSubmit={(e) => void handleCreateVendor(e)}
-        className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-border-subtle bg-white p-4"
       >
         <div className="min-w-[220px] flex-1">
-          <label className="block text-xs font-bold text-zinc-700">
+          <label className="block text-xs font-bold text-text-secondary">
             Nama Tenant / Booth Baru
           </label>
           <input
@@ -170,11 +170,11 @@ export function AdminFoodcourtTab({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Contoh: Soto Betawi H. Mamat"
-            className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+            className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
           />
         </div>
         <div className="w-36">
-          <label className="block text-xs font-bold text-zinc-700">
+          <label className="block text-xs font-bold text-text-secondary">
             Komisi Pengelola (%)
           </label>
           <input
@@ -184,13 +184,13 @@ export function AdminFoodcourtTab({
             max="100"
             value={commissionPct}
             onChange={(e) => setCommissionPct(e.target.value)}
-            className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900 focus:border-zinc-900 focus:outline-none"
+            className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary focus:border-brand-primary focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={creating}
-          className="flex min-h-11 items-center gap-1.5 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+          className="flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
         >
           <Plus className="h-4 w-4" />
           {creating ? "Menyimpan..." : "Tambah Tenant"}
@@ -198,9 +198,9 @@ export function AdminFoodcourtTab({
       </form>
 
       {/* Per-Vendor Revenue Sharing Summary & Settlement */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="rounded-xl border border-border-subtle bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <Store className="h-4 w-4" />
             Rekap Bagi Hasil &amp; Pencairan per Tenant ({vendors.length} Tenant)
           </h3>
@@ -208,7 +208,7 @@ export function AdminFoodcourtTab({
             <button
               type="button"
               onClick={handleExportLedgerCSV}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export CSV Ledger</span>
@@ -217,14 +217,14 @@ export function AdminFoodcourtTab({
         </div>
 
         {!ledger || ledger.vendors.length === 0 ? (
-          <p className="mt-4 text-xs text-zinc-500">
+          <p className="mt-4 text-xs text-text-secondary">
             Outlet ini belum memiliki tenant Food Court. Tambahkan tenant di atas atau masuk menggunakan akun outlet Food Court (`owner-fc@kedainusantara.id`).
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-zinc-200 text-xs font-bold uppercase tracking-wider text-zinc-500">
+                <tr className="border-b border-border-subtle text-xs font-bold uppercase tracking-wider text-text-secondary">
                   <th className="py-2.5 pr-3">Tenant</th>
                   <th className="py-2.5 pr-3 text-right">Komisi</th>
                   <th className="py-2.5 pr-3 text-right">Bruto</th>
@@ -234,19 +234,19 @@ export function AdminFoodcourtTab({
                   <th className="py-2.5 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-border-subtle/70">
                 {ledger.vendors.map((v) => (
                   <tr key={v.vendor_id}>
                     <td className="py-3 pr-3">
-                      <p className="font-bold text-zinc-900">{v.vendor_name}</p>
-                      <p className="font-mono text-xs text-zinc-500">
+                      <p className="font-bold text-text-primary">{v.vendor_name}</p>
+                      <p className="font-mono text-xs text-text-secondary">
                         /{v.vendor_slug} &middot; {v.tx_count} trx
                       </p>
                     </td>
-                    <td className="py-3 pr-3 text-right font-mono text-xs font-bold tabular-nums text-zinc-700">
+                    <td className="py-3 pr-3 text-right font-mono text-xs font-bold tabular-nums text-text-secondary">
                       {(v.commission_bps / 100).toFixed(2)}%
                     </td>
-                    <td className="py-3 pr-3 text-right font-mono font-semibold tabular-nums text-zinc-900">
+                    <td className="py-3 pr-3 text-right font-mono font-semibold tabular-nums text-text-primary">
                       {formatIDR(v.total_gross_idr)}
                     </td>
                     <td className="py-3 pr-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
@@ -255,7 +255,7 @@ export function AdminFoodcourtTab({
                     <td className="py-3 pr-3 text-right font-mono font-bold tabular-nums text-amber-900">
                       {formatIDR(v.unsettled_net_idr)}
                     </td>
-                    <td className="py-3 pr-3 text-right font-mono font-semibold tabular-nums text-zinc-600">
+                    <td className="py-3 pr-3 text-right font-mono font-semibold tabular-nums text-text-secondary">
                       {formatIDR(v.settled_net_idr)}
                     </td>
                     <td className="py-3 text-right">
@@ -288,14 +288,14 @@ export function AdminFoodcourtTab({
 
       {/* Itemized Ledger Entries */}
       {ledger && ledger.entries.length > 0 ? (
-        <div className="rounded-xl border border-zinc-200 bg-white p-5">
-          <h3 className="text-sm font-bold text-zinc-900">
+        <div className="rounded-xl border border-border-subtle bg-white p-5">
+          <h3 className="text-sm font-bold text-text-primary">
             Rincian Ledger Bagi Hasil Terbaru
           </h3>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-200 font-bold uppercase tracking-wider text-zinc-500">
+                <tr className="border-b border-border-subtle font-bold uppercase tracking-wider text-text-secondary">
                   <th className="py-2 pr-3">Order</th>
                   <th className="py-2 pr-3">Tenant</th>
                   <th className="py-2 pr-3 text-right">Bruto</th>
@@ -304,13 +304,13 @@ export function AdminFoodcourtTab({
                   <th className="py-2 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-border-subtle/70">
                 {ledger.entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-zinc-800">
+                    <td className="py-2.5 pr-3 font-mono font-semibold text-text-primary">
                       {entry.order_number}
                     </td>
-                    <td className="py-2.5 pr-3 font-semibold text-zinc-900">
+                    <td className="py-2.5 pr-3 font-semibold text-text-primary">
                       {entry.vendor_name}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
@@ -319,7 +319,7 @@ export function AdminFoodcourtTab({
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-emerald-700">
                       {formatIDR(entry.commission_idr)}
                     </td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-bold tabular-nums text-zinc-900">
+                    <td className="py-2.5 pr-3 text-right font-mono font-bold tabular-nums text-text-primary">
                       {formatIDR(entry.net_vendor_idr)}
                     </td>
                     <td className="py-2.5 text-right">

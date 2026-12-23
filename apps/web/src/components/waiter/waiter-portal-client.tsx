@@ -54,7 +54,10 @@ import {
   createResilientWebSocket,
   type WSConnectionState,
 } from "@/lib/ws-client";
-import { AndroidBottomNav } from "@/components/ui/android-nav-bar";
+import {
+  AdaptiveStaffShell,
+  type AdaptiveNavItem,
+} from "@/components/ui/adaptive-staff-shell";
 import { useAuthStore } from "@/stores/auth-store";
 import { WaiterCheckerTab } from "./waiter-checker-tab";
 import { WaiterOrderTab } from "./waiter-order-tab";
@@ -571,116 +574,153 @@ export function WaiterPortalClient() {
     window.setTimeout(() => setCopiedId(null), 2000);
   }
 
+  const waiterNavItems: AdaptiveNavItem[] = useMemo(
+    () => [
+      {
+        id: "TABLES",
+        label: "Denah Saung",
+        shortLabel: "Saung",
+        Icon: Users,
+        badgeCount: cleaningTables.length > 0 ? cleaningTables.length : undefined,
+        badgeTone: "accent",
+      },
+      {
+        id: "CHECKER",
+        label: "Checker Antar",
+        shortLabel: "Checker",
+        Icon: ClipboardCheck,
+        badgeCount: unservedOrdersCount > 0 ? unservedOrdersCount : undefined,
+        badgeTone: "accent",
+      },
+      {
+        id: "ORDER",
+        label: "Captain Order",
+        shortLabel: "Order",
+        Icon: Utensils,
+      },
+      {
+        id: "CALLS_86",
+        label: "Bel & Stok 86",
+        shortLabel: "Bel & 86",
+        Icon: BellRing,
+        badgeCount: tableCalls.length > 0 ? tableCalls.length : undefined,
+        badgeTone: "danger",
+      },
+    ],
+    [cleaningTables.length, tableCalls.length, unservedOrdersCount]
+  );
+
   if (!hydrated || loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-slate-50 p-6 text-sm font-medium text-zinc-600">
-        Memuat Portal Pramusaji Saung...
+      <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+        <div className="m3-card rounded-[24px] px-6 py-5 text-sm font-bold text-text-primary">
+          Memuat Portal Pramusaji Saung...
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="android-app-backdrop text-text-primary">
-      <div className="android-app-shell animate-page-enter pb-28">
-        {/* Native Material 3 Top App Bar */}
-        <header className="sticky top-0 z-30 border-b border-border-subtle/80 bg-surface/96 backdrop-blur-md">
-          <div className="flex h-14 items-center justify-between gap-2 px-3.5">
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-extrabold text-text-primary">
-                {bootstrap?.outlet.name ?? "Portal Pramusaji"}
-              </h1>
-              <p className="truncate text-[11px] font-medium text-text-secondary">
-                {user?.full_name} ({user?.role})
-              </p>
-            </div>
+    <AdaptiveStaffShell
+      brandTitle={bootstrap?.outlet.name ?? "Portal Pramusaji"}
+      brandSubtitle={`${user?.full_name ?? "Pramusaji"} (${user?.role ?? "waiter"})`}
+      brandBadge="WAITER"
+      brandIcon={<Utensils className="h-5 w-5" />}
+      navItems={waiterNavItems}
+      activeNavId={activeTab}
+      onSelectNav={(id) => setActiveTab(id as WaiterTab)}
+      mobileNavMode="bottom-bar"
+      topBarActions={
+        <>
+          <span
+            className={`inline-flex h-9 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+              wsState === "connected"
+                ? "border-emerald-200 bg-emerald-50 text-status-success"
+                : "border-amber-300 bg-amber-50 text-status-warning"
+            }`}
+          >
+            {wsState === "connected" ? (
+              <Wifi className="h-3.5 w-3.5" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {wsState === "connected" ? "Live" : "Sync"}
+            </span>
+          </span>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span
-                className={`inline-flex h-9 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
-                  wsState === "connected"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-amber-300 bg-amber-50 text-amber-900"
-                }`}
-              >
-                {wsState === "connected" ? (
-                  <Wifi className="h-3.5 w-3.5" />
-                ) : (
-                  <WifiOff className="h-3.5 w-3.5" />
-                )}
-                <span>{wsState === "connected" ? "Live" : "Sync"}</span>
-              </span>
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((prev) => !prev)}
+            aria-label="Toggle bunyi notifikasi"
+            className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-surface-tonal text-text-primary"
+          >
+            {soundEnabled ? (
+              <Bell className="h-4 w-4 text-status-success" />
+            ) : (
+              <BellOff className="h-4 w-4 text-text-secondary" />
+            )}
+          </button>
 
-              <button
-                type="button"
-                onClick={() => setSoundEnabled((prev) => !prev)}
-                aria-label="Toggle bunyi notifikasi"
-                className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-text-primary"
-              >
-                {soundEnabled ? (
-                  <Bell className="h-4 w-4 text-emerald-600" />
-                ) : (
-                  <BellOff className="h-4 w-4 text-text-secondary" />
-                )}
-              </button>
-
-              {user && user.role !== "waiter" ? (
-                <Link
-                  to="/pos"
-                  className="m3-press inline-flex h-9 items-center rounded-full bg-canvas px-3 text-[11px] font-bold text-text-primary"
-                >
-                  POS
-                </Link>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => void refreshLive()}
-                aria-label="Segarkan data"
-                className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-canvas text-text-primary"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
-                }}
-                aria-label="Keluar"
-                className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-red-50 text-status-danger"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </header>
-
-      {/* Always-Visible High-Contrast Bel Panggilan Saung Alert Strip */}
-      {tableCalls.length > 0 ? (
-        <div className="border-b border-orange-300 bg-orange-50 px-4 py-2.5">
-          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-orange-600 px-2.5 py-1 text-[11px] font-extrabold text-white">
-                <BellRing className="h-3.5 w-3.5" />
-                <span>{tableCalls.length} Panggilan Aktif</span>
-              </span>
-              <span className="text-xs font-bold text-orange-950">
-                {tableCalls[0]?.table_label}:{" "}
-                {tableCalls[0] ? callTypeLabel(tableCalls[0].call_type) : ""}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab("CALLS_86")}
-              className="rounded-lg bg-orange-600 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-orange-700"
+          {user && user.role !== "waiter" ? (
+            <Link
+              to="/pos"
+              className="m3-press inline-flex h-9 items-center rounded-full border border-border-subtle bg-surface px-3 text-[11px] font-bold text-text-primary hover:bg-surface-tonal"
             >
-              Tangani
-            </button>
-          </div>
-        </div>
-      ) : null}
+              POS
+            </Link>
+          ) : null}
 
-      <main className="mx-auto max-w-3xl space-y-4 px-4 py-4">
+          <button
+            type="button"
+            onClick={() => void refreshLive()}
+            aria-label="Segarkan data"
+            className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-surface-tonal text-text-primary"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              void logoutAndRevoke().then(() =>
+                navigate("/login", { replace: true })
+              );
+            }}
+            aria-label="Keluar"
+            className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-red-50 text-status-danger"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </>
+      }
+      alertBanner={
+        tableCalls.length > 0 ? (
+          <div className="border-b border-orange-300 bg-orange-50 px-4 py-2.5">
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-accent px-2.5 py-1 text-[11px] font-extrabold text-white">
+                  <BellRing className="h-3.5 w-3.5" />
+                  <span>{tableCalls.length} Panggilan Aktif</span>
+                </span>
+                <span className="text-xs font-bold text-orange-950">
+                  {tableCalls[0]?.table_label}:{" "}
+                  {tableCalls[0] ? callTypeLabel(tableCalls[0].call_type) : ""}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("CALLS_86")}
+                className="m3-press rounded-full bg-brand-accent px-3.5 py-1.5 text-[11px] font-extrabold text-white"
+              >
+                Tangani
+              </button>
+            </div>
+          </div>
+        ) : null
+      }
+    >
+      <div className="space-y-4">
         {toastMsg ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-900">
             {toastMsg}
@@ -702,19 +742,19 @@ export function WaiterPortalClient() {
                 <p className="font-mono text-xl font-extrabold text-emerald-700">
                   {availableTables.length}
                 </p>
-                <p className="text-[11px] font-bold text-zinc-600">Tersedia</p>
+                <p className="text-[11px] font-bold text-text-secondary">Tersedia</p>
               </div>
               <div className="rounded-2xl border border-amber-300 bg-white p-3 text-center">
                 <p className="font-mono text-xl font-extrabold text-amber-800">
                   {occupiedTables.length}
                 </p>
-                <p className="text-[11px] font-bold text-zinc-600">Terisi</p>
+                <p className="text-[11px] font-bold text-text-secondary">Terisi</p>
               </div>
               <div className="rounded-2xl border border-sky-300 bg-white p-3 text-center">
                 <p className="font-mono text-xl font-extrabold text-sky-800">
                   {cleaningTables.length}
                 </p>
-                <p className="text-[11px] font-bold text-zinc-600">
+                <p className="text-[11px] font-bold text-text-secondary">
                   Perlu Bersih
                 </p>
               </div>
@@ -728,8 +768,8 @@ export function WaiterPortalClient() {
                   onClick={() => setSelectedArea("ALL")}
                   className={`min-h-9 shrink-0 rounded-full px-3.5 text-xs font-bold ${
                     selectedArea === "ALL"
-                      ? "bg-zinc-900 text-white"
-                      : "border border-zinc-200 bg-white text-zinc-700"
+                      ? "bg-brand-primary text-white"
+                      : "border border-border-subtle bg-white text-text-secondary"
                   }`}
                 >
                   Semua Zona ({tables.length})
@@ -741,8 +781,8 @@ export function WaiterPortalClient() {
                     onClick={() => setSelectedArea(area)}
                     className={`min-h-9 shrink-0 rounded-full px-3.5 text-xs font-bold ${
                       selectedArea === area
-                        ? "bg-zinc-900 text-white"
-                        : "border border-zinc-200 bg-white text-zinc-700"
+                        ? "bg-brand-primary text-white"
+                        : "border border-border-subtle bg-white text-text-secondary"
                     }`}
                   >
                     {area}
@@ -751,8 +791,8 @@ export function WaiterPortalClient() {
               </div>
             ) : null}
 
-            {/* Saung Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Saung Cards: 1-col Phone -> 2-col Tablet -> 3-col Desktop -> 4-col Wide */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {filteredTables.map((tv) => {
                 const isOccupied = tv.status === "OCCUPIED" && tv.active_session;
                 const needsClean = tv.status === "NEEDS_CLEANING";
@@ -767,14 +807,14 @@ export function WaiterPortalClient() {
                         ? "border-sky-300 bg-sky-50/40"
                         : isOccupied
                           ? "border-amber-300 bg-white"
-                          : "border-zinc-200 bg-white"
+                          : "border-border-subtle bg-white"
                     }`}
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-zinc-500">
+                            <span className="font-mono text-xs font-bold text-text-secondary">
                               {tv.table.code}
                             </span>
                             {tv.open_calls_count > 0 ? (
@@ -784,10 +824,10 @@ export function WaiterPortalClient() {
                               </span>
                             ) : null}
                           </div>
-                          <h3 className="text-base font-extrabold text-zinc-900">
+                          <h3 className="text-base font-extrabold text-text-primary">
                             {tv.table.label}
                           </h3>
-                          <p className="text-xs text-zinc-500">
+                          <p className="text-xs text-text-secondary">
                             {tv.table.area} • Kapasitas {tv.table.capacity} org
                           </p>
                         </div>
@@ -810,14 +850,14 @@ export function WaiterPortalClient() {
                       </div>
 
                       {tv.active_session ? (
-                        <div className="mt-3 space-y-1.5 rounded-xl bg-zinc-50 p-3 text-xs">
+                        <div className="mt-3 space-y-1.5 rounded-xl bg-canvas p-3 text-xs">
                           <div className="flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1 text-zinc-600">
+                            <span className="inline-flex items-center gap-1 text-text-secondary">
                               <Users className="h-3.5 w-3.5" />
                               {tv.active_session.guest_count} tamu •{" "}
                               {formatSeatedDuration(tv.active_session.opened_at)}
                             </span>
-                            <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                            <span className="rounded bg-brand-primary px-2 py-0.5 font-mono text-[11px] font-bold text-white">
                               PIN {tv.active_session.pin_code}
                             </span>
                           </div>
@@ -834,11 +874,11 @@ export function WaiterPortalClient() {
                               {tv.active_session.guest_notes}
                             </p>
                           ) : null}
-                          <div className="flex items-center justify-between border-t border-zinc-200 pt-1.5">
-                            <span className="text-zinc-500">
+                          <div className="flex items-center justify-between border-t border-border-subtle pt-1.5">
+                            <span className="text-text-secondary">
                               Tagihan ({unpaidOrders.length} bill)
                             </span>
-                            <span className="font-mono text-sm font-extrabold tabular-nums text-zinc-900">
+                            <span className="font-mono text-sm font-extrabold tabular-nums text-text-primary">
                               {formatIDR(tv.total_due_idr)}
                             </span>
                           </div>
@@ -868,7 +908,7 @@ export function WaiterPortalClient() {
                             setOpenDP("");
                             setOpenNotes("");
                           }}
-                          className="min-h-11 w-full rounded-xl bg-zinc-900 px-3 text-xs font-extrabold text-white hover:bg-zinc-800"
+                          className="min-h-11 w-full rounded-xl bg-brand-primary px-3 text-xs font-extrabold text-white hover:opacity-92"
                         >
                           Buka Sesi Saung
                         </button>
@@ -890,7 +930,7 @@ export function WaiterPortalClient() {
                               type="button"
                               onClick={() => handleCopyQR(tv)}
                               title="Salin Link QR Sesi"
-                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-text-secondary"
                             >
                               {copiedId === tv.table.id ? (
                                 <Check className="h-4 w-4 text-emerald-600" />
@@ -906,7 +946,7 @@ export function WaiterPortalClient() {
                                 setMoveTargetId(availableTables[0]?.table.id ?? "");
                               }}
                               title="Pindah Saung"
-                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 disabled:opacity-40"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-text-secondary disabled:opacity-40"
                             >
                               <ArrowRightLeft className="h-4 w-4" />
                             </button>
@@ -922,7 +962,7 @@ export function WaiterPortalClient() {
                                 );
                                 setEditNotes(tv.active_session?.guest_notes ?? "");
                               }}
-                              className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50"
+                              className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-white px-2.5 text-xs font-bold text-text-primary hover:bg-canvas"
                             >
                               <Wallet className="h-3.5 w-3.5" />
                               <span>{tv.unapplied_dp_idr > 0 ? "Edit DP" : "+ DP"}</span>
@@ -941,7 +981,7 @@ export function WaiterPortalClient() {
                                     tv.table.label
                                   )
                                 }
-                                className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50"
+                                className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-white px-2.5 text-xs font-bold text-text-primary hover:bg-canvas"
                               >
                                 <FileText className="h-3.5 w-3.5" />
                                 <span>Nota Sementara</span>
@@ -1000,14 +1040,14 @@ export function WaiterPortalClient() {
             {/* Active Service Calls */}
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-zinc-900">
+                <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-text-primary">
                   <BellRing className="h-4 w-4 text-orange-600" />
                   <span>Panggilan Saung Aktif ({tableCalls.length})</span>
                 </h2>
               </div>
 
               {tableCalls.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center text-xs text-zinc-500">
+                <div className="rounded-2xl border border-dashed border-border-subtle bg-white p-6 text-center text-xs text-text-secondary">
                   Tidak ada panggilan saung yang menunggu saat ini.
                 </div>
               ) : (
@@ -1027,11 +1067,11 @@ export function WaiterPortalClient() {
                             {formatSeatedDuration(call.created_at)}
                           </span>
                         </div>
-                        <p className="mt-1 text-sm font-bold text-zinc-900">
+                        <p className="mt-1 text-sm font-bold text-text-primary">
                           {callTypeLabel(call.call_type)}
                         </p>
                         {call.note ? (
-                          <p className="mt-0.5 text-xs text-zinc-700">
+                          <p className="mt-0.5 text-xs text-text-secondary">
                             {call.note}
                           </p>
                         ) : null}
@@ -1053,29 +1093,29 @@ export function WaiterPortalClient() {
             </section>
 
             {/* 1-Tap 86 / Habis Menu Control */}
-            <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4">
+            <section className="space-y-3 rounded-2xl border border-border-subtle bg-white p-4">
               <div>
-                <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-zinc-900">
+                <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-text-primary">
                   <Ban className="h-4 w-4 text-red-600" />
                   <span>1-Tap 86 / Stok Habis Cepat</span>
                 </h2>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-text-secondary">
                   Langsung menutup menu di HP tamu &amp; POS jika ikan/bahan habis.
                 </p>
               </div>
 
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-secondary/75" />
                 <input
                   type="text"
                   value={stock86Search}
                   onChange={(e) => setStock86Search(e.target.value)}
                   placeholder="Cari menu..."
-                  className="min-h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 pr-3 pl-9 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                  className="min-h-11 w-full rounded-xl border border-border-subtle bg-canvas pr-3 pl-9 text-sm text-text-primary focus:border-brand-primary focus:bg-white focus:outline-none"
                 />
               </div>
 
-              <div className="divide-y divide-zinc-100">
+              <div className="divide-y divide-border-subtle/70">
                 {filteredStockProducts.map((p) => {
                   const isSoldOut =
                     !p.is_available || (p.track_stock && p.daily_stock <= 0);
@@ -1086,10 +1126,10 @@ export function WaiterPortalClient() {
                       className="flex items-center justify-between gap-2 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-zinc-900">
+                        <p className="truncate text-sm font-bold text-text-primary">
                           {p.name}
                         </p>
-                        <p className="text-[11px] text-zinc-500">
+                        <p className="text-[11px] text-text-secondary">
                           {p.sku}
                           {p.track_stock ? ` • Sisa ${p.daily_stock}` : ""}
                         </p>
@@ -1119,50 +1159,12 @@ export function WaiterPortalClient() {
             </section>
           </div>
         )}
-      </main>
-
-      {/* Fixed Bottom 4-Tab Mobile Navigation Bar */}
-      {/* Native Material 3 Bottom Navigation Bar */}
-      <AndroidBottomNav
-        activeId={activeTab}
-        items={[
-          {
-            id: "TABLES",
-            label: "Saung",
-            Icon: Users,
-            badgeCount: cleaningTables.length > 0 ? cleaningTables.length : undefined,
-            badgeTone: "accent",
-            onClick: () => setActiveTab("TABLES"),
-          },
-          {
-            id: "CHECKER",
-            label: "Checker",
-            Icon: ClipboardCheck,
-            badgeCount: unservedOrdersCount > 0 ? unservedOrdersCount : undefined,
-            badgeTone: "accent",
-            onClick: () => setActiveTab("CHECKER"),
-          },
-          {
-            id: "ORDER",
-            label: "Order",
-            Icon: Utensils,
-            onClick: () => setActiveTab("ORDER"),
-          },
-          {
-            id: "CALLS_86",
-            label: "Bel & 86",
-            Icon: BellRing,
-            badgeCount: tableCalls.length > 0 ? tableCalls.length : undefined,
-            badgeTone: "danger",
-            onClick: () => setActiveTab("CALLS_86"),
-          },
-        ]}
-      />
+      </div>
 
       {/* Open Saung Session Modal */}
       {openModalTable ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/50 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -1172,17 +1174,17 @@ export function WaiterPortalClient() {
           >
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-base font-bold text-zinc-900">
+                <h3 className="text-base font-bold text-text-primary">
                   Buka Sesi {openModalTable.table.label}
                 </h3>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-text-secondary">
                   {openModalTable.table.area} • Kapasitas {openModalTable.table.capacity} org
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpenModalTable(null)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 text-zinc-600"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle text-text-secondary"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1190,7 +1192,7 @@ export function WaiterPortalClient() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-zinc-700">
+                <label className="block text-xs font-bold text-text-secondary">
                   Jumlah Tamu (Pax)
                 </label>
                 <input
@@ -1198,11 +1200,11 @@ export function WaiterPortalClient() {
                   inputMode="numeric"
                   value={openPax}
                   onChange={(e) => setOpenPax(e.target.value.replace(/\D/g, ""))}
-                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-xl border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-zinc-700">
+                <label className="block text-xs font-bold text-text-secondary">
                   DP Reservasi (IDR)
                 </label>
                 <input
@@ -1211,13 +1213,13 @@ export function WaiterPortalClient() {
                   value={openDP}
                   onChange={(e) => setOpenDP(e.target.value.replace(/\D/g, ""))}
                   placeholder="0"
-                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-xl border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Catatan Rombongan (Opsional)
               </label>
               <input
@@ -1225,7 +1227,7 @@ export function WaiterPortalClient() {
                 value={openNotes}
                 onChange={(e) => setOpenNotes(e.target.value)}
                 placeholder="Contoh: Arisan Ibu Hj. Siti, kursi bayi 1"
-                className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-sm text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border-subtle px-3 text-sm text-text-primary"
               />
             </div>
 
@@ -1233,14 +1235,14 @@ export function WaiterPortalClient() {
               <button
                 type="button"
                 onClick={() => setOpenModalTable(null)}
-                className="min-h-12 rounded-xl border border-zinc-300 px-4 text-xs font-bold text-zinc-700"
+                className="min-h-12 rounded-xl border border-border-subtle px-4 text-xs font-bold text-text-secondary"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={busyKey !== null}
-                className="min-h-12 flex-1 rounded-xl bg-zinc-900 px-4 text-xs font-extrabold text-white"
+                className="min-h-12 flex-1 rounded-xl bg-brand-primary px-4 text-xs font-extrabold text-white"
               >
                 {busyKey ? "Membuka..." : "Buka Sesi & Buat PIN"}
               </button>
@@ -1252,7 +1254,7 @@ export function WaiterPortalClient() {
       {/* Edit DP Modal */}
       {depositModalTable ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/50 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -1260,11 +1262,11 @@ export function WaiterPortalClient() {
             onSubmit={(e) => void handleSaveDeposit(e)}
             className="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
           >
-            <h3 className="text-base font-bold text-zinc-900">
+            <h3 className="text-base font-bold text-text-primary">
               Ubah DP &amp; Catatan — {depositModalTable.table.label}
             </h3>
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Nominal DP Reservasi (IDR)
               </label>
               <input
@@ -1272,32 +1274,32 @@ export function WaiterPortalClient() {
                 inputMode="numeric"
                 value={editDP}
                 onChange={(e) => setEditDP(e.target.value.replace(/\D/g, ""))}
-                className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Catatan Tamu
               </label>
               <input
                 type="text"
                 value={editNotes}
                 onChange={(e) => setEditNotes(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-sm text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border-subtle px-3 text-sm text-text-primary"
               />
             </div>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setDepositModalTable(null)}
-                className="min-h-12 rounded-xl border border-zinc-300 px-4 text-xs font-bold text-zinc-700"
+                className="min-h-12 rounded-xl border border-border-subtle px-4 text-xs font-bold text-text-secondary"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={busyKey !== null}
-                className="min-h-12 flex-1 rounded-xl bg-zinc-900 px-4 text-xs font-extrabold text-white"
+                className="min-h-12 flex-1 rounded-xl bg-brand-primary px-4 text-xs font-extrabold text-white"
               >
                 Simpan DP
               </button>
@@ -1309,7 +1311,7 @@ export function WaiterPortalClient() {
       {/* Move Saung Modal */}
       {moveSource ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/50 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -1317,13 +1319,13 @@ export function WaiterPortalClient() {
             onSubmit={(e) => void handleMoveSession(e)}
             className="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl"
           >
-            <h3 className="text-base font-bold text-zinc-900">
+            <h3 className="text-base font-bold text-text-primary">
               Pindahkan Tamu dari {moveSource.table.label}
             </h3>
             <select
               value={moveTargetId}
               onChange={(e) => setMoveTargetId(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm font-bold text-zinc-900"
+              className="min-h-12 w-full rounded-xl border border-border-subtle bg-white px-3 text-sm font-bold text-text-primary"
             >
               {availableTables.map((t) => (
                 <option key={t.table.id} value={t.table.id}>
@@ -1335,14 +1337,14 @@ export function WaiterPortalClient() {
               <button
                 type="button"
                 onClick={() => setMoveSource(null)}
-                className="min-h-12 rounded-xl border border-zinc-300 px-4 text-xs font-bold text-zinc-700"
+                className="min-h-12 rounded-xl border border-border-subtle px-4 text-xs font-bold text-text-secondary"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={busyKey !== null || !moveTargetId}
-                className="min-h-12 flex-1 rounded-xl bg-zinc-900 px-4 text-xs font-extrabold text-white"
+                className="min-h-12 flex-1 rounded-xl bg-brand-primary px-4 text-xs font-extrabold text-white"
               >
                 Pindahkan Sekarang
               </button>
@@ -1350,7 +1352,6 @@ export function WaiterPortalClient() {
           </form>
         </div>
       ) : null}
-      </div>
-    </div>
+    </AdaptiveStaffShell>
   );
 }

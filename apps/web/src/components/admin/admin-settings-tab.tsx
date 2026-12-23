@@ -269,7 +269,7 @@ export function AdminSettingsTab({
       setOneTimeAgentKey(created.agent_key);
       setNewAgentName("");
       await onRefresh();
-      onToast("Print Agent dibuat â€” segera salin X-Agent-Key di bawah ini.");
+      onToast("Print Agent dibuat — segera salin X-Agent-Key di bawah ini.");
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError ? err.message : "Gagal membuat Print Agent."
@@ -349,7 +349,7 @@ export function AdminSettingsTab({
         setCoverUrl(res.url);
       }
       onToast(
-        `${kind === "LOGO" ? "Logo" : "Cover banner"} berhasil diunggah â€” klik Simpan Branding untuk menerapkan.`
+        `${kind === "LOGO" ? "Logo" : "Cover banner"} berhasil diunggah — klik Simpan Branding untuk menerapkan.`
       );
     } catch (err) {
       setErrorMsg(
@@ -508,10 +508,10 @@ export function AdminSettingsTab({
       {settings ? (
         <form
           onSubmit={(e) => void handleSaveSettings(e)}
-          className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
+          className="space-y-4 rounded-xl border border-border-subtle bg-white p-5"
         >
           <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
               <Settings2 className="h-4 w-4" />
               Konfigurasi Mode Operasional (No-Fork Multi-Mode)
             </h3>
@@ -519,7 +519,7 @@ export function AdminSettingsTab({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Mode Operasional
               </label>
               <select
@@ -543,7 +543,7 @@ export function AdminSettingsTab({
                       : prev
                   );
                 }}
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-xs font-bold text-text-primary"
               >
                 <option value="QSR_PAY_FIRST">QSR_PAY_FIRST (Bayar QRIS Awal)</option>
                 <option value="CAFE_ORDER_AHEAD">CAFE_ORDER_AHEAD (Pick-up + ETA + WA)</option>
@@ -555,7 +555,7 @@ export function AdminSettingsTab({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Pajak PB1 (Basis Points: 1000 = 10%)
               </label>
               <input
@@ -573,12 +573,12 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Service Charge (BPS: 500 = 5%)
               </label>
               <input
@@ -597,12 +597,12 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Keamanan QR Meja (Anti-Order Fiktif)
               </label>
               <select
@@ -618,7 +618,7 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-xs font-bold text-text-primary"
               >
                 <option value="STATIC_QR">
                   STATIC_QR (Scan Meja Langsung Pesan)
@@ -630,7 +630,7 @@ export function AdminSettingsTab({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Pembulatan (IDR)
               </label>
               <select
@@ -645,7 +645,7 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 font-mono text-xs font-bold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 font-mono text-xs font-bold text-text-primary"
               >
                 <option value={0}>Tanpa Pembulatan (0)</option>
                 <option value={100}>Rp100</option>
@@ -655,7 +655,7 @@ export function AdminSettingsTab({
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Footer Struk Thermal
               </label>
               <input
@@ -666,12 +666,12 @@ export function AdminSettingsTab({
                     prev ? { ...prev, receipt_footer_text: e.target.value } : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Nilai Tukar 1 Poin WA (IDR)
               </label>
               <input
@@ -693,12 +693,12 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Jam Buka (HH:MM)
               </label>
               <input
@@ -718,12 +718,12 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Jam Tutup (HH:MM)
               </label>
               <input
@@ -743,12 +743,12 @@ export function AdminSettingsTab({
                       : prev
                   )
                 }
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
               />
             </div>
 
             <div className="sm:col-span-2 lg:col-span-3">
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Alasan Jeda Order QR (tampil di HP pelanggan saat Order QR dijeda)
               </label>
               <input
@@ -760,12 +760,12 @@ export function AdminSettingsTab({
                   )
                 }
                 placeholder="Contoh: Dapur sedang penuh, coba kembali dalam 15 menit."
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs font-semibold text-zinc-700">
+          <div className="flex flex-wrap items-center gap-5 text-xs font-semibold text-text-secondary">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -838,7 +838,7 @@ export function AdminSettingsTab({
           <button
             type="submit"
             disabled={busySection === "SETTINGS"}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-zinc-900 px-5 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-primary px-5 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
           >
             <Save className="h-4 w-4" />
             {busySection === "SETTINGS" ? "Menyimpan..." : "Simpan Pengaturan Mode"}
@@ -849,21 +849,21 @@ export function AdminSettingsTab({
       {/* 1B. White-Label Branding, Tema Kafe Skena, WiFi/IG, PBJT & Stamp Card (v1.3) */}
       <form
         onSubmit={(e) => void handleSaveBranding(e)}
-        className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
+        className="space-y-4 rounded-xl border border-border-subtle bg-white p-5"
       >
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <Palette className="h-4 w-4 text-orange-600" />
             White-Label Branding, Tema Kafe Skena, Pajak PBJT &amp; Kartu Stempel
           </h3>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-text-secondary">
             Atur warna utama, logo, cover banner, WiFi &amp; Instagram pada E-Receipt pelanggan, label pajak UU HKPD (PBJT), serta Stamp Card kopi.
           </p>
         </div>
 
         {/* Theme Presets */}
         <div className="space-y-2">
-          <p className="text-xs font-bold text-zinc-700">Preset Tema Editorial</p>
+          <p className="text-xs font-bold text-text-secondary">Preset Tema Editorial</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {THEME_PRESETS.map((preset) => {
               const active = themePreset === preset.id;
@@ -877,8 +877,8 @@ export function AdminSettingsTab({
                   }}
                   className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-3 text-left text-xs font-bold transition ${
                     active
-                      ? "border-zinc-900 bg-zinc-900 text-white"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100"
+                      ? "border-brand-primary bg-brand-primary text-white"
+                      : "border-border-subtle bg-canvas text-text-primary hover:bg-surface-tonal"
                   }`}
                 >
                   <span
@@ -894,7 +894,7 @@ export function AdminSettingsTab({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Warna Utama Brand (Hex)
             </label>
             <div className="mt-1 flex items-center gap-2">
@@ -902,20 +902,20 @@ export function AdminSettingsTab({
                 type="color"
                 value={/^#[0-9a-fA-F]{6}$/.test(brandHex) ? brandHex : "#18181B"}
                 onChange={(e) => setBrandHex(e.target.value)}
-                className="h-11 w-12 cursor-pointer rounded-lg border border-zinc-300 bg-white p-1"
+                className="h-11 w-12 cursor-pointer rounded-lg border border-border-subtle bg-white p-1"
               />
               <input
                 type="text"
                 value={brandHex}
                 onChange={(e) => setBrandHex(e.target.value)}
                 placeholder="#3B2417"
-                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 font-mono text-xs font-bold text-zinc-900"
+                className="min-h-11 flex-1 rounded-lg border border-border-subtle px-3 font-mono text-xs font-bold text-text-primary"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Logo Outlet URL / Upload
             </label>
             <div className="mt-1 flex gap-1.5">
@@ -924,9 +924,9 @@ export function AdminSettingsTab({
                 value={logoUrl}
                 onChange={(e) => setLogoUrl(e.target.value)}
                 placeholder="/images/... atau upload"
-                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+                className="min-h-11 flex-1 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
               />
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal">
                 <Upload className="h-3.5 w-3.5" />
                 <span>{busySection === "UPLOAD_LOGO" ? "..." : "Upload"}</span>
                 <input
@@ -942,7 +942,7 @@ export function AdminSettingsTab({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Cover Banner URL / Upload
             </label>
             <div className="mt-1 flex gap-1.5">
@@ -951,9 +951,9 @@ export function AdminSettingsTab({
                 value={coverUrl}
                 onChange={(e) => setCoverUrl(e.target.value)}
                 placeholder="/images/... atau upload"
-                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+                className="min-h-11 flex-1 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
               />
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal">
                 <Upload className="h-3.5 w-3.5" />
                 <span>{busySection === "UPLOAD_COVER" ? "..." : "Upload"}</span>
                 <input
@@ -969,7 +969,7 @@ export function AdminSettingsTab({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Instagram Handle (tampil di Menu &amp; E-Receipt)
             </label>
             <input
@@ -977,12 +977,12 @@ export function AdminSettingsTab({
               value={instagramHandle}
               onChange={(e) => setInstagramHandle(e.target.value)}
               placeholder="@kopisenja.roastery"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Nama WiFi Tamu (SSID)
             </label>
             <input
@@ -990,12 +990,12 @@ export function AdminSettingsTab({
               value={wifiSsid}
               onChange={(e) => setWifiSsid(e.target.value)}
               placeholder="KopiSenja_Guest"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Password WiFi Tamu
             </label>
             <input
@@ -1003,12 +1003,12 @@ export function AdminSettingsTab({
               value={wifiPassword}
               onChange={(e) => setWifiPassword(e.target.value)}
               placeholder="ngopidulu2026"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Label Pajak Daerah (UU HKPD)
             </label>
             <input
@@ -1016,13 +1016,13 @@ export function AdminSettingsTab({
               value={taxLabel}
               onChange={(e) => setTaxLabel(e.target.value)}
               placeholder="PBJT 10% atau PB1"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs font-bold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-xs font-bold text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
-              Target Kartu Stempel (3â€“30)
+            <label className="block text-xs font-bold text-text-secondary">
+              Target Kartu Stempel (3–30)
             </label>
             <input
               type="number"
@@ -1030,12 +1030,12 @@ export function AdminSettingsTab({
               max={30}
               value={stampTarget}
               onChange={(e) => setStampTarget(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Hadiah Kartu Stempel
             </label>
             <input
@@ -1043,12 +1043,12 @@ export function AdminSettingsTab({
               value={stampReward}
               onChange={(e) => setStampReward(e.target.value)}
               placeholder="Gratis 1 Kopi Susu Gula Aren"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-bold text-zinc-800">
+        <label className="flex items-center gap-2 text-xs font-bold text-text-primary">
           <input
             type="checkbox"
             checked={stampEnabled}
@@ -1062,7 +1062,7 @@ export function AdminSettingsTab({
         <button
           type="submit"
           disabled={busySection === "BRANDING"}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-zinc-900 px-5 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand-primary px-5 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
         >
           <Save className="h-4 w-4" />
           {busySection === "BRANDING"
@@ -1075,9 +1075,9 @@ export function AdminSettingsTab({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <form
           onSubmit={(e) => void handleSavePayment(e)}
-          className="space-y-3 rounded-xl border border-zinc-200 bg-white p-5"
+          className="space-y-3 rounded-xl border border-border-subtle bg-white p-5"
         >
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <KeyRound className="h-4 w-4" />
             BYO Payment Gateway (Midtrans / Xendit)
           </h3>
@@ -1086,13 +1086,13 @@ export function AdminSettingsTab({
               {paymentConfigs.map((pc) => (
                 <div
                   key={pc.provider}
-                  className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2 text-xs"
                 >
-                  <span className="font-bold text-zinc-900">
+                  <span className="font-bold text-text-primary">
                     {pc.provider} ({pc.is_production ? "PROD" : "SANDBOX"})
                   </span>
-                  <span className="font-mono text-zinc-600">
-                    Key: â€¢â€¢â€¢â€¢{pc.server_key_last4 || "----"}
+                  <span className="font-mono text-text-secondary">
+                    Key: ••••{pc.server_key_last4 || "----"}
                   </span>
                 </div>
               ))}
@@ -1105,7 +1105,7 @@ export function AdminSettingsTab({
               onChange={(e) =>
                 setProvider(e.target.value as "MIDTRANS" | "XENDIT")
               }
-              className="min-h-11 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-900"
+              className="min-h-11 rounded-lg border border-border-subtle bg-white px-3 text-xs font-bold text-text-primary"
             >
               <option value="MIDTRANS">MIDTRANS</option>
               <option value="XENDIT">XENDIT</option>
@@ -1115,7 +1115,7 @@ export function AdminSettingsTab({
               value={qrisAcquirer}
               onChange={(e) => setQrisAcquirer(e.target.value)}
               placeholder="Acquirer (gopay/airpay)"
-              className="min-h-11 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="min-h-11 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
           </div>
           <input
@@ -1125,16 +1125,16 @@ export function AdminSettingsTab({
             value={serverKey}
             onChange={(e) => setServerKey(e.target.value)}
             placeholder="Server Key baru (dienkripsi AES-256-GCM)"
-            className="min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+            className="min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
           />
           <input
             type="password"
             value={webhookToken}
             onChange={(e) => setWebhookToken(e.target.value)}
             placeholder="Webhook Callback Token (khusus Xendit)"
-            className="min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+            className="min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
           />
-          <label className="flex items-center gap-2 text-xs font-semibold text-zinc-700">
+          <label className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
             <input
               type="checkbox"
               checked={isProduction}
@@ -1146,7 +1146,7 @@ export function AdminSettingsTab({
           <button
             type="submit"
             disabled={busySection === "PAYMENT"}
-            className="min-h-11 w-full rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800"
+            className="min-h-11 w-full rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92"
           >
             {busySection === "PAYMENT"
               ? "Mengenkripsi..."
@@ -1157,13 +1157,13 @@ export function AdminSettingsTab({
         {/* 3. WAHA WhatsApp Config */}
         <form
           onSubmit={(e) => void handleSaveWaha(e)}
-          className="space-y-3 rounded-xl border border-zinc-200 bg-white p-5"
+          className="space-y-3 rounded-xl border border-border-subtle bg-white p-5"
         >
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <MessageSquare className="h-4 w-4" />
             Notifikasi Struk &amp; Poin WAHA (WhatsApp)
           </h3>
-          <label className="flex items-center gap-2 text-xs font-semibold text-zinc-700">
+          <label className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
             <input
               type="checkbox"
               checked={wahaEnabled}
@@ -1177,7 +1177,7 @@ export function AdminSettingsTab({
             value={wahaUrl}
             onChange={(e) => setWahaUrl(e.target.value)}
             placeholder="https://waha.domainanda.id"
-            className="min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            className="min-h-11 w-full rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
           />
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -1185,7 +1185,7 @@ export function AdminSettingsTab({
               value={wahaSession}
               onChange={(e) => setWahaSession(e.target.value)}
               placeholder="Session name (default)"
-              className="min-h-11 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="min-h-11 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
             <input
               type="password"
@@ -1196,30 +1196,30 @@ export function AdminSettingsTab({
                   ? "API Key tersimpan (kosongkan jika tetap)"
                   : "WAHA API Key"
               }
-              className="min-h-11 rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+              className="min-h-11 rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
             />
           </div>
           <button
             type="submit"
             disabled={busySection === "WAHA"}
-            className="min-h-11 w-full rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800"
+            className="min-h-11 w-full rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92"
           >
             {busySection === "WAHA" ? "Menyimpan..." : "Simpan Konfigurasi WAHA"}
           </button>
 
-          <div className="flex gap-2 border-t border-zinc-100 pt-3">
+          <div className="flex gap-2 border-t border-border-subtle/70 pt-3">
             <input
               type="tel"
               value={wahaTestPhone}
               onChange={(e) => setWahaTestPhone(e.target.value)}
               placeholder="Nomor WA tes (0812...)"
-              className="min-h-10 flex-1 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="min-h-10 flex-1 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
             <button
               type="button"
               disabled={busySection === "WAHA_TEST"}
               onClick={() => void handleTestWaha()}
-              className="min-h-10 rounded-lg border border-zinc-900 px-3 text-xs font-bold text-zinc-900 hover:bg-zinc-100"
+              className="min-h-10 rounded-lg border border-brand-primary px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal"
             >
               Test WAHA
             </button>
@@ -1228,8 +1228,8 @@ export function AdminSettingsTab({
       </div>
 
       {/* 4. Print Agents & Thermal Printers */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+      <div className="rounded-xl border border-border-subtle bg-white p-5 space-y-4">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
           <Printer className="h-4 w-4" />
           Local Print Agent &amp; Printer Thermal ESC/POS
         </h3>
@@ -1240,12 +1240,12 @@ export function AdminSettingsTab({
             value={newAgentName}
             onChange={(e) => setNewAgentName(e.target.value)}
             placeholder="Nama perangkat Mini PC / Raspberry Pi baru"
-            className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            className="min-h-11 flex-1 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
           />
           <button
             type="submit"
             disabled={busySection === "AGENT"}
-            className="min-h-11 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800"
+            className="min-h-11 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92"
           >
             + Buat Agent &amp; Key
           </button>
@@ -1256,7 +1256,7 @@ export function AdminSettingsTab({
             <p className="font-bold">
               Salin X-Agent-Key (hanya tampil 1 kali):
             </p>
-            <code className="mt-1 block break-all rounded bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-zinc-900">
+            <code className="mt-1 block break-all rounded bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-text-primary">
               {oneTimeAgentKey}
             </code>
           </div>
@@ -1264,17 +1264,17 @@ export function AdminSettingsTab({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
               Print Agents ({printAgents.length})
             </p>
             {printAgents.map((ag) => (
               <div
                 key={ag.id}
-                className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs"
+                className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 text-xs"
               >
                 <div>
-                  <p className="font-bold text-zinc-900">{ag.name}</p>
-                  <p className="font-mono text-[11px] text-zinc-500">
+                  <p className="font-bold text-text-primary">{ag.name}</p>
+                  <p className="font-mono text-[11px] text-text-secondary">
                     v{ag.app_version || "1.0.0"}
                   </p>
                 </div>
@@ -1282,7 +1282,7 @@ export function AdminSettingsTab({
                   className={`rounded px-2 py-0.5 font-bold ${
                     ag.status === "ONLINE"
                       ? "bg-emerald-100 text-emerald-800"
-                      : "bg-zinc-200 text-zinc-700"
+                      : "bg-border-subtle text-text-secondary"
                   }`}
                 >
                   {ag.status}
@@ -1292,17 +1292,17 @@ export function AdminSettingsTab({
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+            <p className="text-xs font-bold uppercase tracking-wider text-text-secondary">
               Printers ({printers.length})
             </p>
             {printers.map((pr) => (
               <div
                 key={pr.id}
-                className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs"
+                className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 text-xs"
               >
                 <div>
-                  <p className="font-bold text-zinc-900">{pr.name}</p>
-                  <p className="font-mono text-[11px] text-zinc-500">
+                  <p className="font-bold text-text-primary">{pr.name}</p>
+                  <p className="font-mono text-[11px] text-text-secondary">
                     {pr.role} &middot; {pr.paper_width_mm}mm &middot;{" "}
                     {pr.connection_target}
                   </p>
@@ -1312,7 +1312,7 @@ export function AdminSettingsTab({
                     type="button"
                     disabled={busySection === `PRINT_${pr.id}`}
                     onClick={() => void handleTestPrint(pr.id, pr.name)}
-                    className="min-h-9 rounded-lg border border-zinc-900 bg-white px-2.5 text-[11px] font-bold text-zinc-900 hover:bg-zinc-100"
+                    className="min-h-9 rounded-lg border border-brand-primary bg-white px-2.5 text-[11px] font-bold text-text-primary hover:bg-surface-tonal"
                   >
                     Test Print
                   </button>
@@ -1321,7 +1321,7 @@ export function AdminSettingsTab({
                     disabled={busySection === `DEL_PRINTER_${pr.id}`}
                     aria-label={`Hapus printer ${pr.name}`}
                     onClick={() => void handleDeletePrinter(pr.id, pr.name)}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-white text-text-secondary hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1334,7 +1334,7 @@ export function AdminSettingsTab({
         {/* Add Thermal Printer Form */}
         <form
           onSubmit={(e) => void handleCreatePrinter(e)}
-          className="grid grid-cols-1 gap-2 border-t border-zinc-100 pt-4 sm:grid-cols-2 lg:grid-cols-6"
+          className="grid grid-cols-1 gap-2 border-t border-border-subtle/70 pt-4 sm:grid-cols-2 lg:grid-cols-6"
         >
           <input
             type="text"
@@ -1342,7 +1342,7 @@ export function AdminSettingsTab({
             value={prName}
             onChange={(e) => setPrName(e.target.value)}
             placeholder="Nama Printer (mis. Dapur Bar 58mm)"
-            className="min-h-10 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900 lg:col-span-2"
+            className="min-h-10 rounded-lg border border-border-subtle px-3 text-xs text-text-primary lg:col-span-2"
           />
           <select
             value={prRole}
@@ -1358,7 +1358,7 @@ export function AdminSettingsTab({
                 setPrWidth(80);
               }
             }}
-            className="min-h-10 rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
           >
             <option value="CASHIER_RECEIPT">Struk Kasir (ESC/POS)</option>
             <option value="KITCHEN_TICKET">Tiket Dapur (ESC/POS)</option>
@@ -1367,7 +1367,7 @@ export function AdminSettingsTab({
           <select
             value={prConnType}
             onChange={(e) => setPrConnType(e.target.value as "TCP_LAN" | "USB")}
-            className="min-h-10 rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
           >
             <option value="TCP_LAN">TCP LAN</option>
             <option value="USB">USB</option>
@@ -1378,7 +1378,7 @@ export function AdminSettingsTab({
             value={prTarget}
             onChange={(e) => setPrTarget(e.target.value)}
             placeholder="192.168.1.55:9100"
-            className="min-h-10 rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
           />
           <div className="flex gap-1.5">
             <select
@@ -1394,7 +1394,7 @@ export function AdminSettingsTab({
                   setPrWidth(parsed);
                 }
               }}
-              className="min-h-10 w-24 rounded-lg border border-zinc-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+              className="min-h-10 w-24 rounded-lg border border-border-subtle bg-white px-2 font-mono text-xs font-bold text-text-primary"
             >
               <option value={80}>80mm</option>
               <option value={58}>58mm</option>
@@ -1404,7 +1404,7 @@ export function AdminSettingsTab({
             <button
               type="submit"
               disabled={busySection === "CREATE_PRINTER"}
-              className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800"
+              className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-brand-primary px-3 text-xs font-bold text-white hover:opacity-92"
             >
               <Plus className="h-3.5 w-3.5" /> Tambah
             </button>
@@ -1415,7 +1415,7 @@ export function AdminSettingsTab({
               <select
                 value={prStationId}
                 onChange={(e) => setPrStationId(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs text-zinc-900"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2 text-xs text-text-primary"
               >
                 {stations.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -1430,7 +1430,7 @@ export function AdminSettingsTab({
               <select
                 value={prAgentId}
                 onChange={(e) => setPrAgentId(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs text-zinc-900"
+                className="min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2 text-xs text-text-primary"
               >
                 {printAgents.map((ag) => (
                   <option key={ag.id} value={ag.id}>
@@ -1444,8 +1444,8 @@ export function AdminSettingsTab({
       </div>
 
       {/* 5. Dining Tables & Printable QR Code Export */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+      <div className="rounded-xl border border-border-subtle bg-white p-5 space-y-4">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
           <QrCode className="h-4 w-4" />
           Manajemen Meja &amp; Unduh QR Meja ({tables.length} Meja)
         </h3>
@@ -1460,7 +1460,7 @@ export function AdminSettingsTab({
             value={tblCode}
             onChange={(e) => setTblCode(e.target.value)}
             placeholder="Kode (mis. M-08)"
-            className="min-h-10 rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
           />
           <input
             type="text"
@@ -1468,14 +1468,14 @@ export function AdminSettingsTab({
             value={tblLabel}
             onChange={(e) => setTblLabel(e.target.value)}
             placeholder="Label (mis. Meja M-08)"
-            className="min-h-10 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
           />
           <input
             type="text"
             value={tblArea}
             onChange={(e) => setTblArea(e.target.value)}
             placeholder="Area (INDOOR/OUTDOOR)"
-            className="min-h-10 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
           />
           <input
             type="number"
@@ -1484,12 +1484,12 @@ export function AdminSettingsTab({
             value={tblCap}
             onChange={(e) => setTblCap(e.target.value)}
             placeholder="Kapasitas"
-            className="min-h-10 rounded-lg border border-zinc-300 px-3 font-mono text-xs text-zinc-900"
+            className="min-h-10 rounded-lg border border-border-subtle px-3 font-mono text-xs text-text-primary"
           />
           <button
             type="submit"
             disabled={busySection === "CREATE_TABLE"}
-            className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800"
+            className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-brand-primary px-3 text-xs font-bold text-white hover:opacity-92"
           >
             <Plus className="h-3.5 w-3.5" /> Tambah Meja
           </button>
@@ -1499,11 +1499,11 @@ export function AdminSettingsTab({
           {tables.map((t) => (
             <div
               key={t.id}
-              className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs"
+              className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 text-xs"
             >
               <div>
-                <p className="font-bold text-zinc-900">{t.label}</p>
-                <p className="font-mono text-[11px] text-zinc-500">
+                <p className="font-bold text-text-primary">{t.label}</p>
+                <p className="font-mono text-[11px] text-text-secondary">
                   {t.area} &middot; {t.capacity} kursi &middot; {t.code}
                 </p>
               </div>
@@ -1511,7 +1511,7 @@ export function AdminSettingsTab({
                 <button
                   type="button"
                   onClick={() => void handleDownloadTableQR(t)}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-zinc-900 bg-white px-2.5 text-[11px] font-bold text-zinc-900 hover:bg-zinc-100"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-brand-primary bg-white px-2.5 text-[11px] font-bold text-text-primary hover:bg-surface-tonal"
                 >
                   <Download className="h-3.5 w-3.5" /> QR PNG
                 </button>
@@ -1520,7 +1520,7 @@ export function AdminSettingsTab({
                   disabled={busySection === `DEL_TABLE_${t.id}`}
                   aria-label={`Hapus meja ${t.label}`}
                   onClick={() => void handleDeleteTable(t.id, t.label)}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-red-50 hover:text-red-600"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-white text-text-secondary hover:bg-red-50 hover:text-red-600"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -1531,23 +1531,23 @@ export function AdminSettingsTab({
       </div>
 
       {/* 6. Direktori Pelanggan & Kepatuhan Privasi UU PDP No. 27/2022 */}
-      <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="space-y-4 rounded-xl border border-border-subtle bg-white p-5">
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <ShieldCheck className="h-4 w-4 text-emerald-700" />
             Direktori Pelanggan &amp; Privasi UU PDP No. 27/2022 ({customers.length})
           </h3>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-text-secondary">
             Nomor WhatsApp otomatis dimasking (data minimization). Gunakan tombol Anonimkan untuk memenuhi hak penghapusan data pribadi pelanggan tanpa merusak pembukuan akuntansi transaksi.
           </p>
         </div>
 
         {customers.length === 0 ? (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-text-secondary">
             Belum ada data member pelanggan WhatsApp tercatat di outlet ini.
           </p>
         ) : (
-          <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+          <div className="divide-y divide-border-subtle/70 rounded-lg border border-border-subtle">
             {customers.map((c) => {
               const busy = busySection === `ANON_${c.id}`;
               return (
@@ -1557,26 +1557,26 @@ export function AdminSettingsTab({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-zinc-900">
+                      <span className="font-bold text-text-primary">
                         {c.name || "Tanpa Nama"}
                       </span>
-                      <span className="font-mono text-zinc-600">
+                      <span className="font-mono text-text-secondary">
                         {c.phone_masked}
                       </span>
                       <span
                         className={`rounded px-2 py-0.5 text-[10px] font-bold ${
                           c.is_anonymized
-                            ? "bg-zinc-200 text-zinc-700"
+                            ? "bg-border-subtle text-text-secondary"
                             : "bg-emerald-100 text-emerald-800"
                         }`}
                       >
                         {c.is_anonymized ? "TERANONIMISASI" : "AKTIF"}
                       </span>
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
-                      Poin: <strong className="text-zinc-800">{c.points_balance}</strong>{" "}
+                    <p className="mt-1 font-mono text-[11px] text-text-secondary tabular-nums">
+                      Poin: <strong className="text-text-primary">{c.points_balance}</strong>{" "}
                       &middot; Stempel:{" "}
-                      <strong className="text-zinc-800">{c.stamps_count}</strong>
+                      <strong className="text-text-primary">{c.stamps_count}</strong>
                     </p>
                   </div>
 
@@ -1594,7 +1594,7 @@ export function AdminSettingsTab({
                         <button
                           type="button"
                           onClick={() => setConfirmAnonId(null)}
-                          className="min-h-9 rounded-lg border border-zinc-300 bg-white px-2.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100"
+                          className="min-h-9 rounded-lg border border-border-subtle bg-white px-2.5 text-[11px] font-bold text-text-secondary hover:bg-surface-tonal"
                         >
                           Batal
                         </button>

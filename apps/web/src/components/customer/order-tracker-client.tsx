@@ -331,105 +331,106 @@ export function OrderTrackerClient({
             : "Pembayaran Lunas • Menunggu Dapur";
 
   return (
-    <div className="android-app-backdrop text-text-primary">
-      <div className="android-app-shell animate-page-enter pb-28">
-        {/* Native Material 3 Top App Bar */}
-        <header className="no-print sticky top-0 z-20 border-b border-border-subtle/80 bg-surface/96 backdrop-blur-md">
-          <div className="flex h-14 items-center justify-between gap-3 px-3.5">
-            <Link
-              to={`/o/${encodeURIComponent(slug)}`}
-              className="m3-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-canvas px-3 text-xs font-bold text-text-primary"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Menu</span>
-            </Link>
+    <div className="min-h-dvh bg-canvas pb-28 text-text-primary animate-page-enter lg:pb-12">
+      {/* Adaptive Top App Bar */}
+      <header className="no-print sticky top-0 z-20 border-b border-border-subtle bg-surface/96 backdrop-blur-md">
+        <div className="mx-auto flex h-15 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
+          <Link
+            to={`/o/${encodeURIComponent(slug)}`}
+            className="m3-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-surface-tonal px-3.5 text-xs font-bold text-text-primary hover:bg-border-subtle/60"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Menu</span>
+          </Link>
 
-            <div className="min-w-0 text-right">
-              <div className="flex items-center justify-end gap-1.5">
-                {!isTerminal ? (
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                      wsState === "connected"
-                        ? "border-green-200 bg-green-50 text-status-success"
-                        : "border-amber-200 bg-amber-50 text-status-warning"
-                    }`}
-                  >
-                    {wsState === "connected" ? (
-                      <Wifi className="h-3 w-3" />
-                    ) : (
-                      <WifiOff className="h-3 w-3" />
-                    )}
-                    <span>{wsState === "connected" ? "LIVE" : "SYNC"}</span>
-                  </span>
-                ) : null}
-                <p className="truncate font-mono text-xs font-extrabold text-text-primary tabular-nums">
-                  {order.order_number}
-                </p>
-              </div>
-              <p className="text-[11px] font-medium text-text-secondary">
-                {order.table_label || "Ambil Sendiri (Pick-up)"}
+          <div className="min-w-0 text-right">
+            <div className="flex items-center justify-end gap-1.5">
+              {!isTerminal ? (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                    wsState === "connected"
+                      ? "border-emerald-200 bg-emerald-50 text-status-success"
+                      : "border-amber-200 bg-amber-50 text-status-warning"
+                  }`}
+                >
+                  {wsState === "connected" ? (
+                    <Wifi className="h-3 w-3" />
+                  ) : (
+                    <WifiOff className="h-3 w-3" />
+                  )}
+                  <span>{wsState === "connected" ? "LIVE" : "SYNC"}</span>
+                </span>
+              ) : null}
+              <p className="truncate font-mono text-xs font-extrabold text-text-primary tabular-nums sm:text-sm">
+                {order.order_number}
               </p>
             </div>
+            <p className="text-[11px] font-medium text-text-secondary">
+              {order.table_label || "Ambil Sendiri (Pick-up)"}
+            </p>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main className="space-y-4 px-3.5 py-4">
-          {errorMsg ? (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-status-danger">
-              {errorMsg}
-            </div>
-          ) : null}
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+        {errorMsg ? (
+          <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-status-danger">
+            {errorMsg}
+          </div>
+        ) : null}
 
-          {/* Connected Material 3 Progress Stepper */}
-          {order.status !== "EXPIRED" && order.status !== "CANCELLED" ? (
-            <section className="m3-card rounded-[24px] px-4 py-4">
-              <div className="relative grid grid-cols-4 gap-1">
-                {/* Background Progress Track */}
-                <div className="pointer-events-none absolute top-5 right-[12.5%] left-[12.5%] h-1 rounded-full bg-border-subtle">
-                  <div
-                    className="h-full rounded-full bg-status-success transition-all duration-500"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, (activeStep / 3) * 100))}%`,
-                    }}
-                  />
-                </div>
-                {PROGRESS_STEPS.map(({ label, Icon }, idx) => {
-                  const done = activeStep > idx || activeStep === 4;
-                  const current = activeStep === idx && activeStep < 4;
-                  return (
-                    <div key={label} className="relative z-10 flex flex-col items-center text-center">
-                      <div
-                        className={`flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${
-                          done
-                            ? "border-status-success bg-status-success text-white shadow-xs"
-                            : current
-                              ? "border-brand-accent bg-orange-50 text-brand-accent ring-4 ring-orange-100"
-                              : "border-border-subtle bg-surface text-text-secondary"
-                        }`}
-                      >
-                        {done ? (
-                          <Check className="h-4 w-4 stroke-[3]" />
-                        ) : (
-                          <Icon className="h-4 w-4" />
-                        )}
+        {/* Responsive 1-Col Phone -> 12-Col 2-Pane Tablet/Desktop */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          <div className="space-y-4 lg:col-span-7">
+            {/* Connected Progress Stepper */}
+            {order.status !== "EXPIRED" && order.status !== "CANCELLED" ? (
+              <section className="m3-card rounded-[24px] px-4 py-4">
+                <div className="relative grid grid-cols-4 gap-1">
+                  <div className="pointer-events-none absolute top-5 right-[12.5%] left-[12.5%] h-1 rounded-full bg-border-subtle">
+                    <div
+                      className="h-full rounded-full bg-status-success transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, (activeStep / 3) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  {PROGRESS_STEPS.map(({ label, Icon }, idx) => {
+                    const done = activeStep > idx || activeStep === 4;
+                    const current = activeStep === idx && activeStep < 4;
+                    return (
+                      <div key={label} className="relative z-10 flex flex-col items-center text-center">
+                        <div
+                          className={`flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${
+                            done
+                              ? "border-status-success bg-status-success text-white shadow-xs"
+                              : current
+                                ? "border-brand-accent bg-orange-50 text-brand-accent ring-4 ring-orange-100"
+                                : "border-border-subtle bg-surface text-text-secondary"
+                          }`}
+                        >
+                          {done ? (
+                            <Check className="h-4 w-4 stroke-[3]" />
+                          ) : (
+                            <Icon className="h-4 w-4" />
+                          )}
+                        </div>
+                        <p
+                          className={`mt-2 text-[11px] font-bold leading-tight ${
+                            done
+                              ? "text-status-success"
+                              : current
+                                ? "text-brand-accent"
+                                : "text-text-secondary"
+                          }`}
+                        >
+                          {label}
+                        </p>
                       </div>
-                      <p
-                        className={`mt-2 text-[11px] font-bold leading-tight ${
-                          done
-                            ? "text-status-success"
-                            : current
-                              ? "text-brand-accent"
-                              : "text-text-secondary"
-                        }`}
-                      >
-                        {label}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ) : null}
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
 
         {/* Pickup ETA Banner */}
         {order.pickup_eta_at ? (
@@ -645,8 +646,10 @@ export function OrderTrackerClient({
           </section>
         )}
 
-        {/* Itemized Receipt Breakdown */}
-        <section className="rounded-3xl border border-border-subtle bg-surface p-5 shadow-xs">
+          </div>
+
+          {/* Right Pane (5/12 on Desktop): Itemized E-Receipt Breakdown */}
+          <section className="m3-card rounded-[28px] p-5 lg:col-span-5 lg:sticky lg:top-20">
           {bootstrap ? (
             <div className="mb-3 flex items-center gap-3 border-b border-border-subtle pb-3">
               {bootstrap.outlet.logo_url?.trim() ? (
@@ -817,15 +820,33 @@ export function OrderTrackerClient({
               <span>Bagikan WA</span>
             </Button>
           </div>
+
+          {/* Desktop Reorder CTA inside Right Pane */}
+          {!isAwaitingPayment && order.status !== "EXPIRED" && order.status !== "CANCELLED" ? (
+            <div className="no-print mt-3 hidden lg:block">
+              <Link
+                to={`/o/${encodeURIComponent(slug)}`}
+                className="m3-press flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-primary px-5 text-sm font-extrabold text-white shadow-sm"
+              >
+                <PlusCircle className="h-4 w-4" />
+                <span>
+                  {order.billing_mode === "OPEN_BILL"
+                    ? "Tambah Pesanan Lagi"
+                    : "Pesan Menu Lainnya"}
+                </span>
+              </Link>
+            </div>
+          ) : null}
         </section>
+        </div>
       </main>
 
-      {/* Bottom Sticky Reorder / Add More CTA when not waiting for QRIS */}
+      {/* Mobile & Tablet Sticky Bottom Reorder CTA */}
       {!isAwaitingPayment && order.status !== "EXPIRED" && order.status !== "CANCELLED" ? (
-        <div className="no-print bottom-safe-float fixed inset-x-0 z-30 mx-auto w-full max-w-[460px] px-3.5">
+        <div className="no-print bottom-safe-float fixed inset-x-0 z-30 mx-auto w-full max-w-lg px-4 lg:hidden">
           <Link
             to={`/o/${encodeURIComponent(slug)}`}
-            className="m3-press flex min-h-14 w-full items-center justify-center gap-2 rounded-[20px] bg-brand-primary px-5 py-3.5 text-sm font-extrabold text-white shadow-[0_10px_28px_rgba(15,23,42,0.22)]"
+            className="m3-press flex min-h-14 w-full items-center justify-center gap-2 rounded-[20px] bg-brand-primary px-5 py-3.5 text-sm font-extrabold text-white shadow-[0_10px_28px_rgba(28,25,23,0.22)]"
           >
             <PlusCircle className="h-5 w-5" />
             <span>
@@ -836,7 +857,6 @@ export function OrderTrackerClient({
           </Link>
         </div>
       ) : null}
-      </div>
     </div>
   );
 }

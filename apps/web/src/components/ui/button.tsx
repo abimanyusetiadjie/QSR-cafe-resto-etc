@@ -9,19 +9,19 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-brand-primary text-white hover:opacity-90 active:scale-[0.99] disabled:opacity-45",
+    "bg-brand-primary text-white shadow-xs hover:opacity-92 disabled:opacity-45",
   accent:
-    "bg-brand-accent text-white hover:opacity-90 active:scale-[0.99] disabled:opacity-45",
+    "bg-brand-accent text-white shadow-xs hover:opacity-92 disabled:opacity-45",
   secondary:
-    "bg-surface text-text-primary border border-border-subtle hover:bg-canvas active:scale-[0.99] disabled:opacity-45",
+    "bg-surface text-text-primary border border-border-subtle hover:bg-surface-tonal disabled:opacity-45",
   ghost:
-    "bg-transparent text-text-primary hover:bg-border-subtle/50 disabled:opacity-45",
+    "bg-transparent text-text-primary hover:bg-surface-tonal disabled:opacity-45",
   danger:
-    "bg-status-danger text-white hover:opacity-90 active:scale-[0.99] disabled:opacity-45",
+    "bg-status-danger text-white shadow-xs hover:opacity-92 disabled:opacity-45",
 };
 
 /**
- * High-contrast Light-Mode editorial button with >= 48px touch target (docs/design.md).
+ * High-contrast Light-Mode hospitality button with >= 48px touch target.
  */
 export function Button({
   variant = "primary",
@@ -33,7 +33,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed ${variantClasses[variant]} ${fullWidth ? "w-full" : ""} ${className}`}
+      className={`m3-press inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed ${variantClasses[variant]} ${fullWidth ? "w-full" : ""} ${className}`}
       {...props}
     />
   );

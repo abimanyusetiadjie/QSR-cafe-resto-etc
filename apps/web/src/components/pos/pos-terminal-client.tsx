@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   BellRing,
   CheckCircle2,
+  ChevronRight,
   Clock,
   CloudOff,
   LogOut,
@@ -11,6 +12,7 @@ import {
   PlayCircle,
   Printer,
   RefreshCw,
+  Scale,
   Search,
   ShoppingBag,
   Tag,
@@ -19,7 +21,10 @@ import {
   Wallet,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
+import { resolveProductImage } from "@/lib/menu-visuals";
 import {
   ApiClientError,
   createPOSOrder,
@@ -112,6 +117,7 @@ export function POSTerminalClient() {
     null
   );
   const [showShiftModal, setShowShiftModal] = useState(false);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [paymentModalOrder, setPaymentModalOrder] = useState<
     "NEW_CART" | OrderDetail | null
   >(null);
@@ -628,78 +634,383 @@ export function POSTerminalClient() {
     bootstrap?.settings.billing_mode === "OPEN_BILL" ||
     bootstrap?.settings.operation_mode === "RESTO_OPEN_BILL";
 
+  const cartItemCount = useMemo(
+    () => cart.reduce((acc, it) => acc + it.quantity, 0),
+    [cart]
+  );
+
+  const qtyByProductId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cart) {
+      map.set(item.product.id, (map.get(item.product.id) ?? 0) + item.quantity);
+    }
+    return map;
+  }, [cart]);
+
   if (!hydrated || loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <div className="rounded-xl border border-zinc-200 bg-white px-6 py-5 text-sm font-medium text-zinc-700 shadow-sm">
+      <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+        <div className="m3-card rounded-[24px] px-6 py-5 text-sm font-bold text-text-primary">
           Memuat Terminal POS Kasir...
         </div>
       </div>
     );
   }
 
+  const cartPanelContent = (
+    <>
+      {/* Channel & Table Context */}
+      <div className="space-y-3 border-b border-border-subtle p-4">
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { id: "POS_DINE_IN", label: "Dine-In", icon: Utensils },
+              { id: "POS_TAKEAWAY", label: "Takeaway", icon: ShoppingBag },
+              { id: "POS_PICKUP", label: "Pick-Up", icon: Clock },
+            ] as const
+          ).map((ch) => {
+            const Icon = ch.icon;
+            const active = channel === ch.id;
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => setChannel(ch.id)}
+                className={`m3-press flex min-h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition ${
+                  active
+                    ? "border-brand-primary bg-brand-primary text-white shadow-xs"
+                    : "border-border-subtle bg-canvas text-text-secondary hover:bg-surface-tonal hover:text-text-primary"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{ch.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedTable ? (
+          <div className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
+            <div className="min-w-0">
+              <span className="font-extrabold text-amber-950">
+                {selectedTable.table.label}
+              </span>
+              {selectedTable.active_session ? (
+                <span className="ml-2 font-mono text-amber-900">
+                  (PIN {selectedTable.active_session.pin_code})
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedTable(null)}
+              className="shrink-0 font-bold text-amber-900 underline"
+            >
+              Lepas
+            </button>
+          </div>
+        ) : channel === "POS_DINE_IN" && tables.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileCartOpen(false);
+              setLeftTab("TABLES");
+            }}
+            className="m3-press min-h-10 w-full rounded-xl border border-dashed border-border-subtle bg-canvas px-3 text-xs font-bold text-text-secondary hover:border-brand-primary hover:text-text-primary"
+          >
+            + Pilih Meja / Sesi Open Bill
+          </button>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="text"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            placeholder="Nama tamu (opsional)"
+            className="min-h-10 rounded-xl border border-border-subtle bg-canvas px-3 text-xs text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+          />
+          <input
+            type="tel"
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            placeholder="WhatsApp (poin)"
+            className="min-h-10 rounded-xl border border-border-subtle bg-canvas px-3 text-xs text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Cart Items */}
+      <div className="flex-1 overflow-y-auto p-4">
+        {cart.length === 0 ? (
+          <div className="flex h-44 flex-col items-center justify-center text-center text-text-secondary">
+            <ShoppingBag className="mb-2 h-8 w-8 opacity-40" />
+            <p className="text-sm font-bold text-text-primary">
+              Keranjang Kasir Kosong
+            </p>
+            <p className="mt-0.5 text-xs">
+              Ketuk kartu menu untuk menambahkan pesanan.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border-subtle/75">
+            {cart.map((item) => (
+              <div key={item.key} className="py-3 first:pt-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-text-primary">
+                      {item.product.name}
+                    </p>
+                    {item.weightGrams ? (
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-amber-800">
+                        <Scale className="h-3 w-3" />
+                        <span>
+                          {formatWeightLabel(item.weightGrams)} •{" "}
+                          {item.weightConfirmed ? "Berat Aktual" : "Estimasi Kolam"}
+                        </span>
+                      </p>
+                    ) : null}
+                    {item.selectedModifiers.length > 0 ? (
+                      <p className="mt-0.5 text-xs text-text-secondary">
+                        {item.selectedModifiers.map((m) => m.name).join(", ")}
+                      </p>
+                    ) : null}
+                    {item.notes ? (
+                      <p className="mt-0.5 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-950">
+                        Catatan: {item.notes}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-text-primary">
+                    {formatIDR(item.lineTotalIDR)}
+                  </span>
+                </div>
+
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="font-mono text-xs tabular-nums text-text-secondary">
+                    @ {formatIDR(item.unitTotalIDR)}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.key, -1)}
+                      className="m3-press flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-surface text-sm font-bold text-text-primary hover:bg-surface-tonal"
+                    >
+                      {item.quantity === 1 ? (
+                        <Trash2 className="h-3.5 w-3.5 text-status-danger" />
+                      ) : (
+                        "-"
+                      )}
+                    </button>
+                    <span className="w-7 text-center font-mono text-sm font-bold tabular-nums">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.key, 1)}
+                      className="m3-press flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-surface text-sm font-bold text-text-primary hover:bg-surface-tonal"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Totals & Checkout Buttons */}
+      <div className="space-y-3 border-t border-border-subtle bg-canvas/80 p-4 pb-safe">
+        {cart.length > 0 ? (
+          <div className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="pos-manual-discount"
+                className="flex items-center gap-1 text-[11px] font-bold text-text-secondary"
+              >
+                <Tag className="h-3.5 w-3.5 text-brand-accent" />
+                <span>Diskon Manual (Rp)</span>
+              </label>
+              <input
+                id="pos-manual-discount"
+                type="text"
+                inputMode="numeric"
+                value={posDiscountInput}
+                onChange={(e) =>
+                  setPosDiscountInput(e.target.value.replace(/\D/g, ""))
+                }
+                placeholder="0"
+                className="h-9 w-28 rounded-xl border border-border-subtle bg-canvas px-2.5 text-right font-mono text-xs font-bold text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+              />
+            </div>
+            {posDiscountNeedsManagerPin ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5">
+                <span className="text-[11px] font-bold text-amber-950">
+                  Diskon &gt;20% wajib PIN Manajer:
+                </span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={posManagerPin}
+                  onChange={(e) =>
+                    setPosManagerPin(e.target.value.replace(/\D/g, ""))
+                  }
+                  placeholder="6 digit"
+                  className="h-8 w-24 rounded-lg border border-amber-400 bg-white px-2 text-center font-mono text-xs font-bold tracking-widest text-text-primary focus:outline-none"
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="space-y-1 text-xs text-text-secondary">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span className="font-mono font-bold tabular-nums text-text-primary">
+              {formatIDR(totals.subtotalIDR)}
+            </span>
+          </div>
+          {posDiscountIDR > 0 ? (
+            <div className="flex justify-between font-bold text-status-success">
+              <span>Diskon Kasir</span>
+              <span className="font-mono tabular-nums">
+                -{formatIDR(posDiscountIDR)}
+              </span>
+            </div>
+          ) : null}
+          {totals.serviceChargeIDR > 0 ? (
+            <div className="flex justify-between">
+              <span>Service Charge</span>
+              <span className="font-mono tabular-nums">
+                {formatIDR(totals.serviceChargeIDR)}
+              </span>
+            </div>
+          ) : null}
+          {totals.taxPB1IDR > 0 ? (
+            <div className="flex justify-between">
+              <span>{bootstrap?.settings.tax_label?.trim() || "PB1"}</span>
+              <span className="font-mono tabular-nums">
+                {formatIDR(totals.taxPB1IDR)}
+              </span>
+            </div>
+          ) : null}
+          {totals.roundingIDR !== 0 ? (
+            <div className="flex justify-between">
+              <span>Pembulatan</span>
+              <span className="font-mono tabular-nums">
+                {totals.roundingIDR > 0 ? "+" : ""}
+                {formatIDR(totals.roundingIDR)}
+              </span>
+            </div>
+          ) : null}
+          <div className="flex justify-between border-t border-border-subtle pt-2 text-base font-extrabold text-text-primary">
+            <span>Total</span>
+            <span className="font-mono tabular-nums">
+              {formatIDR(totals.grandTotalIDR)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          {isOpenBillMode || selectedTable ? (
+            <button
+              type="button"
+              disabled={cart.length === 0 || holdingBill || !isOnline}
+              onClick={() => {
+                setMobileCartOpen(false);
+                void handleHoldOpenBill();
+              }}
+              className="m3-press min-h-12 flex-1 rounded-2xl border-2 border-brand-primary bg-surface px-3 text-xs font-extrabold text-brand-primary hover:bg-surface-tonal disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {holdingBill ? "Mengirim..." : "Tahan / Open Bill"}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={cart.length === 0}
+            onClick={() => {
+              setMobileCartOpen(false);
+              setPaymentModalOrder("NEW_CART");
+            }}
+            className="m3-press min-h-12 flex-1 rounded-2xl bg-brand-primary px-4 text-sm font-extrabold text-white shadow-sm hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {!isOnline
+              ? `Tunai Offline • ${formatIDR(totals.grandTotalIDR)}`
+              : `Bayar • ${formatIDR(totals.grandTotalIDR)}`}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-zinc-900">
-      {/* Top Status & Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white px-4 py-2.5">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div>
+    <div className="flex min-h-dvh flex-col bg-canvas text-text-primary lg:h-dvh lg:overflow-hidden animate-page-enter">
+      {/* Adaptive Warm Hospitality POS Header */}
+      <header className="sticky top-0 z-30 shrink-0 border-b border-border-subtle bg-surface/96 px-3.5 py-2.5 backdrop-blur-md sm:px-5">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-primary text-white shadow-xs">
+              <ShoppingBag className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight text-zinc-900">
+                <h1 className="truncate text-sm font-extrabold tracking-tight text-text-primary sm:text-base">
                   {bootstrap?.outlet.name ?? "Terminal POS"}
                 </h1>
                 {bootstrap ? (
-                  <span className="rounded-md bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                  <span className="hidden rounded-full bg-surface-tonal px-2.5 py-0.5 font-mono text-[10px] font-bold text-text-primary xl:inline-flex">
                     {bootstrap.settings.operation_mode}
                   </span>
                 ) : null}
               </div>
-              <p className="text-xs text-zinc-500">
+              <p className="truncate text-[11px] font-medium text-text-secondary">
                 Kasir: {user?.full_name} ({user?.role})
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Network Status Pill */}
             <button
               type="button"
               onClick={() => void handleSyncOfflineQueue(false)}
               disabled={syncingOffline || !isOnline}
-              className={`flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition ${
+              className={`m3-press flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${
                 isOnline
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  ? "border-emerald-200 bg-emerald-50 text-status-success hover:bg-emerald-100"
                   : "border-amber-400 bg-amber-100 text-amber-950"
               }`}
             >
               {isOnline ? (
-                <Wifi className="h-4 w-4 text-emerald-600" />
+                <Wifi className="h-3.5 w-3.5" />
               ) : (
-                <WifiOff className="h-4 w-4 text-amber-700" />
+                <WifiOff className="h-3.5 w-3.5" />
               )}
-              <span>
-                {isOnline ? "ONLINE" : "OFFLINE MODE"}
-                {pendingOfflineCount > 0
-                  ? ` • Sync (${pendingOfflineCount})`
-                  : ""}
+              <span className="hidden sm:inline">
+                {isOnline ? "Online" : "Offline"}
               </span>
+              {pendingOfflineCount > 0 ? (
+                <span className="font-mono">({pendingOfflineCount})</span>
+              ) : null}
               {syncingOffline ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                <RefreshCw className="h-3 w-3 animate-spin" />
               ) : null}
             </button>
 
             {/* Print Agent Status Pill */}
             <div
-              className={`flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+              title={`Print Agent: ${printAgentOnline ? "Online" : "Terputus"}`}
+              className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold ${
                 printAgentOnline
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-red-200 bg-red-50 text-red-700"
+                  ? "border-emerald-200 bg-emerald-50 text-status-success"
+                  : "border-red-200 bg-red-50 text-status-danger"
               }`}
             >
-              <Printer className="h-4 w-4" />
-              <span>
-                Print Agent: {printAgentOnline ? "Online" : "Terputus"}
+              <Printer className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">
+                Print: {printAgentOnline ? "Online" : "Off"}
               </span>
             </div>
 
@@ -708,24 +1019,24 @@ export function POSTerminalClient() {
               type="button"
               disabled={!isOnline || togglingQRIntake}
               onClick={() => void handleToggleQROrderIntake()}
-              className={`flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition disabled:opacity-50 ${
+              className={`m3-press flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition disabled:opacity-50 ${
                 isAcceptingQROrders
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  ? "border-emerald-200 bg-emerald-50 text-status-success hover:bg-emerald-100"
                   : "border-red-300 bg-red-100 text-red-900 hover:bg-red-200"
               }`}
               title="Jeda sementara atau aktifkan pesanan QR pelanggan saat dapur penuh"
             >
               {isAcceptingQROrders ? (
-                <PauseCircle className="h-4 w-4" />
+                <PauseCircle className="h-3.5 w-3.5" />
               ) : (
-                <PlayCircle className="h-4 w-4" />
+                <PlayCircle className="h-3.5 w-3.5" />
               )}
-              <span>
+              <span className="hidden md:inline">
                 {togglingQRIntake
-                  ? "Menyimpan..."
+                  ? "..."
                   : isAcceptingQROrders
-                    ? "Order QR: Aktif"
-                    : "Order QR: DIJEDA"}
+                    ? "QR Aktif"
+                    : "QR Dijeda"}
               </span>
             </button>
 
@@ -733,17 +1044,17 @@ export function POSTerminalClient() {
             <button
               type="button"
               onClick={() => setShowShiftModal(true)}
-              className={`flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${
+              className={`m3-press flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold ${
                 activeShift
-                  ? "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800"
+                  ? "border-brand-primary bg-brand-primary text-white shadow-xs"
                   : "border-amber-400 bg-amber-50 text-amber-950 hover:bg-amber-100"
               }`}
             >
-              <Wallet className="h-4 w-4" />
-              <span>
+              <Wallet className="h-3.5 w-3.5" />
+              <span className="truncate max-w-44">
                 {activeShift
-                  ? `Shift Aktif • ${formatIDR(activeShift.expected_cash_idr)}`
-                  : "Buka Shift Kasir"}
+                  ? `Shift • ${formatIDR(activeShift.expected_cash_idr)}`
+                  : "Buka Shift"}
               </span>
             </button>
 
@@ -753,7 +1064,7 @@ export function POSTerminalClient() {
               user.role === "superadmin") ? (
               <Link
                 to="/admin"
-                className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-900 bg-white px-3 text-xs font-bold text-zinc-900 hover:bg-zinc-100"
+                className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal sm:inline-flex"
               >
                 <span>Admin</span>
               </Link>
@@ -761,24 +1072,28 @@ export function POSTerminalClient() {
 
             <Link
               to="/waiter"
-              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-orange-900 hover:bg-orange-100"
+              className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 text-xs font-bold text-brand-accent hover:bg-orange-100 sm:inline-flex"
             >
-              <Utensils className="h-4 w-4" /> Pramusaji
+              <Utensils className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Pramusaji</span>
             </Link>
 
             <Link
               to="/kds"
-              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+              className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-secondary hover:bg-surface-tonal hover:text-text-primary sm:inline-flex"
             >
-              <Monitor className="h-4 w-4" /> KDS
+              <Monitor className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">KDS</span>
             </Link>
 
             <button
               type="button"
               onClick={() => {
-                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
+                void logoutAndRevoke().then(() =>
+                  navigate("/login", { replace: true })
+                );
               }}
-              className="flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100"
+              className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-red-50 text-status-danger"
               title="Keluar"
             >
               <LogOut className="h-4 w-4" />
@@ -809,14 +1124,14 @@ export function POSTerminalClient() {
                   key={call.id}
                   className="inline-flex items-center gap-2 rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs shadow-xs"
                 >
-                  <span className="font-bold text-zinc-900">
+                  <span className="font-bold text-text-primary">
                     {call.table_label}
                   </span>
                   <span className="font-semibold text-orange-800">
                     {callLabel}
                   </span>
                   {call.note ? (
-                    <span className="max-w-44 truncate text-zinc-600">
+                    <span className="max-w-44 truncate text-text-secondary">
                       &ldquo;{call.note}&rdquo;
                     </span>
                   ) : null}
@@ -855,32 +1170,32 @@ export function POSTerminalClient() {
         </div>
       ) : null}
       {toastMsg ? (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-zinc-800 bg-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-lg">
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-brand-primary bg-brand-primary px-5 py-3 text-sm font-semibold text-white shadow-lg">
           {toastMsg}
         </div>
       ) : null}
 
-      {/* Main 65% Left / 35% Right POS Workspace */}
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+      {/* Fixed-Viewport Dual-Pane POS on Desktop/Tablet Landscape, Single-Pane + Cart Drawer on Phone/Tablet Portrait */}
+      <main className="mx-auto grid w-full max-w-[1680px] flex-1 grid-cols-1 gap-4 p-3.5 pb-24 sm:p-4 sm:pb-24 lg:grid-cols-12 lg:overflow-hidden lg:pb-4">
         {/* LEFT COLUMN (65% -> 8/12) */}
-        <section className="flex flex-col gap-4 lg:col-span-8">
+        <section className="flex flex-col gap-4 lg:col-span-8 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           {/* Mode Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white p-2">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="m3-card flex flex-wrap items-center justify-between gap-2 rounded-[20px] p-2">
+            <div className="no-scrollbar flex flex-1 gap-1.5 overflow-x-auto">
               {(
                 [
                   { id: "CATALOG", label: "Katalog Menu" },
                   {
                     id: "TABLES",
-                    label: `Meja (${tables.filter((t) => t.status === "OCCUPIED").length}/${tables.length})`,
+                    label: `Saung & Meja (${tables.filter((t) => t.status === "OCCUPIED").length}/${tables.length})`,
                   },
                   {
                     id: "BILLS",
-                    label: `Tagihan Aktif (${activeOrders.length})`,
+                    label: `Tagihan (${activeOrders.length})`,
                   },
                   {
                     id: "OFFLINE",
-                    label: `Antrean Offline (${pendingOfflineCount})`,
+                    label: `Offline (${pendingOfflineCount})`,
                   },
                 ] as const
               ).map((tab) => (
@@ -888,10 +1203,10 @@ export function POSTerminalClient() {
                   key={tab.id}
                   type="button"
                   onClick={() => setLeftTab(tab.id)}
-                  className={`min-h-11 rounded-lg px-4 text-xs font-bold transition ${
+                  className={`m3-press min-h-10 shrink-0 rounded-full px-4 text-xs font-bold transition ${
                     leftTab === tab.id
-                      ? "bg-zinc-900 text-white"
-                      : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                      ? "bg-brand-primary text-white shadow-xs"
+                      : "bg-surface-tonal/80 text-text-secondary hover:bg-surface-tonal hover:text-text-primary"
                   }`}
                 >
                   {tab.label}
@@ -902,34 +1217,35 @@ export function POSTerminalClient() {
               type="button"
               onClick={() => void refreshOperationalState()}
               disabled={!isOnline}
-              className="flex min-h-11 items-center gap-1.5 rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+              className="m3-press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3.5 text-xs font-bold text-text-primary hover:bg-surface-tonal disabled:opacity-40"
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Muat Ulang
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Segarkan</span>
             </button>
           </div>
 
           {leftTab === "CATALOG" ? (
             <div className="space-y-4">
               {/* Search & Category Pills */}
-              <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3.5">
+              <div className="m3-card space-y-3 rounded-[22px] p-3.5">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari nama menu atau SKU..."
-                    className="min-h-12 w-full rounded-lg border border-zinc-300 bg-slate-50 pl-10 pr-4 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                    className="min-h-11 w-full rounded-full border border-border-subtle bg-canvas pl-10 pr-4 text-sm text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
                   />
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
                   <button
                     type="button"
                     onClick={() => setSelectedCategoryId("ALL")}
-                    className={`min-h-10 rounded-lg px-3.5 text-xs font-bold ${
+                    className={`m3-press min-h-9 shrink-0 rounded-full px-4 text-xs font-bold ${
                       selectedCategoryId === "ALL"
-                        ? "bg-zinc-900 text-white"
-                        : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                        ? "bg-brand-primary text-white shadow-xs"
+                        : "bg-surface-tonal/80 text-text-secondary hover:text-text-primary"
                     }`}
                   >
                     Semua Menu
@@ -939,10 +1255,10 @@ export function POSTerminalClient() {
                       key={cat.id}
                       type="button"
                       onClick={() => setSelectedCategoryId(cat.id)}
-                      className={`min-h-10 rounded-lg px-3.5 text-xs font-bold ${
+                      className={`m3-press min-h-9 shrink-0 rounded-full px-4 text-xs font-bold ${
                         selectedCategoryId === cat.id
-                          ? "bg-zinc-900 text-white"
-                          : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                          ? "bg-brand-primary text-white shadow-xs"
+                          : "bg-surface-tonal/80 text-text-secondary hover:text-text-primary"
                       }`}
                     >
                       {cat.name}
@@ -951,66 +1267,83 @@ export function POSTerminalClient() {
                 </div>
               </div>
 
-              {/* Fast Product Grid */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {/* Visual Touch POS Product Grid */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5">
                 {filteredProducts.map((product) => {
                   const soldOut =
                     !product.is_available ||
                     (product.track_stock && product.daily_stock <= 0);
+                  const qtyInCart = qtyByProductId.get(product.id) ?? 0;
+                  const imgUrl = resolveProductImage(product);
                   return (
                     <button
                       key={product.id}
                       type="button"
                       disabled={soldOut}
                       onClick={() => handleProductTap(product)}
-                      className={`flex min-h-[124px] flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+                      className={`m3-card m3-press group flex flex-col overflow-hidden rounded-[20px] text-left transition ${
                         soldOut
-                          ? "cursor-not-allowed border-zinc-200 bg-zinc-100 opacity-60"
-                          : "border-zinc-200 bg-white hover:border-zinc-900 active:scale-[0.99]"
+                          ? "cursor-not-allowed opacity-55"
+                          : qtyInCart > 0
+                            ? "border-brand-primary/50 ring-2 ring-brand-primary/15"
+                            : "hover:border-brand-primary/40"
                       }`}
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-1">
-                          <span className="font-mono text-[11px] font-semibold text-zinc-500">
-                            {product.sku}
+                      <div className="relative h-24 w-full bg-surface-tonal sm:h-26">
+                        <img
+                          src={imgUrl}
+                          alt={product.name}
+                          loading="lazy"
+                          className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${
+                            soldOut ? "grayscale" : ""
+                          }`}
+                        />
+                        {qtyInCart > 0 ? (
+                          <span className="animate-badge-pop absolute top-2 right-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-primary px-1.5 font-mono text-xs font-extrabold text-white shadow-md">
+                            {qtyInCart}
                           </span>
-                          {product.track_stock ? (
-                            <span
-                              className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                                soldOut
-                                  ? "bg-red-100 text-red-700"
-                                  : product.daily_stock <= 5
-                                    ? "bg-amber-100 text-amber-900"
-                                    : "bg-zinc-100 text-zinc-700"
-                              }`}
-                            >
-                              {soldOut ? "HABIS" : `Stok ${product.daily_stock}`}
+                        ) : null}
+                        {soldOut ? (
+                          <span className="absolute top-2 left-2 rounded-full bg-status-danger px-2 py-0.5 text-[10px] font-extrabold text-white">
+                            HABIS
+                          </span>
+                        ) : product.pricing_unit === "PER_100G" ? (
+                          <span className="absolute top-2 left-2 inline-flex items-center gap-0.5 rounded-full bg-amber-100/95 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">
+                            <Scale className="h-2.5 w-2.5" />
+                            Timbang
+                          </span>
+                        ) : product.track_stock && product.daily_stock <= 5 ? (
+                          <span className="absolute top-2 left-2 rounded-full bg-amber-100/95 px-2 py-0.5 font-mono text-[10px] font-extrabold text-amber-950">
+                            Sisa {product.daily_stock}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-1 flex-col justify-between p-3">
+                        <div>
+                          <p className="font-mono text-[10px] font-semibold text-text-secondary">
+                            {product.sku}
+                          </p>
+                          <h3 className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug text-text-primary sm:text-[13px]">
+                            {product.name}
+                          </h3>
+                        </div>
+
+                        <div className="mt-2.5 flex items-center justify-between gap-1">
+                          <span className="font-mono text-xs font-extrabold tabular-nums text-text-primary sm:text-sm">
+                            {formatIDR(product.price_idr)}
+                            {product.pricing_unit === "PER_100G" ? (
+                              <span className="font-sans text-[10px] font-bold text-amber-800">
+                                /100g
+                              </span>
+                            ) : null}
+                          </span>
+                          {product.modifier_groups.length > 0 && !soldOut ? (
+                            <span className="rounded-full bg-surface-tonal px-2 py-0.5 text-[10px] font-bold text-text-secondary">
+                              +Opsi
                             </span>
                           ) : null}
                         </div>
-                        <h3 className="mt-1.5 line-clamp-2 text-sm font-bold leading-snug text-zinc-900">
-                          {product.name}
-                        </h3>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-1">
-                        <span className="font-mono text-sm font-extrabold tabular-nums text-zinc-900">
-                          {formatIDR(product.price_idr)}
-                          {product.pricing_unit === "PER_100G" ? (
-                            <span className="font-sans text-[10px] font-bold text-amber-800">
-                              /100g
-                            </span>
-                          ) : null}
-                        </span>
-                        {product.pricing_unit === "PER_100G" ? (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                            Timbang
-                          </span>
-                        ) : product.modifier_groups.length > 0 ? (
-                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
-                            +Opsi
-                          </span>
-                        ) : null}
                       </div>
                     </button>
                   );
@@ -1042,13 +1375,13 @@ export function POSTerminalClient() {
             ) : null
           ) : (
             /* Offline Cash Queue Tab */
-            <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
+            <div className="space-y-3 rounded-xl border border-border-subtle bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-zinc-900">
+                  <h2 className="text-sm font-bold text-text-primary">
                     Antrean Transaksi Tunai Offline (IndexedDB)
                   </h2>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-text-secondary">
                     Setiap transaksi memiliki `offline_client_id` unik sehingga
                     aman disinkronkan ulang tanpa duplikasi.
                   </p>
@@ -1058,7 +1391,7 @@ export function POSTerminalClient() {
                     type="button"
                     disabled={syncingOffline || !isOnline || pendingOfflineCount === 0}
                     onClick={() => void handleSyncOfflineQueue(false)}
-                    className="min-h-11 rounded-lg bg-zinc-900 px-4 text-xs font-semibold text-white hover:bg-zinc-800 disabled:bg-zinc-300"
+                    className="min-h-11 rounded-lg bg-brand-primary px-4 text-xs font-semibold text-white hover:opacity-92 disabled:bg-border-subtle"
                   >
                     {syncingOffline
                       ? "Menyinkronkan..."
@@ -1071,7 +1404,7 @@ export function POSTerminalClient() {
                       await clearSyncedOfflineOrders(outletId);
                       await refreshOfflineList();
                     }}
-                    className="min-h-11 rounded-lg border border-zinc-300 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                    className="min-h-11 rounded-lg border border-border-subtle px-3 text-xs font-semibold text-text-secondary hover:bg-surface-tonal"
                   >
                     Bersihkan yang Sukses
                   </button>
@@ -1079,12 +1412,12 @@ export function POSTerminalClient() {
               </div>
 
               {offlineRecords.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-zinc-200 bg-slate-50 p-8 text-center text-xs text-zinc-500">
-                  <CloudOff className="mx-auto mb-2 h-6 w-6 text-zinc-400" />
+                <div className="rounded-lg border border-dashed border-border-subtle bg-canvas p-8 text-center text-xs text-text-secondary">
+                  <CloudOff className="mx-auto mb-2 h-6 w-6 text-text-secondary/75" />
                   Tidak ada transaksi offline tersimpan di perangkat ini.
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-200 rounded-lg border border-zinc-200">
+                <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
                   {offlineRecords.map((rec) => (
                     <div
                       key={rec.offline_client_id}
@@ -1103,12 +1436,12 @@ export function POSTerminalClient() {
                           >
                             {rec.status}
                           </span>
-                          <span className="font-mono text-xs text-zinc-600">
+                          <span className="font-mono text-xs text-text-secondary">
                             {rec.synced_order_number ??
                               rec.offline_client_id.slice(0, 14)}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs font-medium text-zinc-800">
+                        <p className="mt-1 text-xs font-medium text-text-primary">
                           {rec.items_summary}
                         </p>
                         {rec.last_error ? (
@@ -1118,10 +1451,10 @@ export function POSTerminalClient() {
                         ) : null}
                       </div>
                       <div className="text-right">
-                        <p className="font-mono text-sm font-bold tabular-nums text-zinc-900">
+                        <p className="font-mono text-sm font-bold tabular-nums text-text-primary">
                           {formatIDR(rec.estimated_total_idr)}
                         </p>
-                        <p className="font-mono text-[11px] text-zinc-500">
+                        <p className="font-mono text-[11px] text-text-secondary">
                           Tunai: {formatIDR(rec.cash_received_idr)}
                         </p>
                       </div>
@@ -1133,284 +1466,69 @@ export function POSTerminalClient() {
           )}
         </section>
 
-        {/* RIGHT COLUMN (35% -> 4/12): Active Cart & Checkout */}
-        <aside className="flex flex-col rounded-xl border border-zinc-200 bg-white lg:col-span-4 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)]">
-          {/* Channel & Table Context */}
-          <div className="space-y-3 border-b border-zinc-200 p-4">
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: "POS_DINE_IN", label: "Dine-In", icon: Utensils },
-                  { id: "POS_TAKEAWAY", label: "Takeaway", icon: ShoppingBag },
-                  { id: "POS_PICKUP", label: "Pick-Up", icon: Clock },
-                ] as const
-              ).map((ch) => {
-                const Icon = ch.icon;
-                const active = channel === ch.id;
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => setChannel(ch.id)}
-                    className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border text-xs font-bold ${
-                      active
-                        ? "border-zinc-900 bg-zinc-900 text-white"
-                        : "border-zinc-200 bg-slate-50 text-zinc-700 hover:bg-zinc-100"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{ch.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedTable ? (
-              <div className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
-                <div>
-                  <span className="font-bold text-amber-950">
-                    {selectedTable.table.label}
-                  </span>
-                  {selectedTable.active_session ? (
-                    <span className="ml-2 font-mono text-amber-900">
-                      (Sesi aktif • PIN {selectedTable.active_session.pin_code})
-                    </span>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedTable(null)}
-                  className="font-semibold text-amber-900 underline"
-                >
-                  Lepas
-                </button>
-              </div>
-            ) : channel === "POS_DINE_IN" && tables.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setLeftTab("TABLES")}
-                className="min-h-10 w-full rounded-lg border border-dashed border-zinc-300 bg-slate-50 px-3 text-xs font-semibold text-zinc-700 hover:border-zinc-500"
-              >
-                + Pilih Meja / Sesi Open Bill
-              </button>
-            ) : null}
-
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Nama tamu (opsional)"
-                className="min-h-10 rounded-lg border border-zinc-200 bg-slate-50 px-3 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
-              />
-              <input
-                type="tel"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="WhatsApp (poin loyalitas)"
-                className="min-h-10 rounded-lg border border-zinc-200 bg-slate-50 px-3 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Cart Items */}
-          <div className="flex-1 overflow-y-auto p-4">
-            {cart.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center text-center text-zinc-400">
-                <ShoppingBag className="mb-2 h-8 w-8" />
-                <p className="text-sm font-semibold text-zinc-600">
-                  Keranjang Kasir Kosong
-                </p>
-                <p className="mt-0.5 text-xs">
-                  Ketuk menu di sebelah kiri untuk menambahkan pesanan.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-zinc-100">
-                {cart.map((item) => (
-                  <div key={item.key} className="py-3 first:pt-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-zinc-900">
-                          {item.product.name}
-                        </p>
-                        {item.weightGrams ? (
-                          <p className="mt-0.5 text-[11px] font-semibold text-amber-800">
-                            ⚖️ {formatWeightLabel(item.weightGrams)} •{" "}
-                            {item.weightConfirmed ? "Berat Aktual" : "Estimasi Kolam"}
-                          </p>
-                        ) : null}
-                        {item.selectedModifiers.length > 0 ? (
-                          <p className="mt-0.5 text-xs text-zinc-600">
-                            {item.selectedModifiers
-                              .map((m) => m.name)
-                              .join(", ")}
-                          </p>
-                        ) : null}
-                        {item.notes ? (
-                          <p className="mt-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-950">
-                            Catatan: {item.notes}
-                          </p>
-                        ) : null}
-                      </div>
-                      <span className="font-mono text-sm font-bold tabular-nums text-zinc-900">
-                        {formatIDR(item.lineTotalIDR)}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="font-mono text-xs tabular-nums text-zinc-500">
-                        @ {formatIDR(item.unitTotalIDR)}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.key, -1)}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-300 bg-white text-sm font-bold text-zinc-900 hover:bg-zinc-100"
-                        >
-                          {item.quantity === 1 ? (
-                            <Trash2 className="h-3.5 w-3.5 text-red-600" />
-                          ) : (
-                            "-"
-                          )}
-                        </button>
-                        <span className="w-7 text-center font-mono text-sm font-bold tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.key, 1)}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-300 bg-white text-sm font-bold text-zinc-900 hover:bg-zinc-100"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Totals & Checkout Buttons */}
-          <div className="space-y-3 border-t border-zinc-200 bg-slate-50 p-4">
-            {/* Manual Cashier Discount + Manager PIN Guard (>20%) */}
-            {cart.length > 0 ? (
-              <div className="space-y-2 rounded-lg border border-zinc-200 bg-white p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="pos-manual-discount"
-                    className="flex items-center gap-1 text-[11px] font-bold text-zinc-700"
-                  >
-                    <Tag className="h-3.5 w-3.5 text-brand-accent" />
-                    <span>Diskon Manual (Rp)</span>
-                  </label>
-                  <input
-                    id="pos-manual-discount"
-                    type="text"
-                    inputMode="numeric"
-                    value={posDiscountInput}
-                    onChange={(e) =>
-                      setPosDiscountInput(e.target.value.replace(/\D/g, ""))
-                    }
-                    placeholder="0"
-                    className="h-9 w-28 rounded-md border border-zinc-300 bg-slate-50 px-2.5 text-right font-mono text-xs font-bold text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
-                  />
-                </div>
-                {posDiscountNeedsManagerPin ? (
-                  <div className="flex items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5">
-                    <span className="text-[11px] font-bold text-amber-950">
-                      Diskon &gt;20% butuh PIN Manajer:
-                    </span>
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={posManagerPin}
-                      onChange={(e) =>
-                        setPosManagerPin(e.target.value.replace(/\D/g, ""))
-                      }
-                      placeholder="6 digit"
-                      className="h-8 w-24 rounded border border-amber-400 bg-white px-2 text-center font-mono text-xs font-bold tracking-widest text-zinc-900 focus:outline-none"
-                    />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
-            <div className="space-y-1 text-xs text-zinc-600">
-              <div className="flex justify-between">
-                <span>Subtotal</span>
-                <span className="font-mono font-semibold tabular-nums text-zinc-900">
-                  {formatIDR(totals.subtotalIDR)}
-                </span>
-              </div>
-              {posDiscountIDR > 0 ? (
-                <div className="flex justify-between font-semibold text-emerald-700">
-                  <span>Diskon Kasir</span>
-                  <span className="font-mono tabular-nums">
-                    -{formatIDR(posDiscountIDR)}
-                  </span>
-                </div>
-              ) : null}
-              {totals.serviceChargeIDR > 0 ? (
-                <div className="flex justify-between">
-                  <span>Service Charge</span>
-                  <span className="font-mono tabular-nums">
-                    {formatIDR(totals.serviceChargeIDR)}
-                  </span>
-                </div>
-              ) : null}
-              {totals.taxPB1IDR > 0 ? (
-                <div className="flex justify-between">
-                  <span>{bootstrap?.settings.tax_label?.trim() || "PB1"}</span>
-                  <span className="font-mono tabular-nums">
-                    {formatIDR(totals.taxPB1IDR)}
-                  </span>
-                </div>
-              ) : null}
-              {totals.roundingIDR !== 0 ? (
-                <div className="flex justify-between">
-                  <span>Pembulatan</span>
-                  <span className="font-mono tabular-nums">
-                    {totals.roundingIDR > 0 ? "+" : ""}
-                    {formatIDR(totals.roundingIDR)}
-                  </span>
-                </div>
-              ) : null}
-              <div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-extrabold text-zinc-900">
-                <span>Total</span>
-                <span className="font-mono tabular-nums">
-                  {formatIDR(totals.grandTotalIDR)}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              {isOpenBillMode || selectedTable ? (
-                <button
-                  type="button"
-                  disabled={cart.length === 0 || holdingBill || !isOnline}
-                  onClick={() => void handleHoldOpenBill()}
-                  className="min-h-12 flex-1 rounded-lg border-2 border-zinc-900 bg-white px-3 text-xs font-extrabold text-zinc-900 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:border-zinc-300 disabled:text-zinc-400"
-                >
-                  {holdingBill ? "Mengirim..." : "Tahan / Open Bill"}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={() => setPaymentModalOrder("NEW_CART")}
-                className="min-h-12 flex-1 rounded-lg bg-zinc-900 px-4 text-sm font-extrabold text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
-              >
-                {!isOnline
-                  ? `Tunai Offline • ${formatIDR(totals.grandTotalIDR)}`
-                  : `Bayar • ${formatIDR(totals.grandTotalIDR)}`}
-              </button>
-            </div>
-          </div>
+        {/* RIGHT COLUMN (35% -> 4/12): Fixed-Height Pinned Cart on Desktop/Tablet Landscape */}
+        <aside className="m3-card-elevated hidden overflow-hidden rounded-[24px] lg:col-span-4 lg:flex lg:min-h-0 lg:flex-col">
+          {cartPanelContent}
         </aside>
       </main>
+
+      {/* Mobile & Tablet Portrait Floating POS Cart Bar (< lg) */}
+      <div className="bottom-safe-float fixed inset-x-3.5 z-30 mx-auto max-w-xl lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileCartOpen(true)}
+          className="m3-press flex min-h-14 w-full items-center justify-between gap-3 rounded-[20px] bg-brand-primary px-4 text-white shadow-[0_10px_28px_rgba(28,25,23,0.28)]"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 min-w-9 items-center justify-center rounded-xl bg-brand-accent px-2 font-mono text-sm font-extrabold tabular-nums">
+              {cartItemCount}
+            </span>
+            <div className="text-left">
+              <p className="text-sm font-extrabold leading-tight">
+                {cartItemCount > 0 ? "Keranjang Kasir & Bayar" : "Buka Panel Kasir"}
+              </p>
+              <p className="text-[11px] text-white/75">
+                {selectedTable ? selectedTable.table.label : channel.replace("POS_", "")}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-base font-extrabold tabular-nums">
+              {formatIDR(totals.grandTotalIDR)}
+            </span>
+            <ChevronRight className="h-5 w-5 text-white/80" />
+          </div>
+        </button>
+      </div>
+
+      {/* Mobile & Tablet Portrait Adaptive Cart Drawer */}
+      {mobileCartOpen ? (
+        <NativeBottomSheet
+          onClose={() => setMobileCartOpen(false)}
+          maxHeightClass="max-h-[92dvh]"
+          desktopVariant="drawer"
+        >
+          <div className="flex items-center justify-between border-b border-border-subtle px-4 pt-1 pb-3 sm:pt-4">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="h-4 w-4 text-brand-primary" />
+              <h2 className="text-sm font-extrabold text-text-primary">
+                Keranjang Kasir ({cartItemCount} item)
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileCartOpen(false)}
+              aria-label="Tutup keranjang kasir"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-tonal text-text-primary"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {cartPanelContent}
+          </div>
+        </NativeBottomSheet>
+      ) : null}
 
       {/* Modifier Modal */}
       {modifierProduct ? (

@@ -8,12 +8,19 @@ interface NativeBottomSheetProps {
   surfaceClassName?: string;
   hideHandle?: boolean;
   overlayHandle?: boolean;
+  /**
+   * Adaptive presentation on Tablet & Desktop (>= 640px):
+   * - "modal": centered elevated Hospitality dialog
+   * - "drawer": right-hand Material 3 Side Sheet drawer (ideal for Cart & Bill)
+   */
+  desktopVariant?: "modal" | "drawer";
   children: ReactNode;
 }
 
 /**
- * Flutter / Material 3 Modal Bottom Sheet with native pointer drag-to-dismiss,
- * flick velocity detection, backdrop fade damping, Escape key, and body scroll lock.
+ * Adaptive Material 3 Modal Sheet:
+ * - Compact (< 640px Phone): draggable swipe-to-dismiss Bottom Sheet with flick velocity
+ * - Medium / Expanded (>= 640px Tablet & Desktop): centered Modal Dialog or Right Side Drawer
  */
 export function NativeBottomSheet({
   onClose,
@@ -22,6 +29,7 @@ export function NativeBottomSheet({
   surfaceClassName = "bg-surface",
   hideHandle = false,
   overlayHandle = false,
+  desktopVariant = "modal",
   children,
 }: NativeBottomSheetProps) {
   const [dragY, setDragY] = useState(0);
@@ -57,7 +65,6 @@ export function NativeBottomSheet({
     if (delta > 0) {
       setDragY(delta);
     } else {
-      // Gentle rubber-band resistance when pulling upward
       setDragY(Math.max(-18, delta * 0.15));
     }
   }
@@ -65,7 +72,7 @@ export function NativeBottomSheet({
   function finishDrag() {
     if (startYRef.current === null) return;
     const elapsed = Math.max(1, performance.now() - startTimeRef.current);
-    const velocity = dragY / elapsed; // px per ms
+    const velocity = dragY / elapsed;
     const shouldDismiss = dragY > 105 || (dragY > 36 && velocity > 0.55);
     startYRef.current = null;
     setIsDragging(false);
@@ -78,9 +85,19 @@ export function NativeBottomSheet({
 
   const backdropOpacity = Math.max(0.18, 1 - Math.max(0, dragY) / 360);
 
+  const backdropAlignClass =
+    desktopVariant === "drawer"
+      ? "items-end justify-center sm:items-stretch sm:justify-end"
+      : "items-end justify-center sm:items-center sm:p-5";
+
+  const panelResponsiveClass =
+    desktopVariant === "drawer"
+      ? `animate-sheet-up sm:animate-sheet-right w-full rounded-t-[28px] ${maxHeightClass} sm:h-dvh sm:max-h-dvh sm:max-w-[460px] sm:rounded-none sm:rounded-l-[28px]`
+      : `animate-sheet-up w-full rounded-t-[28px] ${maxHeightClass} sm:max-h-[88dvh] sm:max-w-[520px] sm:rounded-[28px]`;
+
   const sheetNode = (
     <div
-      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 backdrop-blur-[2px]"
+      className={`animate-backdrop-in fixed inset-0 z-50 flex bg-stone-950/48 backdrop-blur-[2px] ${backdropAlignClass}`}
       style={{ opacity: backdropOpacity }}
       role="dialog"
       aria-modal="true"
@@ -90,7 +107,7 @@ export function NativeBottomSheet({
       }}
     >
       <div
-        className={`animate-sheet-up relative flex w-full max-w-[460px] flex-col overflow-hidden rounded-t-[28px] shadow-[0_-10px_40px_rgba(15,23,42,0.22)] ${maxHeightClass} ${surfaceClassName}`}
+        className={`relative flex flex-col overflow-hidden shadow-[0_-10px_44px_rgba(28,25,23,0.22)] sm:shadow-2xl ${panelResponsiveClass} ${surfaceClassName}`}
         style={{
           transform: dragY !== 0 ? `translate3d(0, ${dragY}px, 0)` : undefined,
           transition: isDragging
@@ -98,27 +115,27 @@ export function NativeBottomSheet({
             : "transform 220ms cubic-bezier(0.2, 0.9, 0.25, 1)",
         }}
       >
-        {/* Native Material 3 Drag Handle Strip */}
+        {/* Mobile Drag Handle Strip (hidden on Tablet/Desktop where modal/drawer has close button) */}
         {!hideHandle && !overlayHandle ? (
           <div
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={finishDrag}
             onPointerCancel={finishDrag}
-            className="flex shrink-0 cursor-grab touch-none justify-center pt-3 pb-2 active:cursor-grabbing"
+            className="flex shrink-0 cursor-grab touch-none justify-center pt-3 pb-1.5 active:cursor-grabbing sm:hidden"
           >
-            <div className="h-1.5 w-10 rounded-full bg-slate-300/90" />
+            <div className="h-1.5 w-10 rounded-full bg-stone-300" />
           </div>
         ) : null}
 
-        {/* Overlay Drag Handle (for sheets with full-bleed hero image) */}
+        {/* Overlay Drag Handle for full-bleed hero image sheets (mobile only) */}
         {!hideHandle && overlayHandle ? (
           <div
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={finishDrag}
             onPointerCancel={finishDrag}
-            className="absolute inset-x-0 top-0 z-20 flex h-10 cursor-grab touch-none items-start justify-center pt-2.5 active:cursor-grabbing"
+            className="absolute inset-x-0 top-0 z-20 flex h-10 cursor-grab touch-none items-start justify-center pt-2.5 active:cursor-grabbing sm:hidden"
           >
             <div className="h-1.5 w-11 rounded-full bg-white/90 shadow-sm" />
           </div>

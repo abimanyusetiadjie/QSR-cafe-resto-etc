@@ -13,25 +13,25 @@ export interface AndroidNavItem {
 interface AndroidBottomNavProps {
   items: AndroidNavItem[];
   activeId: string;
-  maxWidthClass?: string;
+  className?: string;
 }
 
 /**
- * Material 3 NavigationBar with iconic pill active indicator, spring press physics,
- * unread badge pills, and Android gesture-bar safe-area padding.
+ * Material 3 Bottom NavigationBar for Compact (Phone) viewports.
+ * Adapts smoothly alongside tablet NavigationRail / desktop Sidebars via responsive visibility classes.
  */
 export function AndroidBottomNav({
   items,
   activeId,
-  maxWidthClass = "max-w-[460px]",
+  className = "",
 }: AndroidBottomNavProps) {
   return (
     <nav
       aria-label="Navigasi Utama"
-      className={`fixed inset-x-0 bottom-0 z-30 mx-auto w-full ${maxWidthClass} border-t border-border-subtle/80 bg-surface/96 backdrop-blur-md pb-safe shadow-[0_-4px_20px_rgba(15,23,42,0.06)]`}
+      className={`fixed inset-x-0 bottom-0 z-30 w-full border-t border-border-subtle bg-surface/96 backdrop-blur-md pb-safe shadow-[0_-4px_20px_rgba(28,25,23,0.06)] ${className}`}
     >
       <div
-        className="grid pt-1.5 pb-1"
+        className="mx-auto grid max-w-lg pt-1.5 pb-1"
         style={{
           gridTemplateColumns: `repeat(${Math.max(1, items.length)}, minmax(0, 1fr))`,
         }}
@@ -57,7 +57,7 @@ export function AndroidBottomNav({
                 className={`relative flex h-8 w-16 items-center justify-center rounded-full transition-all duration-200 ${
                   active
                     ? "bg-brand-primary/12 text-brand-primary"
-                    : "bg-transparent text-text-secondary group-hover:bg-slate-100"
+                    : "bg-transparent text-text-secondary group-hover:bg-surface-tonal"
                 }`}
               >
                 <Icon

@@ -14,6 +14,8 @@ import {
   formatIDR,
   formatWeightLabel,
 } from "@/lib/format";
+import { resolveProductImage } from "@/lib/menu-visuals";
+import { NativeBottomSheet } from "@/components/ui/native-bottom-sheet";
 import type {
   ModifierItem,
   POSTableView,
@@ -225,10 +227,11 @@ export function WaiterOrderTab({
   }
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="grid grid-cols-1 gap-5 pb-20 lg:grid-cols-12 lg:items-start lg:pb-4">
+      <div className="space-y-4 lg:col-span-8">
       {/* Target Saung Picker */}
-      <div className="rounded-2xl border border-zinc-200 bg-white p-3.5">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+      <div className="m3-card rounded-[22px] p-4">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary">
           Saung / Meja Tujuan Captain Order
         </p>
         {occupiedTables.length === 0 ? (
@@ -236,7 +239,7 @@ export function WaiterOrderTab({
             Belum ada sesi saung yang dibuka. Buka sesi saung terlebih dahulu di tab Saung.
           </p>
         ) : (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             {occupiedTables.map((tv) => {
               const active = tv.table.id === selectedTableId;
               return (
@@ -244,10 +247,10 @@ export function WaiterOrderTab({
                   key={tv.table.id}
                   type="button"
                   onClick={() => onSelectTableId(tv.table.id)}
-                  className={`min-h-10 rounded-xl border px-3 text-xs font-bold transition ${
+                  className={`m3-press min-h-10 rounded-full border px-3.5 text-xs font-bold transition ${
                     active
-                      ? "border-zinc-900 bg-zinc-900 text-white"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-zinc-400"
+                      ? "border-brand-primary bg-brand-primary text-white shadow-xs"
+                      : "border-border-subtle bg-surface-tonal/70 text-text-primary hover:bg-surface-tonal"
                   }`}
                 >
                   {tv.table.label}
@@ -268,13 +271,13 @@ export function WaiterOrderTab({
       {/* Search & Category Chips */}
       <div className="space-y-2.5">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-secondary/75" />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari menu, misal Gurame, Liwet, Kelapa..."
-            className="min-h-11 w-full rounded-xl border border-zinc-200 bg-white pr-4 pl-10 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+            className="min-h-11 w-full rounded-xl border border-border-subtle bg-white pr-4 pl-10 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
           />
         </div>
 
@@ -284,8 +287,8 @@ export function WaiterOrderTab({
             onClick={() => setSelectedCategoryId("ALL")}
             className={`min-h-9 shrink-0 rounded-full px-3.5 text-xs font-bold ${
               selectedCategoryId === "ALL"
-                ? "bg-zinc-900 text-white"
-                : "border border-zinc-200 bg-white text-zinc-700"
+                ? "bg-brand-primary text-white"
+                : "border border-border-subtle bg-white text-text-secondary"
             }`}
           >
             Semua Menu
@@ -297,8 +300,8 @@ export function WaiterOrderTab({
               onClick={() => setSelectedCategoryId(cat.id)}
               className={`min-h-9 shrink-0 rounded-full px-3.5 text-xs font-bold ${
                 selectedCategoryId === cat.id
-                  ? "bg-zinc-900 text-white"
-                  : "border border-zinc-200 bg-white text-zinc-700"
+                  ? "bg-brand-primary text-white"
+                  : "border border-border-subtle bg-white text-text-secondary"
               }`}
             >
               {cat.name}
@@ -307,79 +310,193 @@ export function WaiterOrderTab({
         </div>
       </div>
 
-      {/* Mobile-First Product Grid */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      {/* Visual Hospitality Product Grid */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
         {filteredProducts.map((product) => {
           const soldOut =
             !product.is_available ||
             (product.track_stock && product.daily_stock <= 0);
           const isWeighted = product.pricing_unit === "PER_100G";
+          const imgUrl = resolveProductImage(product);
           return (
             <button
               key={product.id}
               type="button"
               disabled={soldOut}
               onClick={() => handleTapProduct(product)}
-              className={`flex min-h-[112px] flex-col justify-between rounded-2xl border p-3 text-left transition active:scale-[0.98] ${
+              className={`m3-card m3-press flex flex-col overflow-hidden rounded-[20px] text-left transition ${
                 soldOut
-                  ? "cursor-not-allowed border-red-200 bg-red-50/40 opacity-65"
-                  : "border-zinc-200 bg-white hover:border-zinc-900"
+                  ? "cursor-not-allowed opacity-60"
+                  : "hover:border-brand-primary/40"
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-[10px] font-bold text-zinc-500">
-                    {product.sku}
+              <div className="relative h-24 w-full bg-surface-tonal">
+                <img
+                  src={imgUrl}
+                  alt={product.name}
+                  loading="lazy"
+                  className={`h-full w-full object-cover ${soldOut ? "grayscale" : ""}`}
+                />
+                {soldOut ? (
+                  <span className="absolute top-2 right-2 rounded-full bg-status-danger px-2 py-0.5 text-[10px] font-extrabold text-white">
+                    86 HABIS
                   </span>
-                  {soldOut ? (
-                    <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                      86 HABIS
-                    </span>
-                  ) : isWeighted ? (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                      <Scale className="h-2.5 w-2.5" />
-                      Ons
+                ) : isWeighted ? (
+                  <span className="absolute top-2 left-2 inline-flex items-center gap-0.5 rounded-full bg-amber-100/95 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                    <Scale className="h-2.5 w-2.5" />
+                    Ons
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-1 flex-col justify-between p-3">
+                <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary">
+                  {product.name}
+                </p>
+                <div className="mt-2.5 flex items-center justify-between gap-1">
+                  <span className="font-mono text-xs font-extrabold tabular-nums text-text-primary">
+                    {formatIDR(product.price_idr)}
+                    {isWeighted ? "/100g" : ""}
+                  </span>
+                  {!soldOut ? (
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-primary text-white shadow-xs">
+                      <Plus className="h-3.5 w-3.5" />
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-1 line-clamp-2 text-xs font-bold leading-snug text-zinc-900">
-                  {product.name}
-                </p>
-              </div>
-              <div className="mt-2 flex items-center justify-between">
-                <span className="font-mono text-xs font-extrabold tabular-nums text-zinc-900">
-                  {formatIDR(product.price_idr)}
-                  {isWeighted ? "/100g" : ""}
-                </span>
-                {!soldOut ? (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white">
-                    <Plus className="h-3.5 w-3.5" />
-                  </span>
-                ) : null}
               </div>
             </button>
           );
         })}
       </div>
+      </div>
 
-      {/* Floating Captain Order Bar */}
+      {/* Desktop Right Supporting Pane: Live Captain Order Cart */}
+      <aside className="hidden lg:flex lg:col-span-4 lg:sticky lg:top-20 flex-col m3-card-elevated rounded-[24px] overflow-hidden max-h-[calc(100dvh-7rem)]">
+        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-accent text-white">
+              <ShoppingBag className="h-4 w-4" />
+            </span>
+            <div>
+              <h3 className="text-sm font-extrabold text-text-primary">
+                Draft Captain Order
+              </h3>
+              <p className="text-[11px] text-text-secondary">
+                {selectedTable
+                  ? `${selectedTable.table.label} (${selectedTable.table.area})`
+                  : "Pilih saung tujuan"}
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-surface-tonal px-2.5 py-0.5 font-mono text-xs font-bold">
+            {totalItems} item
+          </span>
+        </div>
+
+        <div className="border-b border-border-subtle px-4 py-3">
+          <input
+            type="text"
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            placeholder="Nama tamu / pemesan (opsional)"
+            className="min-h-10 w-full rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-medium text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
+          />
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-3">
+          {cart.length === 0 ? (
+            <div className="py-10 text-center text-xs text-text-secondary">
+              Ketuk menu di sebelah kiri untuk menambahkan ke Captain Order.
+            </div>
+          ) : (
+            <div className="divide-y divide-border-subtle/75">
+              {cart.map((item) => (
+                <div key={item.key} className="py-2.5 first:pt-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-text-primary">
+                        {item.product.name}
+                      </p>
+                      {item.weightGrams ? (
+                        <p className="mt-0.5 text-[11px] font-bold text-amber-800">
+                          {formatWeightLabel(item.weightGrams)} •{" "}
+                          {item.weightConfirmed ? "Berat Aktual" : "Estimasi"}
+                        </p>
+                      ) : null}
+                      {item.selectedModifiers.length > 0 ? (
+                        <p className="mt-0.5 text-[11px] text-text-secondary">
+                          {item.selectedModifiers.map((m) => m.name).join(" • ")}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 font-mono text-xs font-bold tabular-nums">
+                      {formatIDR(item.lineTotalIDR)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateQty(item.key, -1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-border-subtle bg-canvas text-text-primary"
+                    >
+                      {item.quantity === 1 ? (
+                        <Trash2 className="h-3 w-3 text-status-danger" />
+                      ) : (
+                        <Minus className="h-3 w-3" />
+                      )}
+                    </button>
+                    <span className="w-5 text-center font-mono text-xs font-bold">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateQty(item.key, 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-border-subtle bg-canvas text-text-primary"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-border-subtle bg-canvas/70 p-4">
+          <button
+            type="button"
+            disabled={!selectedTable?.active_session || cart.length === 0 || submitting}
+            onClick={() => void handleSendCaptainOrder()}
+            className="m3-press flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-accent px-4 text-xs font-extrabold text-white shadow-sm disabled:opacity-45"
+          >
+            <Send className="h-4 w-4" />
+            <span>
+              {submitting
+                ? "Mengirim ke Dapur..."
+                : `Kirim ke Dapur (${formatIDR(totalIDR)})`}
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile & Tablet Floating Captain Order Bar (< lg only) */}
       {totalItems > 0 ? (
-        <div className="fixed inset-x-4 bottom-20 z-30 mx-auto max-w-3xl">
+        <div className="fixed inset-x-4 bottom-[calc(86px+env(safe-area-inset-bottom,0px))] z-30 mx-auto max-w-lg md:bottom-5 lg:hidden">
           <button
             type="button"
             onClick={() => setCartSheetOpen(true)}
-            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-zinc-900 px-4 text-white shadow-xl"
+            className="m3-press flex min-h-14 w-full items-center justify-between gap-3 rounded-[20px] bg-brand-primary px-4 text-white shadow-xl"
           >
             <div className="flex items-center gap-2.5">
-              <span className="flex h-8 min-w-8 items-center justify-center rounded-xl bg-orange-600 px-2 font-mono text-xs font-extrabold">
+              <span className="flex h-8 min-w-8 items-center justify-center rounded-xl bg-brand-accent px-2 font-mono text-xs font-extrabold">
                 {totalItems}
               </span>
               <div className="text-left">
                 <p className="text-xs font-extrabold">
                   Kirim Captain Order{" "}
-                  {selectedTable ? `â€¢ ${selectedTable.table.label}` : ""}
+                  {selectedTable ? `• ${selectedTable.table.label}` : ""}
                 </p>
-                <p className="text-[11px] text-zinc-300">
+                <p className="text-[11px] text-white/75">
                   Ketuk untuk tinjau &amp; kirim ke Dapur (Open Bill)
                 </p>
               </div>
@@ -391,25 +508,21 @@ export function WaiterOrderTab({
         </div>
       ) : null}
 
-      {/* Review & Submit Cart Sheet */}
+      {/* Adaptive Review & Submit Cart Sheet */}
       {cartSheetOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCartSheetOpen(false);
-          }}
+        <NativeBottomSheet
+          onClose={() => setCartSheetOpen(false)}
+          maxHeightClass="max-h-[88dvh]"
+          desktopVariant="drawer"
         >
-          <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 pt-1 pb-3.5 sm:pt-4">
               <div className="flex items-center gap-2">
-                <ShoppingBag className="h-5 w-5 text-orange-600" />
+                <ShoppingBag className="h-5 w-5 text-brand-accent" />
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-900">
+                  <h3 className="text-sm font-extrabold text-text-primary">
                     Konfirmasi Captain Order
                   </h3>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-text-secondary">
                     {selectedTable
                       ? `${selectedTable.table.label} (${selectedTable.table.area})`
                       : "Pilih saung tujuan terlebih dahulu"}
@@ -419,7 +532,7 @@ export function WaiterOrderTab({
               <button
                 type="button"
                 onClick={() => setCartSheetOpen(false)}
-                className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-bold text-zinc-600"
+                className="rounded-full border border-border-subtle px-3 py-1.5 text-xs font-bold text-text-secondary"
               >
                 Tutup
               </button>
@@ -427,7 +540,7 @@ export function WaiterOrderTab({
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
               <div>
-                <label className="block text-xs font-bold text-zinc-700">
+                <label className="block text-xs font-bold text-text-secondary">
                   Nama Tamu / Pemesan (Opsional)
                 </label>
                 <input
@@ -435,27 +548,27 @@ export function WaiterOrderTab({
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
                   placeholder="Contoh: Ibu Dewi"
-                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 px-3 text-sm text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-xl border border-border-subtle bg-canvas px-3 text-sm text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
                 />
               </div>
 
-              <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
+              <div className="divide-y divide-border-subtle/75 rounded-2xl border border-border-subtle bg-surface">
                 {cart.map((item) => (
                   <div key={item.key} className="p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-zinc-900">
+                        <p className="text-sm font-bold text-text-primary">
                           {item.product.name}
                         </p>
                         {item.weightGrams ? (
                           <p className="mt-0.5 text-[11px] font-bold text-amber-800">
-                            âš–ï¸ {formatWeightLabel(item.weightGrams)} â€¢{" "}
+                            {formatWeightLabel(item.weightGrams)} •{" "}
                             {item.weightConfirmed ? "Berat Aktual" : "Estimasi"}
                           </p>
                         ) : null}
                         {item.selectedModifiers.length > 0 ? (
-                          <p className="mt-0.5 text-xs text-zinc-500">
-                            {item.selectedModifiers.map((m) => m.name).join(" â€¢ ")}
+                          <p className="mt-0.5 text-xs text-text-secondary">
+                            {item.selectedModifiers.map((m) => m.name).join(" • ")}
                           </p>
                         ) : null}
                         {item.notes ? (
@@ -464,7 +577,7 @@ export function WaiterOrderTab({
                           </p>
                         ) : null}
                       </div>
-                      <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-zinc-900">
+                      <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-text-primary">
                         {formatIDR(item.lineTotalIDR)}
                       </span>
                     </div>
@@ -472,10 +585,10 @@ export function WaiterOrderTab({
                       <button
                         type="button"
                         onClick={() => updateQty(item.key, -1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700"
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle text-text-primary"
                       >
                         {item.quantity === 1 ? (
-                          <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                          <Trash2 className="h-3.5 w-3.5 text-status-danger" />
                         ) : (
                           <Minus className="h-3.5 w-3.5" />
                         )}
@@ -486,7 +599,7 @@ export function WaiterOrderTab({
                       <button
                         type="button"
                         onClick={() => updateQty(item.key, 1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700"
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle text-text-primary"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -496,12 +609,12 @@ export function WaiterOrderTab({
               </div>
             </div>
 
-            <div className="border-t border-zinc-200 bg-zinc-50 px-5 py-4">
+            <div className="border-t border-border-subtle bg-canvas/70 px-5 pt-3 pb-safe">
               <button
                 type="button"
                 disabled={!selectedTable?.active_session || cart.length === 0 || submitting}
                 onClick={() => void handleSendCaptainOrder()}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 text-sm font-extrabold text-white hover:bg-orange-700 disabled:bg-zinc-300"
+                className="m3-press flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-accent px-4 text-sm font-extrabold text-white shadow-sm disabled:opacity-45"
               >
                 <Send className="h-4 w-4" />
                 <span>
@@ -513,8 +626,7 @@ export function WaiterOrderTab({
                 </span>
               </button>
             </div>
-          </div>
-        </div>
+        </NativeBottomSheet>
       ) : null}
 
       {modifierProduct ? (

@@ -39,11 +39,11 @@ function stationStatusClass(status: string): string {
     case "READY":
       return "bg-emerald-100 text-emerald-800 border-emerald-200";
     case "SERVED":
-      return "bg-zinc-100 text-zinc-600 border-zinc-200";
+      return "bg-surface-tonal text-text-secondary border-border-subtle";
     case "COOKING":
       return "bg-amber-100 text-amber-900 border-amber-200";
     default:
-      return "bg-slate-100 text-slate-700 border-slate-200";
+      return "bg-surface-tonal text-text-secondary border-border-subtle";
   }
 }
 
@@ -99,7 +99,7 @@ export function WaiterCheckerTab({
       await onRefresh();
       onToast(
         nextServed
-          ? `âœ“ ${item.quantity}x ${item.product_name} sudah diantar ke saung.`
+          ? `✓ ${item.quantity}x ${item.product_name} sudah diantar ke saung.`
           : `Centang antar ${item.product_name} dibatalkan.`
       );
     } catch (err) {
@@ -176,7 +176,7 @@ export function WaiterCheckerTab({
       setWeighInput("");
       await onRefresh();
       onToast(
-        `âš–ï¸ Berat aktual ${weighTarget.item.product_name} disimpan (${formatWeightLabel(grams)}) & bill dihitung ulang.`
+        `⚖️ Berat aktual ${weighTarget.item.product_name} disimpan (${formatWeightLabel(grams)}) & bill dihitung ulang.`
       );
     } catch (err) {
       setErrorMsg(
@@ -196,10 +196,10 @@ export function WaiterCheckerTab({
         <button
           type="button"
           onClick={() => setFilter("PENDING")}
-          className={`min-h-10 rounded-full px-3.5 text-xs font-bold transition ${
+          className={`m3-press min-h-10 rounded-full px-4 text-xs font-bold transition ${
             filter === "PENDING"
-              ? "bg-zinc-900 text-white"
-              : "border border-zinc-200 bg-white text-zinc-700"
+              ? "bg-brand-primary text-white shadow-xs"
+              : "border border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
           }`}
         >
           Perlu Diantar ({pendingOrdersCount})
@@ -207,23 +207,24 @@ export function WaiterCheckerTab({
         <button
           type="button"
           onClick={() => setFilter("UNWEIGHTED")}
-          className={`min-h-10 rounded-full px-3.5 text-xs font-bold transition ${
+          className={`m3-press inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-bold transition ${
             filter === "UNWEIGHTED"
-              ? "bg-amber-600 text-white"
+              ? "bg-amber-700 text-white shadow-xs"
               : unweightedOrdersCount > 0
                 ? "border border-amber-300 bg-amber-50 text-amber-950"
-                : "border border-zinc-200 bg-white text-zinc-700"
+                : "border border-border-subtle bg-surface text-text-secondary"
           }`}
         >
-          âš–ï¸ Perlu Timbang ({unweightedOrdersCount})
+          <Scale className="h-3.5 w-3.5" />
+          <span>Perlu Timbang ({unweightedOrdersCount})</span>
         </button>
         <button
           type="button"
           onClick={() => setFilter("ALL")}
-          className={`min-h-10 rounded-full px-3.5 text-xs font-bold transition ${
+          className={`m3-press min-h-10 rounded-full px-4 text-xs font-bold transition ${
             filter === "ALL"
-              ? "bg-zinc-900 text-white"
-              : "border border-zinc-200 bg-white text-zinc-700"
+              ? "bg-brand-primary text-white shadow-xs"
+              : "border border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
           }`}
         >
           Semua Aktif ({expediterOrders.length})
@@ -237,19 +238,19 @@ export function WaiterCheckerTab({
       ) : null}
 
       {visibleOrders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-border-subtle bg-white p-10 text-center">
           <CheckCheck className="mx-auto h-9 w-9 text-emerald-500" />
-          <p className="mt-2.5 text-sm font-bold text-zinc-900">
+          <p className="mt-2.5 text-sm font-bold text-text-primary">
             {filter === "UNWEIGHTED"
               ? "Semua Menu Timbangan Sudah Dikonfirmasi"
               : "Semua Pesanan Sudah Diantar ke Saung!"}
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-text-secondary">
             Item baru dari dapur atau pesanan tamu akan muncul otomatis di sini.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {visibleOrders.map((entry) => {
             const ord = entry.order;
             const activeItems = ord.items.filter((it) => it.status === "ACTIVE");
@@ -268,26 +269,26 @@ export function WaiterCheckerTab({
                     ? "border-amber-300"
                     : entry.all_served
                       ? "border-emerald-200"
-                      : "border-zinc-200"
+                      : "border-border-subtle"
                 }`}
               >
                 {/* Header */}
-                <div className="flex items-start justify-between gap-2 border-b border-zinc-100 bg-zinc-50/80 px-4 py-3">
+                <div className="flex items-start justify-between gap-2 border-b border-border-subtle/70 bg-canvas/80 px-4 py-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-lg bg-zinc-900 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                      <span className="rounded-lg bg-brand-primary px-2.5 py-0.5 text-xs font-extrabold text-white">
                         {ord.table_label || "Counter / Takeaway"}
                       </span>
                       {entry.table_area ? (
-                        <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-bold uppercase text-zinc-600">
+                        <span className="rounded-md border border-border-subtle bg-white px-2 py-0.5 text-[10px] font-bold uppercase text-text-secondary">
                           {entry.table_area}
                         </span>
                       ) : null}
-                      <span className="font-mono text-xs font-bold text-zinc-700">
+                      <span className="font-mono text-xs font-bold text-text-secondary">
                         #{String(ord.queue_number).padStart(3, "0")}
                       </span>
                     </div>
-                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-zinc-500">
+                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-text-secondary">
                       <Clock className="h-3 w-3" />
                       <span>{formatElapsedMin(ord.created_at)} lalu</span>
                       <span>&middot;</span>
@@ -305,7 +306,7 @@ export function WaiterCheckerTab({
                     >
                       {entry.served_items_count}/{entry.total_active_items} diantar
                     </span>
-                    <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-zinc-200">
+                    <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-border-subtle">
                       <div
                         className={`h-full rounded-full transition-all ${
                           entry.all_served ? "bg-emerald-600" : "bg-orange-500"
@@ -318,8 +319,8 @@ export function WaiterCheckerTab({
 
                 {/* Live KDS Station Status Strip */}
                 {ord.kitchen_tickets.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-100 px-4 py-2">
-                    <ChefHat className="h-3.5 w-3.5 text-zinc-500" />
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle/70 px-4 py-2">
+                    <ChefHat className="h-3.5 w-3.5 text-text-secondary" />
                     {ord.kitchen_tickets.map((tk) => (
                       <span
                         key={tk.id}
@@ -332,7 +333,7 @@ export function WaiterCheckerTab({
                 ) : null}
 
                 {/* Tappable Per-Item Delivery Checklist */}
-                <div className="divide-y divide-zinc-100">
+                <div className="divide-y divide-border-subtle/70">
                   {activeItems.map((it) => {
                     const isServed = Boolean(it.served_at);
                     const isBusy = busyKey === `ITEM_${it.id}`;
@@ -357,7 +358,7 @@ export function WaiterCheckerTab({
                           className={`mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 transition active:scale-95 disabled:opacity-50 ${
                             isServed
                               ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "border-zinc-300 bg-white text-transparent hover:border-zinc-900"
+                              : "border-border-subtle bg-white text-transparent hover:border-brand-primary"
                           }`}
                         >
                           <Check className="h-5 w-5 stroke-[3]" />
@@ -368,23 +369,23 @@ export function WaiterCheckerTab({
                             <p
                               className={`text-sm font-bold leading-snug ${
                                 isServed
-                                  ? "text-zinc-500 line-through"
-                                  : "text-zinc-900"
+                                  ? "text-text-secondary line-through"
+                                  : "text-text-primary"
                               }`}
                             >
-                              <span className="mr-1 font-mono text-zinc-900">
+                              <span className="mr-1 font-mono text-text-primary">
                                 {it.quantity}x
                               </span>
                               {it.product_name}
                             </p>
-                            <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-600">
+                            <span className="shrink-0 rounded bg-surface-tonal px-1.5 py-0.5 font-mono text-[10px] font-bold text-text-secondary">
                               Gel.{it.batch_no}
                             </span>
                           </div>
 
                           {it.modifiers.length > 0 ? (
-                            <p className="mt-0.5 text-xs text-zinc-600">
-                              {it.modifiers.map((m) => m.modifier_name).join(" â€¢ ")}
+                            <p className="mt-0.5 text-xs text-text-secondary">
+                              {it.modifiers.map((m) => m.modifier_name).join(" • ")}
                             </p>
                           ) : null}
 
@@ -404,8 +405,8 @@ export function WaiterCheckerTab({
                                 }`}
                               >
                                 <Scale className="h-3.5 w-3.5" />
-                                {formatWeightLabel(it.weight_grams)} â€¢{" "}
-                                {it.weight_confirmed ? "Aktual âœ“" : "Estimasi"}
+                                {formatWeightLabel(it.weight_grams)} •{" "}
+                                {it.weight_confirmed ? "Aktual ✓" : "Estimasi"}
                               </span>
                               {ord.payment_status !== "PAID" ? (
                                 <button
@@ -432,7 +433,7 @@ export function WaiterCheckerTab({
                 </div>
 
                 {/* Footer Actions */}
-                <div className="flex flex-wrap gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3">
+                <div className="flex flex-wrap gap-2 border-t border-border-subtle/70 bg-canvas px-4 py-3">
                   {!entry.all_served ? (
                     <button
                       type="button"
@@ -458,7 +459,7 @@ export function WaiterCheckerTab({
                     type="button"
                     disabled={busyKey === `CHK_${ord.id}`}
                     onClick={() => void handlePrintChecker(entry)}
-                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 text-xs font-bold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-white px-3.5 text-xs font-bold text-text-primary hover:bg-surface-tonal disabled:opacity-50"
                   >
                     <Printer className="h-4 w-4" />
                     <span>Slip Checker</span>
@@ -473,7 +474,7 @@ export function WaiterCheckerTab({
       {/* Actual Scale Weight Modal */}
       {weighTarget ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/50 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -483,25 +484,25 @@ export function WaiterCheckerTab({
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-base font-bold text-zinc-900">
+                <h3 className="text-base font-bold text-text-primary">
                   Input Berat Aktual Timbangan
                 </h3>
-                <p className="text-xs text-zinc-500">
-                  {weighTarget.item.product_name} ({weighTarget.tableLabel}) â€¢{" "}
+                <p className="text-xs text-text-secondary">
+                  {weighTarget.item.product_name} ({weighTarget.tableLabel}) •{" "}
                   {formatIDR(weighTarget.item.unit_price_idr)}/100g
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setWeighTarget(null)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 text-zinc-600"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle text-text-secondary"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Berat Hasil Timbangan Kolam / Dapur (Gram)
               </label>
               <input
@@ -512,7 +513,7 @@ export function WaiterCheckerTab({
                   setWeighInput(e.target.value.replace(/\D/g, ""))
                 }
                 placeholder="Contoh: 725"
-                className="mt-1.5 min-h-12 w-full rounded-xl border border-zinc-300 px-3.5 font-mono text-lg font-bold text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                className="mt-1.5 min-h-12 w-full rounded-xl border border-border-subtle px-3.5 font-mono text-lg font-bold text-text-primary focus:border-brand-primary focus:outline-none"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {[450, 550, 650, 725, 850, 1000].map((g) => (
@@ -520,7 +521,7 @@ export function WaiterCheckerTab({
                     key={g}
                     type="button"
                     onClick={() => setWeighInput(String(g))}
-                    className="min-h-9 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 font-mono text-xs font-bold text-zinc-800 hover:bg-zinc-200"
+                    className="min-h-9 rounded-lg border border-border-subtle bg-canvas px-2.5 font-mono text-xs font-bold text-text-primary hover:bg-border-subtle"
                   >
                     {g}g
                   </button>
@@ -532,14 +533,14 @@ export function WaiterCheckerTab({
               <button
                 type="button"
                 onClick={() => setWeighTarget(null)}
-                className="min-h-12 rounded-xl border border-zinc-300 px-4 text-xs font-bold text-zinc-700"
+                className="min-h-12 rounded-xl border border-border-subtle px-4 text-xs font-bold text-text-secondary"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={busyKey !== null}
-                className="min-h-12 flex-1 rounded-xl bg-zinc-900 px-4 text-xs font-extrabold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+                className="min-h-12 flex-1 rounded-xl bg-brand-primary px-4 text-xs font-extrabold text-white hover:opacity-92 disabled:bg-zinc-400"
               >
                 {busyKey ? "Menyimpan..." : "Simpan Berat & Update Bill"}
               </button>

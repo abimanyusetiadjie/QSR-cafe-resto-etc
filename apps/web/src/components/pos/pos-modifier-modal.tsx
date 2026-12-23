@@ -109,20 +109,20 @@ export function POSModifierModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
-        <div className="flex items-start justify-between border-b border-zinc-200 px-5 py-4">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border-subtle bg-white shadow-xl">
+        <div className="flex items-start justify-between border-b border-border-subtle px-5 py-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+            <p className="text-xs font-medium uppercase tracking-wider text-text-secondary">
               Opsi Menu POS
             </p>
-            <h2 className="mt-0.5 text-lg font-bold text-zinc-900">
+            <h2 className="mt-0.5 text-lg font-bold text-text-primary">
               {product.name}
             </h2>
-            <p className="font-mono text-sm font-semibold tabular-nums text-zinc-700">
+            <p className="font-mono text-sm font-semibold tabular-nums text-text-secondary">
               {formatIDR(product.price_idr)}
               {isWeighted ? " / 100g (Ons)" : ""}
             </p>
@@ -130,7 +130,7 @@ export function POSModifierModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-surface-tonal"
             aria-label="Tutup"
           >
             <X className="h-5 w-5" />
@@ -160,8 +160,8 @@ export function POSModifierModal({
                     onClick={() => setWeightInput(String(g))}
                     className={`min-h-9 rounded-lg border px-2.5 font-mono text-xs font-bold ${
                       parsedWeightGrams === g
-                        ? "border-zinc-900 bg-zinc-900 text-white"
-                        : "border-amber-300 bg-white text-zinc-800 hover:border-zinc-700"
+                        ? "border-brand-primary bg-brand-primary text-white"
+                        : "border-amber-300 bg-white text-text-primary hover:border-brand-primary"
                     }`}
                   >
                     {g}g
@@ -176,7 +176,7 @@ export function POSModifierModal({
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value.replace(/\D/g, ""))}
                   placeholder="Contoh: 650"
-                  className="min-h-11 flex-1 rounded-lg border border-amber-300 bg-white px-3 font-mono text-sm font-bold text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  className="min-h-11 flex-1 rounded-lg border border-amber-300 bg-white px-3 font-mono text-sm font-bold text-text-primary focus:border-brand-primary focus:outline-none"
                 />
                 <span className="text-xs font-bold text-amber-950">gram</span>
               </div>
@@ -200,14 +200,14 @@ export function POSModifierModal({
             return (
               <div key={grp.id} className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-zinc-900">
+                  <h3 className="text-sm font-semibold text-text-primary">
                     {grp.name}
                   </h3>
                   <span
                     className={`rounded-md px-2 py-0.5 text-xs font-medium ${
                       grp.is_required
-                        ? "bg-zinc-900 text-white"
-                        : "bg-zinc-100 text-zinc-700"
+                        ? "bg-brand-primary text-white"
+                        : "bg-surface-tonal text-text-secondary"
                     }`}
                   >
                     {grp.is_required
@@ -233,17 +233,17 @@ export function POSModifierModal({
                         }
                         className={`flex min-h-12 items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition ${
                           !mod.is_available
-                            ? "cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-400 line-through"
+                            ? "cursor-not-allowed border-border-subtle bg-canvas text-text-secondary/75 line-through"
                             : checked
-                              ? "border-zinc-900 bg-zinc-900 text-white"
-                              : "border-zinc-200 bg-white text-zinc-900 hover:border-zinc-400"
+                              ? "border-brand-primary bg-brand-primary text-white"
+                              : "border-border-subtle bg-white text-text-primary hover:border-text-secondary/40"
                         }`}
                       >
                         <span className="font-medium">{mod.name}</span>
                         {mod.price_delta_idr > 0 ? (
                           <span
                             className={`ml-2 font-mono text-xs tabular-nums ${
-                              checked ? "text-zinc-200" : "text-zinc-600"
+                              checked ? "text-zinc-200" : "text-text-secondary"
                             }`}
                           >
                             +{formatIDR(mod.price_delta_idr)}
@@ -260,7 +260,7 @@ export function POSModifierModal({
           <div>
             <label
               htmlFor="pos-item-notes"
-              className="block text-sm font-semibold text-zinc-900"
+              className="block text-sm font-semibold text-text-primary"
             >
               Catatan Dapur (Opsional)
             </label>
@@ -271,27 +271,27 @@ export function POSModifierModal({
               onChange={(e) => setNotes(e.target.value)}
               maxLength={200}
               placeholder="Contoh: Tanpa daun bawang, sambal pisah..."
-              className="mt-1.5 min-h-12 w-full rounded-lg border border-zinc-300 bg-white px-3.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+              className="mt-1.5 min-h-12 w-full rounded-lg border border-border-subtle bg-white px-3.5 text-sm text-text-primary focus:border-brand-primary focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-zinc-200 bg-zinc-50 px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-t border-border-subtle bg-canvas px-5 py-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-zinc-300 bg-white text-lg font-bold text-zinc-900 hover:bg-zinc-100"
+              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-subtle bg-white text-lg font-bold text-text-primary hover:bg-surface-tonal"
             >
               -
             </button>
-            <span className="w-8 text-center font-mono text-base font-bold tabular-nums text-zinc-900">
+            <span className="w-8 text-center font-mono text-base font-bold tabular-nums text-text-primary">
               {quantity}
             </span>
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.min(99, q + 1))}
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-zinc-300 bg-white text-lg font-bold text-zinc-900 hover:bg-zinc-100"
+              className="flex h-12 w-12 items-center justify-center rounded-lg border border-border-subtle bg-white text-lg font-bold text-text-primary hover:bg-surface-tonal"
             >
               +
             </button>
@@ -310,13 +310,13 @@ export function POSModifierModal({
                 notes: notes.trim(),
               })
             }
-            className="flex min-h-12 flex-1 items-center justify-center rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300"
+            className="flex min-h-12 flex-1 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-semibold text-white hover:opacity-92 disabled:cursor-not-allowed disabled:bg-border-subtle"
           >
             {missingRequiredGroup
               ? `Pilih ${missingRequiredGroup}`
               : isWeighted && parsedWeightGrams < 50
                 ? "Masukkan Berat (min 50g)"
-                : `Tambah â€¢ ${formatIDR(lineTotal)}`}
+                : `Tambah • ${formatIDR(lineTotal)}`}
           </button>
         </div>
       </div>

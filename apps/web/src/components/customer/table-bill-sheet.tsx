@@ -128,6 +128,7 @@ export function TableBillSheet({
       ariaLabelledBy="table-bill-sheet-title"
       maxHeightClass="max-h-[90dvh]"
       surfaceClassName="bg-canvas"
+      desktopVariant="drawer"
     >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-border-subtle bg-surface px-5 pt-1 pb-3.5">

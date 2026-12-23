@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-canvas: #F4F5F7;
+  /* Opsi A — Nusantara Warm Hospitality Palette (Fore Coffee + ESB + Square Modern) */
+  --color-canvas: #F6F4F0;
   --color-surface: #FFFFFF;
-  --color-surface-tonal: #F8FAFC;
-  --color-border-subtle: #E6E8EE;
-  --color-text-primary: #0F172A;
-  --color-text-secondary: #526071;
-  --color-brand-primary: var(--brand-primary, #18181B);
-  --color-brand-accent: #EA580C;
-  --color-status-success: #16A34A;
-  --color-status-warning: #D97706;
+  --color-surface-tonal: #EFECE6;
+  --color-border-subtle: #E5E0D7;
+  --color-text-primary: #1C1917;
+  --color-text-secondary: #57534E;
+  --color-brand-primary: var(--brand-primary, #1F3A2E);
+  --color-brand-accent: #D9531E;
+  --color-status-success: #15803D;
+  --color-status-warning: #B45309;
   --color-status-danger: #DC2626;
 
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Roboto", sans-serif;
@@ -18,8 +19,7 @@
 }
 
 :root {
-  --brand-primary: #18181B;
-  --app-shell-max-w: 460px;
+  --brand-primary: #1F3A2E;
   color-scheme: light;
 }
 
@@ -31,15 +31,15 @@ html {
 
 html,
 body {
-  background-color: #F4F5F7;
-  color: #0F172A;
+  background-color: #F6F4F0;
+  color: #1C1917;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: contain;
 }
 
-/* Native Android app-like touch feel: prevent accidental chrome text selection */
+/* Native touch ergonomics across phone, tablet, and kiosk displays */
 button,
 a,
 nav,
@@ -71,7 +71,7 @@ textarea {
   scrollbar-width: none;
 }
 
-/* Safe area insets for Android gesture bar & cutout displays */
+/* Safe area insets for Android gesture bar, iOS notch, and display cutouts */
 .pt-safe {
   padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
 }
@@ -88,60 +88,56 @@ textarea {
   bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* Centered Native Android App-Shell Viewport (Edge-to-Edge on Mobile, Phone Frame on Desktop) */
-.android-app-backdrop {
-  min-height: 100dvh;
-  background:
-    radial-gradient(circle at 18% 12%, rgba(234, 88, 12, 0.05), transparent 42%),
-    radial-gradient(circle at 82% 84%, rgba(15, 23, 42, 0.045), transparent 45%),
-    #EAECEF;
-}
-
-.android-app-shell {
-  position: relative;
-  margin-inline: auto;
-  min-height: 100dvh;
-  width: 100%;
-  max-width: var(--app-shell-max-w);
-  background-color: #F4F5F7;
-}
-
-@media (min-width: 640px) {
-  .android-app-shell {
-    box-shadow:
-      0 0 0 1px rgba(15, 23, 42, 0.06),
-      0 20px 60px -15px rgba(15, 23, 42, 0.14);
-  }
-}
-
-/* Material 3 Soft Surface Elevation */
+/* Warm Hospitality Adaptive Surfaces (Material 3 Soft Elevation) */
 .m3-card {
   background-color: #FFFFFF;
+  border: 1px solid rgba(28, 25, 23, 0.07);
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 4px 14px -4px rgba(15, 23, 42, 0.05);
+    0 1px 2px rgba(28, 25, 23, 0.03),
+    0 4px 16px -4px rgba(28, 25, 23, 0.05);
 }
 
 .m3-card-elevated {
   background-color: #FFFFFF;
+  border: 1px solid rgba(28, 25, 23, 0.08);
   box-shadow:
-    0 2px 6px rgba(15, 23, 42, 0.06),
-    0 12px 28px -8px rgba(15, 23, 42, 0.12);
+    0 4px 10px -2px rgba(28, 25, 23, 0.06),
+    0 14px 32px -8px rgba(28, 25, 23, 0.11);
 }
 
 .m3-press {
-  transition: transform 140ms cubic-bezier(0.2, 0.9, 0.25, 1), background-color 140ms ease, opacity 140ms ease;
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
 }
 
 .m3-press:active {
-  transform: scale(0.97);
+  transform: scale(0.975);
 }
 
-/* Flutter-Grade Spring Keyframes */
+/* 10-Foot TV Digital Signage Safe Margin (protects 5% overscan on 32"-55" displays) */
+.tv-safe-frame {
+  padding: clamp(0.75rem, 2.8vh, 2.5rem) clamp(0.875rem, 2.8vw, 3rem);
+}
+
+/* Smooth Motion Primitives (page-enter intentionally omits transform to preserve fixed viewport anchoring) */
 @keyframes sheet-up {
   from {
     transform: translate3d(0, 36px, 0);
-    opacity: 0.9;
+    opacity: 0.92;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-right {
+  from {
+    transform: translate3d(40px, 0, 0);
+    opacity: 0.92;
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -169,7 +165,7 @@ textarea {
 
 @keyframes toast-pop {
   from {
-    transform: translate3d(0, 14px, 0) scale(0.94);
+    transform: translate3d(0, 14px, 0) scale(0.95);
     opacity: 0;
   }
   to {
@@ -180,13 +176,28 @@ textarea {
 
 @keyframes badge-pop {
   0% {
-    transform: scale(0.8);
+    transform: scale(0.82);
   }
   60% {
     transform: scale(1.14);
   }
   100% {
     transform: scale(1);
+  }
+}
+
+@keyframes queue-spotlight {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.42);
+  }
+  50% {
+    transform: scale(1.015);
+    box-shadow: 0 0 0 14px rgba(21, 128, 61, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(21, 128, 61, 0);
   }
 }
 
@@ -200,15 +211,19 @@ textarea {
 }
 
 .animate-sheet-up {
-  animation: sheet-up 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: sheet-up 230ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.animate-sheet-right {
+  animation: sheet-right 230ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
 .animate-page-enter {
-  animation: page-enter 200ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: page-enter 190ms ease-out both;
 }
 
 .animate-backdrop-in {
-  animation: backdrop-in 180ms ease-out both;
+  animation: backdrop-in 170ms ease-out both;
 }
 
 .animate-toast-pop {
@@ -219,46 +234,21 @@ textarea {
   animation: badge-pop 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
+.animate-queue-spotlight {
+  animation: queue-spotlight 1.2s ease-out 2;
+}
+
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #E8ECF2 25%, #F4F6FA 50%, #E8ECF2 75%);
+  background: linear-gradient(90deg, #EBE6DD 25%, #F6F3ED 50%, #EBE6DD 75%);
   background-size: 200% 100%;
   animation: m3-shimmer 1.35s ease-in-out infinite;
-}
-
-/* Ticket / Digital Receipt Cutout Notches */
-.ticket-divider {
-  position: relative;
-  border-top: 1.5px dashed #DCE2EA;
-}
-
-.ticket-divider::before,
-.ticket-divider::after {
-  content: "";
-  position: absolute;
-  top: -10px;
-  height: 18px;
-  width: 18px;
-  border-radius: 9999px;
-  background-color: #F4F5F7;
-}
-
-.ticket-divider::before {
-  left: -25px;
-}
-
-.ticket-divider::after {
-  right: -25px;
 }
 
 @media print {
   .no-print {
     display: none !important;
   }
-  body,
-  .android-app-backdrop,
-  .android-app-shell {
+  body {
     background: #FFFFFF !important;
-    box-shadow: none !important;
-    max-width: none !important;
   }
 }

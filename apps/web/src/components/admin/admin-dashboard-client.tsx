@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BarChart3,
@@ -14,7 +14,12 @@ import {
   Store,
   Tag,
   Users,
+  Utensils,
 } from "lucide-react";
+import {
+  AdaptiveStaffShell,
+  type AdaptiveNavItem,
+} from "@/components/ui/adaptive-staff-shell";
 import {
   ApiClientError,
   fetchAdminCustomers,
@@ -276,10 +281,64 @@ export function AdminDashboardClient() {
     }
   }, [hydrated, outletId, accessToken, user, loadAll]);
 
+  const adminNavItems: AdaptiveNavItem[] = useMemo(
+    () => [
+      {
+        id: "ANALYTICS",
+        label: "Analitik & Laba",
+        shortLabel: "Analitik",
+        Icon: BarChart3,
+      },
+      {
+        id: "FOODCOURT",
+        label: "Food Court & Bagi Hasil",
+        shortLabel: "Booth",
+        Icon: Store,
+        badgeCount: vendors.length > 0 ? vendors.length : undefined,
+        badgeTone: "neutral",
+      },
+      {
+        id: "CATALOG",
+        label: "Katalog, HPP & Modifier",
+        shortLabel: "Katalog",
+        Icon: BookOpen,
+      },
+      {
+        id: "VOUCHERS",
+        label: "Promo & Voucher",
+        shortLabel: "Promo",
+        Icon: Tag,
+        badgeCount: vouchers.length > 0 ? vouchers.length : undefined,
+        badgeTone: "accent",
+      },
+      {
+        id: "STAFF",
+        label: "Staf & PIN",
+        shortLabel: "Staf",
+        Icon: Users,
+        badgeCount: staffList.length > 0 ? staffList.length : undefined,
+        badgeTone: "neutral",
+      },
+      {
+        id: "REPORTS",
+        label: "Laporan Shift & Void",
+        shortLabel: "Laporan",
+        Icon: FileSpreadsheet,
+      },
+      {
+        id: "SETTINGS",
+        label: "Pengaturan & Hardware",
+        shortLabel: "Setelan",
+        Icon: Settings2,
+      },
+    ],
+    [staffList.length, vendors.length, vouchers.length]
+  );
+
   if (!hydrated || loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <div className="rounded-xl border border-zinc-200 bg-white px-6 py-5 text-sm font-medium text-zinc-700 shadow-xs">
+      <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+        <div className="m3-card rounded-[24px] px-6 py-5 text-sm font-bold text-text-primary">
           Memuat Back-Office Admin &amp; Analitik...
         </div>
       </div>
@@ -287,94 +346,116 @@ export function AdminDashboardClient() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-zinc-900">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white px-4 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-extrabold tracking-tight text-zinc-900">
-                Back-Office Admin &mdash; {bootstrap?.outlet.name ?? "Outlet"}
-              </h1>
-              {bootstrap ? (
-                <span className="rounded-md bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-                  {bootstrap.settings.operation_mode}
-                </span>
-              ) : null}
-            </div>
-            <p className="text-xs text-zinc-500">
-              {user?.full_name} ({user?.role}) &middot; /{bootstrap?.outlet.slug}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> Segarkan
-            </button>
-            {user?.role === "superadmin" ? (
-              <Link
-                to="/superadmin"
-                className="flex min-h-10 items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-orange-800 hover:bg-orange-100"
-              >
-                <Shield className="h-4 w-4" /> Superadmin
-              </Link>
-            ) : null}
+    <AdaptiveStaffShell
+      brandTitle={bootstrap?.outlet.name ?? "Back-Office Admin"}
+      brandSubtitle={`${user?.full_name ?? "Admin"} (${user?.role ?? "owner"}) · /${bootstrap?.outlet.slug ?? ""}`}
+      brandBadge={bootstrap?.settings.operation_mode}
+      brandIcon={<BarChart3 className="h-5 w-5" />}
+      navItems={adminNavItems}
+      activeNavId={tab}
+      onSelectNav={(id) => setTab(id as AdminTab)}
+      mobileNavMode="drawer"
+      topBarActions={
+        <>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="m3-press flex min-h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Segarkan</span>
+          </button>
+          {user?.role === "superadmin" ? (
             <Link
-              to="/pos"
-              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+              to="/superadmin"
+              className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50 px-3 text-xs font-bold text-brand-accent hover:bg-orange-100 sm:inline-flex"
             >
-              <Receipt className="h-4 w-4" /> POS Kasir
+              <Shield className="h-3.5 w-3.5" /> Superadmin
             </Link>
-            <Link
-              to="/kds"
-              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
-            >
-              <Monitor className="h-4 w-4" /> KDS
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
-              }}
-              className="flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100"
-              title="Keluar"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+          ) : null}
+          <Link
+            to="/pos"
+            className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal md:inline-flex"
+          >
+            <Receipt className="h-3.5 w-3.5" /> POS
+          </Link>
+          <Link
+            to="/waiter"
+            className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100 lg:inline-flex"
+          >
+            <Utensils className="h-3.5 w-3.5" /> Pramusaji
+          </Link>
+          <Link
+            to="/kds"
+            className="m3-press hidden min-h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-secondary hover:bg-surface-tonal hover:text-text-primary md:inline-flex"
+          >
+            <Monitor className="h-3.5 w-3.5" /> KDS
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              void logoutAndRevoke().then(() =>
+                navigate("/login", { replace: true })
+              );
+            }}
+            className="m3-press flex h-9 w-9 items-center justify-center rounded-full bg-red-50 text-status-danger"
+            title="Keluar"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </>
+      }
+      sidebarFooter={
+        <div className="grid grid-cols-3 gap-1.5">
+          <Link
+            to="/pos"
+            className="m3-press flex min-h-9 items-center justify-center gap-1 rounded-xl bg-surface-tonal text-[11px] font-bold text-text-primary hover:bg-border-subtle/70"
+          >
+            <Receipt className="h-3.5 w-3.5" /> POS
+          </Link>
+          <Link
+            to="/waiter"
+            className="m3-press flex min-h-9 items-center justify-center gap-1 rounded-xl bg-amber-50 text-[11px] font-bold text-amber-950 hover:bg-amber-100"
+          >
+            <Utensils className="h-3.5 w-3.5" /> Saung
+          </Link>
+          <Link
+            to="/kds"
+            className="m3-press flex min-h-9 items-center justify-center gap-1 rounded-xl bg-surface-tonal text-[11px] font-bold text-text-primary hover:bg-border-subtle/70"
+          >
+            <Monitor className="h-3.5 w-3.5" /> KDS
+          </Link>
+        </div>
+      }
+      alertBanner={
+        errorBanner ? (
+          <div className="border-b border-red-200 bg-red-50 px-4 py-2.5 text-center text-xs font-semibold text-status-danger">
+            {errorBanner}
           </div>
-        </div>
-      </header>
-
-      {errorBanner ? (
-        <div className="border-b border-red-200 bg-red-50 px-4 py-2.5 text-center text-xs font-semibold text-red-700">
-          {errorBanner}
-        </div>
-      ) : null}
+        ) : null
+      }
+    >
       {toastMsg ? (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-zinc-800 bg-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-lg">
+        <div className="animate-toast-pop fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-stone-900 px-5 py-2.5 text-xs font-bold text-white shadow-xl">
           {toastMsg}
         </div>
       ) : null}
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
+      <div className="space-y-5">
         {/* Multi-Outlet Owner Branch Switcher & Combined GMV Strip */}
         {ownerSummary && ownerSummary.outlets.length > 1 ? (
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white">
+          <section className="m3-card flex flex-wrap items-center justify-between gap-3 rounded-[22px] px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-primary text-white">
                 <Building2 className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-xs font-bold text-zinc-900">
+                <p className="text-xs font-extrabold text-text-primary">
                   Ringkasan Multi-Cabang Owner ({ownerSummary.outlets.length} Outlet)
                 </p>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-text-secondary">
                   Total GMV Gabungan:{" "}
-                  <span className="font-mono font-extrabold text-emerald-700 tabular-nums">
+                  <span className="font-mono font-extrabold text-status-success tabular-nums">
                     {formatIDR(ownerSummary.combined_gross_sales_idr)}
                   </span>{" "}
                   &middot; {ownerSummary.combined_paid_orders} order lunas
@@ -385,7 +466,7 @@ export function AdminDashboardClient() {
             <div className="flex flex-wrap items-center gap-2">
               <label
                 htmlFor="owner-branch-switcher"
-                className="text-xs font-bold text-zinc-600"
+                className="text-xs font-bold text-text-secondary"
               >
                 Cabang Aktif:
               </label>
@@ -393,7 +474,7 @@ export function AdminDashboardClient() {
                 id="owner-branch-switcher"
                 value={outletId ?? ""}
                 onChange={(e) => setSelectedOutletId(e.target.value)}
-                className="min-h-10 rounded-lg border border-zinc-300 bg-slate-50 px-3 text-xs font-bold text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                className="min-h-10 rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary focus:border-brand-primary focus:bg-surface focus:outline-none"
               >
                 {ownerSummary.outlets.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -404,58 +485,6 @@ export function AdminDashboardClient() {
             </div>
           </section>
         ) : null}
-
-        {/* Section Tabs */}
-        <nav
-          aria-label="Navigasi Admin"
-          className="flex flex-wrap gap-1.5 rounded-xl border border-zinc-200 bg-white p-2"
-        >
-          {(
-            [
-              { id: "ANALYTICS", label: "Analitik & Laba", icon: BarChart3 },
-              {
-                id: "FOODCOURT",
-                label: `Food Court & Bagi Hasil (${vendors.length})`,
-                icon: Store,
-              },
-              { id: "CATALOG", label: "Katalog, HPP & Modifier", icon: BookOpen },
-              {
-                id: "VOUCHERS",
-                label: `Promo & Voucher (${vouchers.length})`,
-                icon: Tag,
-              },
-              {
-                id: "STAFF",
-                label: `Staf & PIN (${staffList.length})`,
-                icon: Users,
-              },
-              {
-                id: "REPORTS",
-                label: "Laporan Shift & Void",
-                icon: FileSpreadsheet,
-              },
-              { id: "SETTINGS", label: "Pengaturan & Hardware", icon: Settings2 },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-xs font-bold transition ${
-                  active
-                    ? "bg-zinc-900 text-white"
-                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
 
         {tab === "ANALYTICS" ? (
           <AdminAnalyticsTab
@@ -542,7 +571,7 @@ export function AdminDashboardClient() {
             onToast={showToast}
           />
         ) : null}
-      </main>
-    </div>
+      </div>
+    </AdaptiveStaffShell>
   );
 }

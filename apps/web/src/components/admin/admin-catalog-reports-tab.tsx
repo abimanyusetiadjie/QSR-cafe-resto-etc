@@ -427,11 +427,11 @@ export function AdminCatalogTab({
       {/* Create New Product Form with Image Upload */}
       <form
         onSubmit={(e) => void handleCreateProduct(e)}
-        className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4"
+        className="space-y-3 rounded-xl border border-border-subtle bg-white p-4"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Nama Menu Baru
             </label>
             <input
@@ -441,21 +441,21 @@ export function AdminCatalogTab({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Contoh: Es Kopi Caramel"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">SKU</label>
+            <label className="block text-xs font-bold text-text-secondary">SKU</label>
             <input
               type="text"
               value={sku}
               onChange={(e) => setSku(e.target.value)}
               placeholder="MNU-99"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm text-text-primary"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Harga (IDR)
             </label>
             <input
@@ -463,17 +463,17 @@ export function AdminCatalogTab({
               inputMode="numeric"
               value={priceInput}
               onChange={(e) => setPriceInput(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Kategori
             </label>
             <select
               value={categoryId || catalog?.categories[0]?.id || ""}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
             >
               {(catalog?.categories ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
@@ -483,13 +483,13 @@ export function AdminCatalogTab({
             </select>
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Stasiun Dapur
             </label>
             <select
               value={stationId}
               onChange={(e) => setStationId(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
             >
               {stations.map((st) => (
                 <option key={st.id} value={st.id}>
@@ -502,7 +502,7 @@ export function AdminCatalogTab({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Deskripsi Singkat (Opsional)
             </label>
             <input
@@ -510,19 +510,19 @@ export function AdminCatalogTab({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Deskripsi menggugah selera untuk pelanggan..."
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
           </div>
 
           {vendors.length > 0 ? (
             <div>
-              <label className="block text-xs font-bold text-zinc-700">
+              <label className="block text-xs font-bold text-text-secondary">
                 Tenant Food Court
               </label>
               <select
                 value={vendorId}
                 onChange={(e) => setVendorId(e.target.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
               >
                 <option value="">-- Umum Outlet --</option>
                 {vendors.map((v) => (
@@ -535,7 +535,7 @@ export function AdminCatalogTab({
           ) : null}
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               HPP / Modal (IDR)
             </label>
             <input
@@ -543,12 +543,12 @@ export function AdminCatalogTab({
               inputMode="numeric"
               value={costInput}
               onChange={(e) => setCostInput(e.target.value.replace(/\D/g, ""))}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Stok Harian
             </label>
             <input
@@ -556,12 +556,12 @@ export function AdminCatalogTab({
               inputMode="numeric"
               value={dailyStock}
               onChange={(e) => setDailyStock(e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Foto Menu (WebP/JPG/PNG)
             </label>
             <div className="mt-1 flex items-center gap-2">
@@ -569,10 +569,10 @@ export function AdminCatalogTab({
                 <img
                   src={imageUrl}
                   alt="Preview"
-                  className="h-11 w-11 shrink-0 rounded-lg border border-zinc-200 object-cover"
+                  className="h-11 w-11 shrink-0 rounded-lg border border-border-subtle object-cover"
                 />
               ) : null}
-              <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-zinc-400 bg-zinc-50 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-100">
+              <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-text-secondary/40 bg-canvas px-3 text-xs font-bold text-text-secondary hover:bg-surface-tonal">
                 <ImagePlus className="h-4 w-4" />
                 <span>{uploadingNewImg ? "Mengunggah..." : "Unggah Foto"}</span>
                 <input
@@ -587,7 +587,7 @@ export function AdminCatalogTab({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Satuan Harga
             </label>
             <select
@@ -595,7 +595,7 @@ export function AdminCatalogTab({
               onChange={(e) =>
                 setPricingUnit(e.target.value as "PORTION" | "PER_100G")
               }
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
             >
               <option value="PORTION">Per Porsi / Item</option>
               <option value="PER_100G">Timbangan (Per 100g / Ons)</option>
@@ -615,7 +615,7 @@ export function AdminCatalogTab({
                   onChange={(e) =>
                     setDefaultWeightInput(e.target.value.replace(/\D/g, ""))
                   }
-                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-text-primary"
                 />
               </div>
               <div>
@@ -629,7 +629,7 @@ export function AdminCatalogTab({
                   onChange={(e) =>
                     setMinWeightInput(e.target.value.replace(/\D/g, ""))
                   }
-                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-text-primary"
                 />
               </div>
               <div>
@@ -643,7 +643,7 @@ export function AdminCatalogTab({
                   onChange={(e) =>
                     setWeightStepInput(e.target.value.replace(/\D/g, ""))
                   }
-                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-amber-300 bg-amber-50 px-2 font-mono text-xs font-bold text-text-primary"
                 />
               </div>
             </div>
@@ -653,7 +653,7 @@ export function AdminCatalogTab({
             <button
               type="submit"
               disabled={creating || uploadingNewImg}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
             >
               <Plus className="h-4 w-4" />
               {creating ? "Menyimpan..." : "Tambah Menu"}
@@ -663,10 +663,10 @@ export function AdminCatalogTab({
       </form>
 
       {/* Category CRUD Management Strip */}
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="space-y-3 rounded-xl border border-border-subtle bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
-            <FolderKanban className="h-4 w-4 text-zinc-700" />
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
+            <FolderKanban className="h-4 w-4 text-text-secondary" />
             <span>Kategori Menu ({catalog?.categories.length ?? 0})</span>
           </h3>
           <form
@@ -678,12 +678,12 @@ export function AdminCatalogTab({
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               placeholder="Nama kategori baru..."
-              className="min-h-10 rounded-lg border border-zinc-300 px-3 text-xs text-zinc-900"
+              className="min-h-10 rounded-lg border border-border-subtle px-3 text-xs text-text-primary"
             />
             <button
               type="submit"
               disabled={busyCategory || !newCategoryName.trim()}
-              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand-primary px-3 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
             >
               <Plus className="h-3.5 w-3.5" /> Tambah
             </button>
@@ -696,7 +696,7 @@ export function AdminCatalogTab({
             return (
               <div
                 key={cat.id}
-                className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs"
+                className="flex items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs"
               >
                 {isEditingCat ? (
                   <>
@@ -704,7 +704,7 @@ export function AdminCatalogTab({
                       type="text"
                       value={editingCatName}
                       onChange={(e) => setEditingCatName(e.target.value)}
-                      className="h-7 w-32 rounded border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+                      className="h-7 w-32 rounded border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
                     />
                     <button
                       type="button"
@@ -712,21 +712,21 @@ export function AdminCatalogTab({
                       onClick={() =>
                         void handleRenameCategory(cat.id, cat.sort_order)
                       }
-                      className="rounded bg-zinc-900 px-2 py-1 text-[11px] font-bold text-white"
+                      className="rounded bg-brand-primary px-2 py-1 text-[11px] font-bold text-white"
                     >
                       Simpan
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingCatId(null)}
-                      className="rounded border border-zinc-300 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-600"
+                      className="rounded border border-border-subtle bg-white px-2 py-1 text-[11px] font-semibold text-text-secondary"
                     >
                       Batal
                     </button>
                   </>
                 ) : (
                   <>
-                    <span className="font-bold text-zinc-800">{cat.name}</span>
+                    <span className="font-bold text-text-primary">{cat.name}</span>
                     <button
                       type="button"
                       aria-label={`Ubah kategori ${cat.name}`}
@@ -734,7 +734,7 @@ export function AdminCatalogTab({
                         setEditingCatId(cat.id);
                         setEditingCatName(cat.name);
                       }}
-                      className="rounded p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+                      className="rounded p-1 text-text-secondary hover:bg-border-subtle hover:text-text-primary"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
@@ -743,7 +743,7 @@ export function AdminCatalogTab({
                       disabled={busyCategory}
                       aria-label={`Hapus kategori ${cat.name}`}
                       onClick={() => void handleDeleteCategory(cat.id, cat.name)}
-                      className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                      className="rounded p-1 text-text-secondary/75 hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -756,12 +756,12 @@ export function AdminCatalogTab({
       </div>
 
       {/* Live Stock, Photo & Modifier Assignment List */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5">
-        <h3 className="text-sm font-bold text-zinc-900">
+      <div className="rounded-xl border border-border-subtle bg-white p-5">
+        <h3 className="text-sm font-bold text-text-primary">
           Katalog Menu, Foto &amp; Kontrol Stok ({catalog?.products.length ?? 0}{" "}
           Menu)
         </h3>
-        <div className="mt-3 divide-y divide-zinc-100">
+        <div className="mt-3 divide-y divide-border-subtle/70">
           {(catalog?.products ?? []).map((p) => {
             const busy = busyProductId === p.id;
             const pickingMods = modifierPickerProductId === p.id;
@@ -773,15 +773,15 @@ export function AdminCatalogTab({
                     <img
                       src={resolveProductImage(p)}
                       alt={p.name}
-                      className="h-12 w-12 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 object-cover"
+                      className="h-12 w-12 shrink-0 rounded-xl border border-border-subtle bg-canvas object-cover"
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs text-zinc-500">
-                          {p.sku || "â€”"}
+                        <span className="font-mono text-xs text-text-secondary">
+                          {p.sku || "—"}
                         </span>
-                        <span className="font-bold text-zinc-900">{p.name}</span>
-                        <span className="font-mono text-xs font-bold tabular-nums text-zinc-700">
+                        <span className="font-bold text-text-primary">{p.name}</span>
+                        <span className="font-mono text-xs font-bold tabular-nums text-text-secondary">
                           {formatIDR(p.price_idr)}
                           {p.pricing_unit === "PER_100G" ? " / 100g" : ""}
                         </span>
@@ -802,9 +802,9 @@ export function AdminCatalogTab({
                         ) : null}
                       </div>
                       {p.modifier_groups.length > 0 ? (
-                        <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
+                        <p className="mt-0.5 text-[11px] font-medium text-text-secondary">
                           Modifier:{" "}
-                          {p.modifier_groups.map((mg) => mg.name).join(" â€¢ ")}
+                          {p.modifier_groups.map((mg) => mg.name).join(" • ")}
                         </p>
                       ) : null}
                     </div>
@@ -819,13 +819,13 @@ export function AdminCatalogTab({
                           ? setEditingProductId(null)
                           : startEditProduct(p)
                       }
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100"
+                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2.5 text-xs font-bold text-text-secondary hover:bg-surface-tonal"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       <span>Edit</span>
                     </button>
 
-                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100">
+                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2.5 text-xs font-bold text-text-secondary hover:bg-surface-tonal">
                       <ImagePlus className="h-3.5 w-3.5" />
                       <span>Foto</span>
                       <input
@@ -848,14 +848,14 @@ export function AdminCatalogTab({
                           setPickedModifierIds(p.modifier_groups.map((mg) => mg.id));
                         }
                       }}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100"
+                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2.5 text-xs font-bold text-text-secondary hover:bg-surface-tonal"
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5" />
                       <span>Modifier ({p.modifier_groups.length})</span>
                     </button>
 
                     {p.track_stock ? (
-                      <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1">
+                      <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2 py-1">
                         <button
                           type="button"
                           disabled={busy || p.daily_stock <= 0}
@@ -867,11 +867,11 @@ export function AdminCatalogTab({
                               p.daily_stock - 5 > 0
                             )
                           }
-                          className="h-8 w-8 rounded bg-white text-xs font-bold text-zinc-800 hover:bg-zinc-200 disabled:opacity-40"
+                          className="h-8 w-8 rounded bg-white text-xs font-bold text-text-primary hover:bg-border-subtle disabled:opacity-40"
                         >
                           -5
                         </button>
-                        <span className="min-w-14 text-center font-mono text-xs font-bold tabular-nums text-zinc-900">
+                        <span className="min-w-14 text-center font-mono text-xs font-bold tabular-nums text-text-primary">
                           Stok {p.daily_stock}
                         </span>
                         <button
@@ -885,13 +885,13 @@ export function AdminCatalogTab({
                               true
                             )
                           }
-                          className="h-8 w-8 rounded bg-white text-xs font-bold text-zinc-800 hover:bg-zinc-200 disabled:opacity-40"
+                          className="h-8 w-8 rounded bg-white text-xs font-bold text-text-primary hover:bg-border-subtle disabled:opacity-40"
                         >
                           +10
                         </button>
                       </div>
                     ) : (
-                      <span className="rounded bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">
+                      <span className="rounded bg-surface-tonal px-2 py-1 text-xs font-semibold text-text-secondary">
                         Unlimited
                       </span>
                     )}
@@ -921,7 +921,7 @@ export function AdminCatalogTab({
                       disabled={busy}
                       aria-label={`Hapus ${p.name}`}
                       onClick={() => void handleDeleteProduct(p)}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -930,32 +930,32 @@ export function AdminCatalogTab({
 
                 {/* Inline Full Product Edit Panel */}
                 {isEditingProd ? (
-                  <div className="space-y-3 rounded-xl border border-zinc-300 bg-zinc-50 p-4">
+                  <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas p-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Nama Menu
                         </label>
                         <input
                           type="text"
                           value={editProdName}
                           onChange={(e) => setEditProdName(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-semibold text-text-primary"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           SKU
                         </label>
                         <input
                           type="text"
                           value={editProdSku}
                           onChange={(e) => setEditProdSku(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 font-mono text-xs text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 font-mono text-xs text-text-primary"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Harga Jual (IDR)
                         </label>
                         <input
@@ -965,11 +965,11 @@ export function AdminCatalogTab({
                           onChange={(e) =>
                             setEditProdPrice(e.target.value.replace(/\D/g, ""))
                           }
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 font-mono text-xs font-bold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 font-mono text-xs font-bold text-text-primary"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           HPP / Modal (IDR)
                         </label>
                         <input
@@ -979,17 +979,17 @@ export function AdminCatalogTab({
                           onChange={(e) =>
                             setEditProdCost(e.target.value.replace(/\D/g, ""))
                           }
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 font-mono text-xs font-bold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 font-mono text-xs font-bold text-text-primary"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Kategori
                         </label>
                         <select
                           value={editProdCatId}
                           onChange={(e) => setEditProdCatId(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
                         >
                           {(catalog?.categories ?? []).map((c) => (
                             <option key={c.id} value={c.id}>
@@ -999,13 +999,13 @@ export function AdminCatalogTab({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Stasiun Dapur
                         </label>
                         <select
                           value={editProdStationId}
                           onChange={(e) => setEditProdStationId(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
                         >
                           <option value="">-- Otomatis --</option>
                           {stations.map((st) => (
@@ -1016,7 +1016,7 @@ export function AdminCatalogTab({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Satuan Harga
                         </label>
                         <select
@@ -1026,7 +1026,7 @@ export function AdminCatalogTab({
                               e.target.value as "PORTION" | "PER_100G"
                             )
                           }
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
                         >
                           <option value="PORTION">Per Porsi</option>
                           <option value="PER_100G">Per 100g (Timbangan)</option>
@@ -1047,7 +1047,7 @@ export function AdminCatalogTab({
                                   e.target.value.replace(/\D/g, "")
                                 )
                               }
-                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-text-primary"
                             />
                           </div>
                           <div>
@@ -1063,7 +1063,7 @@ export function AdminCatalogTab({
                                   e.target.value.replace(/\D/g, "")
                                 )
                               }
-                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-text-primary"
                             />
                           </div>
                           <div>
@@ -1079,27 +1079,27 @@ export function AdminCatalogTab({
                                   e.target.value.replace(/\D/g, "")
                                 )
                               }
-                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-zinc-900"
+                              className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-2 font-mono text-xs font-bold text-text-primary"
                             />
                           </div>
                         </div>
                       ) : null}
                       <div className="sm:col-span-2">
-                        <label className="block text-xs font-bold text-zinc-700">
+                        <label className="block text-xs font-bold text-text-secondary">
                           Deskripsi
                         </label>
                         <input
                           type="text"
                           value={editProdDesc}
                           onChange={(e) => setEditProdDesc(e.target.value)}
-                          className="mt-1 min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
+                          className="mt-1 min-h-10 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs text-text-primary"
                         />
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-4">
-                        <label className="flex items-center gap-2 text-xs font-bold text-zinc-800">
+                        <label className="flex items-center gap-2 text-xs font-bold text-text-primary">
                           <input
                             type="checkbox"
                             checked={editProdUpsell}
@@ -1112,7 +1112,7 @@ export function AdminCatalogTab({
                           <select
                             value={editProdVendorId}
                             onChange={(e) => setEditProdVendorId(e.target.value)}
-                            className="min-h-9 rounded-lg border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-900"
+                            className="min-h-9 rounded-lg border border-border-subtle bg-white px-2 text-xs font-semibold text-text-primary"
                           >
                             <option value="">-- Umum Outlet --</option>
                             {vendors.map((v) => (
@@ -1127,7 +1127,7 @@ export function AdminCatalogTab({
                         <button
                           type="button"
                           onClick={() => setEditingProductId(null)}
-                          className="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-700"
+                          className="min-h-9 rounded-lg border border-border-subtle bg-white px-3 text-xs font-bold text-text-secondary"
                         >
                           Batal
                         </button>
@@ -1135,7 +1135,7 @@ export function AdminCatalogTab({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleSaveEditProduct(p)}
-                          className="min-h-9 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800"
+                          className="min-h-9 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92"
                         >
                           Simpan Menu
                         </button>
@@ -1146,12 +1146,12 @@ export function AdminCatalogTab({
 
                 {/* Inline Modifier Group Picker */}
                 {pickingMods ? (
-                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-                    <p className="text-xs font-bold text-zinc-800">
+                  <div className="rounded-xl border border-border-subtle bg-canvas p-3.5">
+                    <p className="text-xs font-bold text-text-primary">
                       Pilih Grup Modifier yang Tampil untuk &ldquo;{p.name}&rdquo;:
                     </p>
                     {modifierGroups.length === 0 ? (
-                      <p className="mt-1.5 text-xs text-zinc-500">
+                      <p className="mt-1.5 text-xs text-text-secondary">
                         Buat grup modifier di panel bawah terlebih dahulu.
                       </p>
                     ) : (
@@ -1163,8 +1163,8 @@ export function AdminCatalogTab({
                               key={mg.id}
                               className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-bold ${
                                 checked
-                                  ? "border-zinc-900 bg-zinc-900 text-white"
-                                  : "border-zinc-300 bg-white text-zinc-700"
+                                  ? "border-brand-primary bg-brand-primary text-white"
+                                  : "border-border-subtle bg-white text-text-secondary"
                               }`}
                             >
                               <input
@@ -1189,7 +1189,7 @@ export function AdminCatalogTab({
                       <button
                         type="button"
                         onClick={() => setModifierPickerProductId(null)}
-                        className="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-700"
+                        className="min-h-9 rounded-lg border border-border-subtle bg-white px-3 text-xs font-bold text-text-secondary"
                       >
                         Batal
                       </button>
@@ -1197,7 +1197,7 @@ export function AdminCatalogTab({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSaveProductModifiers(p.id)}
-                        className="min-h-9 rounded-lg bg-zinc-900 px-3.5 text-xs font-bold text-white"
+                        className="min-h-9 rounded-lg bg-brand-primary px-3.5 text-xs font-bold text-white"
                       >
                         Simpan Modifier
                       </button>
@@ -1283,9 +1283,9 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
   return (
     <div className="space-y-5">
       {/* Shift Reconciliation Table */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="rounded-xl border border-border-subtle bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <Wallet className="h-4 w-4" />
             Rekap Shift &amp; Rekonsiliasi Kasir ({shifts.length})
           </h3>
@@ -1293,7 +1293,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
             <button
               type="button"
               onClick={handleExportShiftsCSV}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export CSV Shift</span>
@@ -1301,14 +1301,14 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
           ) : null}
         </div>
         {shifts.length === 0 ? (
-          <p className="mt-4 text-xs text-zinc-500">
+          <p className="mt-4 text-xs text-text-secondary">
             Belum ada riwayat shift kasir.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-200 font-bold uppercase tracking-wider text-zinc-500">
+                <tr className="border-b border-border-subtle font-bold uppercase tracking-wider text-text-secondary">
                   <th className="py-2 pr-3">Kasir</th>
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2 pr-3 text-right">Modal Awal</th>
@@ -1317,14 +1317,14 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                   <th className="py-2 text-right">Selisih</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-border-subtle/70">
                 {shifts.map((sh) => (
                   <tr key={sh.id}>
                     <td className="py-2.5 pr-3">
-                      <p className="font-bold text-zinc-900">
+                      <p className="font-bold text-text-primary">
                         {sh.cashier_name}
                       </p>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-text-secondary">
                         {new Date(sh.opened_at).toLocaleString("id-ID")}
                       </p>
                     </td>
@@ -1333,7 +1333,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                         className={`rounded px-2 py-0.5 font-bold ${
                           sh.status === "OPEN"
                             ? "bg-amber-100 text-amber-900"
-                            : "bg-zinc-100 text-zinc-700"
+                            : "bg-surface-tonal text-text-secondary"
                         }`}
                       >
                         {sh.status}
@@ -1348,7 +1348,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
                       {sh.actual_cash_idr != null
                         ? formatIDR(sh.actual_cash_idr)
-                        : "â€”"}
+                        : "—"}
                     </td>
                     <td
                       className={`py-2.5 text-right font-mono font-bold tabular-nums ${
@@ -1359,7 +1359,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                     >
                       {sh.variance_cash_idr != null
                         ? `${sh.variance_cash_idr > 0 ? "+" : ""}${formatIDR(sh.variance_cash_idr)}`
-                        : "â€”"}
+                        : "—"}
                     </td>
                   </tr>
                 ))}
@@ -1370,9 +1370,9 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
       </div>
 
       {/* Void Audit Trail */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="rounded-xl border border-border-subtle bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <ShieldAlert className="h-4 w-4 text-red-600" />
             Audit Log Void (Otorisasi PIN Manajer) ({voids.length})
           </h3>
@@ -1380,7 +1380,7 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
             <button
               type="button"
               onClick={handleExportVoidsCSV}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Export CSV Void</span>
@@ -1388,14 +1388,14 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
           ) : null}
         </div>
         {voids.length === 0 ? (
-          <p className="mt-4 text-xs text-zinc-500">
+          <p className="mt-4 text-xs text-text-secondary">
             Belum ada catatan void pada outlet ini.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-200 font-bold uppercase tracking-wider text-zinc-500">
+                <tr className="border-b border-border-subtle font-bold uppercase tracking-wider text-text-secondary">
                   <th className="py-2 pr-3">Waktu / Order</th>
                   <th className="py-2 pr-3">Aksi</th>
                   <th className="py-2 pr-3">Diminta / Otorisasi</th>
@@ -1403,14 +1403,14 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                   <th className="py-2 text-right">Nominal</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-border-subtle/70">
                 {voids.map((va) => (
                   <tr key={va.id}>
                     <td className="py-2.5 pr-3">
-                      <p className="font-mono font-bold text-zinc-900">
+                      <p className="font-mono font-bold text-text-primary">
                         {va.order_number}
                       </p>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-text-secondary">
                         {new Date(va.created_at).toLocaleString("id-ID")}
                       </p>
                     </td>
@@ -1419,13 +1419,13 @@ export function AdminReportsTab({ shifts, voids }: AdminReportsTabProps) {
                         {va.action_type}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 text-zinc-700">
+                    <td className="py-2.5 pr-3 text-text-secondary">
                       <p>Req: {va.requested_by_name}</p>
-                      <p className="font-semibold text-zinc-900">
+                      <p className="font-semibold text-text-primary">
                         Mgr: {va.authorized_by_name}
                       </p>
                     </td>
-                    <td className="py-2.5 pr-3 text-zinc-700">{va.reason}</td>
+                    <td className="py-2.5 pr-3 text-text-secondary">{va.reason}</td>
                     <td className="py-2.5 text-right font-mono font-bold tabular-nums text-red-700">
                       {formatIDR(va.amount_idr)}
                     </td>

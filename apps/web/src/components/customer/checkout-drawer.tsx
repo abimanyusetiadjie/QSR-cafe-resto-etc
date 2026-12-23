@@ -406,6 +406,7 @@ export function CheckoutDrawer({
       ariaLabelledBy="checkout-drawer-title"
       maxHeightClass="max-h-[94dvh]"
       surfaceClassName="bg-canvas"
+      desktopVariant="drawer"
     >
         {/* Sticky Sheet Header */}
         <div className="flex items-center justify-between border-b border-border-subtle bg-surface px-5 pt-1 pb-3.5">

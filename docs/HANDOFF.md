@@ -1,9 +1,9 @@
-# Catatan Handoff & Checklist Menuju Pilot Gerai (v2.0 Vite SPA + Native Android UI)
+# Catatan Handoff & Checklist Menuju Pilot Gerai (v2.1 Adaptive Multi-Device UI)
 
-**Disusun pada:** 19 Desember 2026  
-**Status:** Frontend `apps/web` telah **bermigrasi penuh ke Pure React 19 + Vite 6 + React Router 7 + Tailwind CSS v4** dengan perombakan UI mobile berkelas **Native Android / Flutter Material 3** (lulus typecheck, `vite build`, dan Browser Visual QA `390×844` — Tag **`v2.0.0-vite-android-ui`**). Seluruh fondasi backend Go `chi/v5`, Saung Pro Fase S1 & S2, serta Commercial Pro v1.3 tetap aktif 100%.
+**Disusun pada:** 23 Desember 2026  
+**Status:** Seluruh 7 modul frontend Pure React 19 + Vite 6 telah diseragamkan ke bahasa desain **Nusantara Warm Hospitality (100% Light Mode)** dengan adaptasi penuh lintas perangkat (**Smartphone, Tablet, Desktop, & Monitor TV 32"–55"** — Tag **`v2.1.0-adaptive-ui`**). Seluruh fondasi backend Go `chi/v5`, Saung Pro Fase S1 & S2, serta Commercial Pro v1.3 tetap aktif 100%.
 
-> **Tahap Berikutnya:** Uji coba langsung di HP/browser, lanjut **Fase S3** (Reservasi Saung & Waiting List Rombongan + Split/Merge Bill), atau **Deploy VPS 1 GB All-in-One** (sekarang tanpa Node.js karena frontend Vite statis cukup di-serve oleh Caddy!) / Split Static Frontend di Vercel/Cloudflare Pages.
+> **Tahap Berikutnya:** Uji coba langsung lintas perangkat (HP, Tablet, Laptop, & TV), lanjut **Fase S3** (Reservasi Saung H-1 & Waiting List Rombongan), atau **Deploy VPS 1 GB All-in-One / Split Production**.
 
 ---
 

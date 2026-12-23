@@ -141,21 +141,21 @@ export function AdminVouchersTab({
       {/* Create Voucher Form */}
       <form
         onSubmit={(e) => void handleCreate(e)}
-        className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
+        className="space-y-4 rounded-xl border border-border-subtle bg-white p-5"
       >
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-text-primary">
             <Tag className="h-4 w-4 text-orange-600" />
             <span>Buat Promo / Kode Voucher Baru</span>
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-text-secondary">
             Kode voucher langsung aktif di halaman checkout mobile pelanggan dengan validasi kuota atomik di database.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Kode Promo
             </label>
             <input
@@ -165,11 +165,11 @@ export function AdminVouchersTab({
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               placeholder="MIS. WEEKEND15"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-xs font-bold uppercase text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-xs font-bold uppercase text-text-primary"
             />
           </div>
           <div className="lg:col-span-2">
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Nama Promo
             </label>
             <input
@@ -179,11 +179,11 @@ export function AdminVouchersTab({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Diskon Akhir Pekan 15%"
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 text-sm text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 text-sm text-text-primary"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Tipe Diskon
             </label>
             <select
@@ -191,14 +191,14 @@ export function AdminVouchersTab({
               onChange={(e) =>
                 setDiscountType(e.target.value as "PERCENT" | "FIXED_IDR")
               }
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-bold text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle bg-white px-2.5 text-xs font-bold text-text-primary"
             >
               <option value="PERCENT">Persentase (%)</option>
               <option value="FIXED_IDR">Potongan Rupiah (IDR)</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               {discountType === "PERCENT" ? "Nilai (%)" : "Potongan (IDR)"}
             </label>
             <input
@@ -207,11 +207,11 @@ export function AdminVouchersTab({
               required
               value={discountValue}
               onChange={(e) => setDiscountValue(e.target.value.replace(/\D/g, ""))}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Maks Diskon (IDR)
             </label>
             <input
@@ -220,12 +220,12 @@ export function AdminVouchersTab({
               disabled={discountType !== "PERCENT"}
               value={discountType === "PERCENT" ? maxDiscount : "0"}
               onChange={(e) => setMaxDiscount(e.target.value.replace(/\D/g, ""))}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900 disabled:bg-zinc-100"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary disabled:bg-surface-tonal"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Min Belanja (IDR)
             </label>
             <input
@@ -233,11 +233,11 @@ export function AdminVouchersTab({
               inputMode="numeric"
               value={minOrder}
               onChange={(e) => setMinOrder(e.target.value.replace(/\D/g, ""))}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-700">
+            <label className="block text-xs font-bold text-text-secondary">
               Kuota Pakai (0 = Bebas)
             </label>
             <input
@@ -245,11 +245,11 @@ export function AdminVouchersTab({
               inputMode="numeric"
               value={usageLimit}
               onChange={(e) => setUsageLimit(e.target.value.replace(/\D/g, ""))}
-              className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold tabular-nums text-zinc-900"
+              className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold tabular-nums text-text-primary"
             />
           </div>
           <div className="flex items-end lg:col-span-2">
-            <label className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-orange-200 bg-orange-50/70 px-3 text-xs font-bold text-zinc-900">
+            <label className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-orange-200 bg-orange-50/70 px-3 text-xs font-bold text-text-primary">
               <input
                 type="checkbox"
                 checked={autoApply}
@@ -262,25 +262,25 @@ export function AdminVouchersTab({
           {autoApply ? (
             <>
               <div>
-                <label className="block text-xs font-bold text-zinc-700">
+                <label className="block text-xs font-bold text-text-secondary">
                   Mulai Happy Hour
                 </label>
                 <input
                   type="time"
                   value={happyHourStart}
                   onChange={(e) => setHappyHourStart(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-zinc-700">
+                <label className="block text-xs font-bold text-text-secondary">
                   Selesai Happy Hour
                 </label>
                 <input
                   type="time"
                   value={happyHourEnd}
                   onChange={(e) => setHappyHourEnd(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-zinc-300 px-3 font-mono text-sm font-bold text-zinc-900"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-border-subtle px-3 font-mono text-sm font-bold text-text-primary"
                 />
               </div>
             </>
@@ -289,7 +289,7 @@ export function AdminVouchersTab({
             <button
               type="submit"
               disabled={creating}
-              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-4 text-xs font-bold text-white hover:bg-zinc-800 disabled:bg-zinc-400"
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-primary px-4 text-xs font-bold text-white hover:opacity-92 disabled:bg-zinc-400"
             >
               <Plus className="h-4 w-4" />
               <span>{creating ? "Menyimpan..." : "Simpan Voucher"}</span>
@@ -299,17 +299,17 @@ export function AdminVouchersTab({
       </form>
 
       {/* Voucher Directory */}
-      <div className="rounded-xl border border-zinc-200 bg-white p-5">
-        <h3 className="text-sm font-bold text-zinc-900">
+      <div className="rounded-xl border border-border-subtle bg-white p-5">
+        <h3 className="text-sm font-bold text-text-primary">
           Daftar Kode Promo Outlet ({vouchers.length})
         </h3>
 
         {vouchers.length === 0 ? (
-          <p className="mt-4 text-xs text-zinc-500">
+          <p className="mt-4 text-xs text-text-secondary">
             Belum ada voucher promo di outlet ini.
           </p>
         ) : (
-          <div className="mt-3 divide-y divide-zinc-100">
+          <div className="mt-3 divide-y divide-border-subtle/70">
             {vouchers.map((v) => {
               const busy = busyId === v.id;
               return (
@@ -319,15 +319,15 @@ export function AdminVouchersTab({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-zinc-900 px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
+                      <span className="rounded-md bg-brand-primary px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
                         {v.code}
                       </span>
-                      <span className="font-bold text-zinc-900">{v.name}</span>
+                      <span className="font-bold text-text-primary">{v.name}</span>
                       <span
                         className={`rounded px-2 py-0.5 text-[11px] font-bold ${
                           v.is_active
                             ? "bg-emerald-100 text-emerald-800"
-                            : "bg-zinc-200 text-zinc-600"
+                            : "bg-border-subtle text-text-secondary"
                         }`}
                       >
                         {v.is_active ? "AKTIF" : "NONAKTIF"}
@@ -336,18 +336,18 @@ export function AdminVouchersTab({
                         <span className="rounded bg-orange-100 px-2 py-0.5 font-mono text-[11px] font-bold text-orange-900">
                           AUTO HAPPY HOUR
                           {v.happy_hour_start && v.happy_hour_end
-                            ? ` ${v.happy_hour_start}â€“${v.happy_hour_end}`
+                            ? ` ${v.happy_hour_start}–${v.happy_hour_end}`
                             : " (SEHARIAN)"}
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 text-xs text-zinc-500">
+                    <p className="mt-1 text-xs text-text-secondary">
                       {v.discount_type === "PERCENT"
                         ? `Diskon ${(v.discount_value / 100).toFixed(0)}%${v.max_discount_idr > 0 ? ` (maks ${formatIDR(v.max_discount_idr)})` : ""}`
                         : `Potongan ${formatIDR(v.discount_value)}`}
-                      {" Â· "}Min belanja {formatIDR(v.min_order_idr)}
-                      {" Â· "}Terpakai:{" "}
-                      <span className="font-mono font-bold text-zinc-800">
+                      {" · "}Min belanja {formatIDR(v.min_order_idr)}
+                      {" · "}Terpakai:{" "}
+                      <span className="font-mono font-bold text-text-primary">
                         {v.used_count}
                         {v.usage_limit > 0 ? ` / ${v.usage_limit}` : " (Unlimited)"}
                       </span>
@@ -359,7 +359,7 @@ export function AdminVouchersTab({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleToggleActive(v)}
-                      className="min-h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 hover:bg-zinc-100 disabled:opacity-40"
+                      className="min-h-10 rounded-lg border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal disabled:opacity-40"
                     >
                       {v.is_active ? "Nonaktifkan" : "Aktifkan"}
                     </button>
@@ -368,7 +368,7 @@ export function AdminVouchersTab({
                       disabled={busy}
                       aria-label={`Hapus voucher ${v.code}`}
                       onClick={() => void handleDelete(v)}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle text-text-secondary hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

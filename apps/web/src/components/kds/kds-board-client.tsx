@@ -9,11 +9,14 @@ import {
   ChefHat,
   Clock,
   LogOut,
+  Maximize2,
+  Minimize2,
   MonitorPlay,
   Printer,
   RefreshCw,
   Scale,
   Search,
+  Type,
   Volume2,
   Wifi,
   WifiOff,
@@ -183,6 +186,10 @@ export function KDSBoardClient() {
   } | null>(null);
   const [weighInput, setWeighInput] = useState("");
   const [savingWeight, setSavingWeight] = useState(false);
+
+  // Kitchen TV / Monitor Kiosk ergonomics: Fullscreen + 3-tier readable font scale
+  const [fontScale, setFontScale] = useState<"normal" | "large" | "tv">("normal");
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const wsHandleRef = useRef<{ close: () => void; updateLastSequence: (seq: number) => void } | null>(null);
   const fetchCounterRef = useRef<number>(0);
@@ -518,6 +525,61 @@ export function KDSBoardClient() {
     }
   }, [overdueTickets.length, soundEnabled, nowMs]);
 
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  async function toggleKDSFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen denial.
+    }
+  }
+
+  function cycleFontScale() {
+    setFontScale((cur) =>
+      cur === "normal" ? "large" : cur === "large" ? "tv" : "normal"
+    );
+  }
+
+  // Kitchen Bump-Bar / Keyboard shortcuts (keys 1-9 advance visible ticket #1-#9)
+  const visibleTicketsRef = useRef(visibleTickets);
+  visibleTicketsRef.current = visibleTickets;
+  const handleAdvanceRef = useRef(handleAdvanceStatus);
+  handleAdvanceRef.current = handleAdvanceStatus;
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (stock86Open || weighTarget !== null) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+      if (e.key >= "1" && e.key <= "9" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const idx = Number.parseInt(e.key, 10) - 1;
+        const tk = visibleTicketsRef.current[idx];
+        if (tk) {
+          e.preventDefault();
+          void handleAdvanceRef.current(tk);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stock86Open, weighTarget]);
+
   if (!hydrated || !user) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-text-secondary">
@@ -526,34 +588,202 @@ export function KDSBoardClient() {
     );
   }
 
+  const itemTitleClass =
+    fontScale === "tv"
+      ? "text-xl font-extrabold"
+      : fontScale === "large"
+        ? "text-lg font-extrabold"
+        : "text-base font-bold";
+  const modifierBoxClass =
+    fontScale === "tv"
+      ? "px-3 py-2 text-base font-extrabold"
+      : fontScale === "large"
+        ? "px-2.5 py-2 text-sm font-bold"
+        : "px-2.5 py-1.5 text-xs font-bold";
+  const gridColsClass =
+    fontScale === "tv"
+      ? "grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+      : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5";
+
   return (
-    <div className="min-h-dvh bg-canvas text-text-primary">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-border-subtle bg-surface">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-primary text-white">
-              <ChefHat className="h-5 w-5" />
+    <div className="min-h-dvh bg-canvas text-text-primary animate-page-enter">
+      {/* Adaptive Warm Hospitality Kitchen Header */}
+      <header className="sticky top-0 z-20 border-b border-border-subtle bg-surface/96 backdrop-blur-md">
+        <div className="mx-auto max-w-[1800px] px-4 py-2.5 lg:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-primary text-white shadow-xs">
+                <ChefHat className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-extrabold tracking-tight text-text-primary sm:text-base">
+                  Kitchen Display System (KDS)
+                </h1>
+                <p className="truncate text-[11px] font-medium text-text-secondary">
+                  {user.full_name} ({user.role}) • {allTickets.length} tiket aktif
+                  <span className="hidden xl:inline"> • Pintasan tombol 1–9</span>
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-base font-bold text-text-primary sm:text-lg">
-                Kitchen Display System (KDS)
-              </h1>
-              <p className="text-xs text-text-secondary">
-                {user.full_name} ({user.role}) &middot; {allTickets.length} tiket aktif total
-              </p>
+
+            {/* Compact Status & Kitchen TV Controls */}
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <Badge tone={wsState === "connected" ? "success" : "warning"}>
+                {wsState === "connected" ? (
+                  <Wifi className="h-3.5 w-3.5" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5" />
+                )}
+                <span>{wsState === "connected" ? "Live" : "Sync"}</span>
+              </Badge>
+
+              <Badge tone={printAgentOnline ? "success" : "danger"}>
+                <Printer className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {printAgentOnline ? "Print Online" : "Print Off"}
+                </span>
+              </Badge>
+
+              <button
+                type="button"
+                onClick={cycleFontScale}
+                className="m3-press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border-subtle bg-surface-tonal px-3 text-xs font-bold text-text-primary hover:bg-border-subtle/50"
+                title="Ubah ukuran font untuk jarak pandang monitor / TV dapur"
+              >
+                <Type className="h-3.5 w-3.5 text-brand-primary" />
+                <span>
+                  {fontScale === "tv"
+                    ? "Font: TV XL"
+                    : fontScale === "large"
+                      ? "Font: Besar"
+                      : "Font: Normal"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void toggleKDSFullscreen()}
+                aria-label="Layar penuh monitor dapur"
+                title="Mode Kiosk Layar Penuh Monitor Dapur"
+                className="m3-press flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle bg-surface-tonal text-text-primary hover:bg-border-subtle/50"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((prev) => !prev)}
+                aria-label="Toggle bunyi tiket baru"
+                className="m3-press flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle bg-surface-tonal text-text-primary"
+                title={soundEnabled ? "Bunyi tiket baru aktif" : "Bunyi tiket baru mati"}
+              >
+                {soundEnabled ? (
+                  <Bell className="h-4 w-4 text-status-success" />
+                ) : (
+                  <BellOff className="h-4 w-4 text-text-secondary" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSoundEnabled(true);
+                  playNewTicketBeep();
+                }}
+                className="m3-press hidden min-h-10 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal md:inline-flex"
+                title="Uji speaker notifikasi dapur"
+              >
+                <Volume2 className="h-4 w-4 text-brand-accent" />
+                <span>Test Suara</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStock86Open(true);
+                  void loadCatalog();
+                }}
+                className={`m3-press inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-extrabold transition ${
+                  soldOut86Count > 0
+                    ? "border-red-300 bg-red-50 text-status-danger hover:bg-red-100"
+                    : "border-border-subtle bg-surface text-text-primary hover:bg-surface-tonal"
+                }`}
+                title="1-Tap 86 / Habis menu langsung dari dapur"
+              >
+                <Ban className="h-4 w-4" />
+                <span>Stok 86</span>
+                {soldOut86Count > 0 ? (
+                  <span className="rounded-full bg-status-danger px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-white tabular-nums">
+                    {soldOut86Count}
+                  </span>
+                ) : null}
+              </button>
+
+              {user.role !== "kitchen" ? (
+                <>
+                  <Link
+                    to="/waiter"
+                    className="m3-press hidden min-h-10 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100 lg:inline-flex"
+                  >
+                    <span>Pramusaji</span>
+                  </Link>
+                  {user.role !== "waiter" ? (
+                    <Link
+                      to="/pos"
+                      className="m3-press hidden min-h-10 items-center gap-1.5 rounded-full border border-brand-primary bg-surface px-3 text-xs font-bold text-brand-primary hover:bg-surface-tonal lg:inline-flex"
+                    >
+                      <span>POS</span>
+                    </Link>
+                  ) : null}
+                </>
+              ) : null}
+
+              <Link
+                to="/kds/queue/kedai-nusantara"
+                target="_blank"
+                className="m3-press hidden min-h-10 items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-3 text-xs font-bold text-text-primary hover:bg-surface-tonal sm:inline-flex"
+              >
+                <MonitorPlay className="h-4 w-4 text-brand-accent" />
+                <span className="hidden xl:inline">TV Antrean</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => void loadBoard(false)}
+                aria-label="Segarkan tiket"
+                className="m3-press flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle bg-surface-tonal text-text-primary"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void logoutAndRevoke().then(() =>
+                    navigate("/login", { replace: true })
+                  );
+                }}
+                aria-label="Keluar"
+                className="m3-press flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-status-danger"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          {/* Instant Client-Side Station Filters with Live Counts */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Dedicated Single-Row Scrollable Station Filter Bar */}
+          <div className="no-scrollbar mt-2.5 flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle/70 pt-2.5">
             <button
               type="button"
               onClick={() => setSelectedStationId("ALL")}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+              className={`m3-press inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition ${
                 selectedStationId === "ALL"
-                  ? "bg-brand-primary text-white"
-                  : "border border-border-subtle bg-canvas text-text-secondary hover:text-text-primary"
+                  ? "bg-brand-primary text-white shadow-xs"
+                  : "bg-surface-tonal text-text-secondary hover:text-text-primary"
               }`}
             >
               <span>Semua Stasiun</span>
@@ -576,10 +806,10 @@ export function KDSBoardClient() {
                   key={st.id}
                   type="button"
                   onClick={() => setSelectedStationId(st.id)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                  className={`m3-press inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition ${
                     active
-                      ? "bg-brand-primary text-white"
-                      : "border border-border-subtle bg-canvas text-text-secondary hover:text-text-primary"
+                      ? "bg-brand-primary text-white shadow-xs"
+                      : "bg-surface-tonal text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   <span>{st.name}</span>
@@ -598,124 +828,10 @@ export function KDSBoardClient() {
               );
             })}
           </div>
-
-          {/* Right Status Indicators & Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={wsState === "connected" ? "success" : "warning"}>
-              {wsState === "connected" ? (
-                <Wifi className="h-3.5 w-3.5" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5" />
-              )}
-              <span>{wsState === "connected" ? "Live WS" : "Reconnecting..."}</span>
-            </Badge>
-
-            <Badge tone={printAgentOnline ? "success" : "danger"}>
-              <Printer className="h-3.5 w-3.5" />
-              <span>{printAgentOnline ? "Print Agent Online" : "Print Agent Terputus"}</span>
-            </Badge>
-
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((prev) => !prev)}
-              aria-label="Toggle bunyi tiket baru"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-text-primary hover:bg-border-subtle/50"
-              title={soundEnabled ? "Bunyi tiket baru aktif" : "Bunyi tiket baru mati"}
-            >
-              {soundEnabled ? (
-                <Bell className="h-4 w-4 text-status-success" />
-              ) : (
-                <BellOff className="h-4 w-4 text-text-secondary" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSoundEnabled(true);
-                playNewTicketBeep();
-              }}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-bold text-text-primary hover:bg-border-subtle/50"
-              title="Uji speaker notifikasi dapur"
-            >
-              <Volume2 className="h-4 w-4 text-brand-accent" />
-              <span>Test Suara</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setStock86Open(true);
-                void loadCatalog();
-              }}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
-                soldOut86Count > 0
-                  ? "border-red-300 bg-red-50 text-status-danger hover:bg-red-100"
-                  : "border-border-subtle bg-canvas text-text-primary hover:bg-border-subtle/50"
-              }`}
-              title="1-Tap 86 / Habis menu langsung dari dapur"
-            >
-              <Ban className="h-4 w-4" />
-              <span>Stok 86</span>
-              {soldOut86Count > 0 ? (
-                <span className="rounded-full bg-status-danger px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-white tabular-nums">
-                  {soldOut86Count}
-                </span>
-              ) : null}
-            </button>
-
-            {user.role !== "kitchen" ? (
-              <>
-                <Link
-                  to="/waiter"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-950 hover:bg-amber-100"
-                >
-                  <span>Pramusaji</span>
-                </Link>
-                {user.role !== "waiter" ? (
-                  <Link
-                    to="/pos"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-primary bg-surface px-3 text-xs font-bold text-brand-primary hover:bg-canvas"
-                  >
-                    <span>POS Kasir</span>
-                  </Link>
-                ) : null}
-              </>
-            ) : null}
-
-            <Link
-              to="/kds/queue/kedai-nusantara"
-              target="_blank"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-canvas px-3 text-xs font-semibold text-text-primary hover:bg-border-subtle/50"
-            >
-              <MonitorPlay className="h-4 w-4 text-brand-accent" />
-              <span>TV Antrean</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => void loadBoard(false)}
-              aria-label="Segarkan tiket"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-text-primary hover:bg-border-subtle/50"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                void logoutAndRevoke().then(() => navigate("/login", { replace: true }));
-              }}
-              aria-label="Keluar"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-border-subtle bg-canvas text-status-danger hover:bg-red-50"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] p-4">
+      <main className="mx-auto max-w-[1800px] p-4 lg:p-6">
         {overdueTickets.length > 0 ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-red-400 bg-red-50 px-4 py-3 text-red-950">
             <div className="flex items-center gap-2.5">
@@ -775,9 +891,9 @@ export function KDSBoardClient() {
             ) : null}
           </div>
         ) : (
-          /* 4-column high-contrast KDS grid on 1080p monitors (docs/design.md) */
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {visibleTickets.map((ticket) => {
+          /* Adaptive 1-Col Phone -> 2-Col Tablet -> 3-Col Laptop -> 4-5 Col Kitchen TV Grid */
+          <div className={`grid gap-4 ${gridColsClass}`}>
+            {visibleTickets.map((ticket, ticketIndex) => {
               const elapsed = formatElapsed(ticket.queued_at, nowMs);
               const headerClass = headerToneClass(
                 ticket.status,
@@ -805,17 +921,22 @@ export function KDSBoardClient() {
               return (
                 <article
                   key={ticket.id}
-                  className={`flex flex-col overflow-hidden rounded-2xl border bg-surface shadow-xs transition ${
+                  className={`m3-card flex flex-col overflow-hidden rounded-[24px] transition ${
                     isNew
-                      ? "border-brand-accent ring-2 ring-brand-accent/40"
-                      : "border-border-subtle"
+                      ? "border-brand-accent ring-2 ring-brand-accent/45"
+                      : ""
                   }`}
                 >
                   {/* Color-coded Wait Time Header */}
-                  <div className={`flex items-center justify-between px-4 py-3 ${headerClass}`}>
+                  <div className={`flex items-center justify-between px-4 py-3.5 ${headerClass}`}>
                     <div>
                       <div className="flex items-center gap-2">
-                        <p className="font-mono text-2xl font-bold leading-none tabular-nums">
+                        {ticketIndex < 9 ? (
+                          <span className="hidden h-6 min-w-6 items-center justify-center rounded-md bg-black/25 px-1.5 font-mono text-xs font-extrabold text-white xl:inline-flex">
+                            {ticketIndex + 1}
+                          </span>
+                        ) : null}
+                        <p className="font-mono text-2xl font-extrabold leading-none tabular-nums">
                           #{String(ticket.queue_number).padStart(3, "0")}
                         </p>
                         {isNew ? (
@@ -867,8 +988,8 @@ export function KDSBoardClient() {
                     {ticket.items.map((item) => (
                       <div key={item.order_item_id} className="py-2.5">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-base font-bold text-text-primary">
-                            <span className="mr-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-brand-primary px-1.5 font-mono text-sm text-white tabular-nums">
+                          <p className={`${itemTitleClass} text-text-primary`}>
+                            <span className="mr-1.5 inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-brand-primary px-1.5 font-mono text-sm font-extrabold text-white tabular-nums">
                               {item.quantity}x
                             </span>
                             {item.product_name}
@@ -912,7 +1033,7 @@ export function KDSBoardClient() {
                             {item.modifiers.map((mod, idx) => (
                               <div
                                 key={`${item.order_item_id}-mod-${idx}`}
-                                className="rounded-lg border border-amber-300 bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-text-primary"
+                                className={`rounded-xl border border-amber-300 bg-[#FEF3C7] text-text-primary ${modifierBoxClass}`}
                               >
                                 {mod.group_name}: {mod.name}
                               </div>
@@ -921,7 +1042,7 @@ export function KDSBoardClient() {
                         ) : null}
 
                         {item.notes ? (
-                          <div className="mt-1.5 rounded-lg border border-amber-400 bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-text-primary">
+                          <div className={`mt-1.5 rounded-xl border border-amber-400 bg-[#FEF3C7] text-text-primary ${modifierBoxClass}`}>
                             CATATAN: {item.notes}
                           </div>
                         ) : null}
@@ -929,14 +1050,18 @@ export function KDSBoardClient() {
                     ))}
                   </div>
 
-                  {/* Oversized Single Primary Action Button */}
+                  {/* Oversized Single Primary Bump Action Button */}
                   <div className="border-t border-border-subtle bg-canvas p-3">
                     <Button
                       variant={ctaVariant}
                       fullWidth
                       disabled={busyTicketId === ticket.id}
                       onClick={() => void handleAdvanceStatus(ticket)}
-                      className="min-h-14 text-sm font-bold tracking-wide"
+                      className={
+                        fontScale === "tv"
+                          ? "min-h-16 text-base font-extrabold tracking-wide"
+                          : "min-h-14 text-sm font-extrabold tracking-wide"
+                      }
                     >
                       {busyTicketId === ticket.id ? "MEMPROSES..." : ctaLabel}
                     </Button>

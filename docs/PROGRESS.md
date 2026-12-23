@@ -1,13 +1,30 @@
 # Laporan Progres Jujur Proyek
 
-**Terakhir diperbarui:** 19 Desember 2026  
-**Tahap Kematangan Saat Ini:** **Release v2.0 — Pure React 19 + Vite 6 SPA & Native Android / Material 3 Mobile UI Upgrade (`v2.0.0-vite-android-ui`)** di atas seluruh fitur v1.5-S2 Saung Pro & v1.3 Commercial Pro — *Lihat [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis & rencana Fase S3.*
+**Terakhir diperbarui:** 23 Desember 2026  
+**Tahap Kematangan Saat Ini:** **Release v2.1 — Nusantara Warm Hospitality & Full Multi-Device Adaptive UI/UX (`v2.1.0-adaptive-ui`)** di atas Pure React 19 + Vite 6 SPA, Saung Pro Fase S1 & S2, serta Commercial Pro v1.3 — *Lihat [design.md](design.md) untuk spesifikasi adaptasi 4 kelas perangkat & [SAUNG_LESEHAN_BLUEPRINT.md](SAUNG_LESEHAN_BLUEPRINT.md) untuk peta proses bisnis Saung.*
 
 Dokumen ini mencatat secara jujur apa yang **benar-benar sudah selesai & terverifikasi secara otomatis**, apa yang **masih berjalan dalam mode simulator/lokal**, serta apa yang **tersisa khusus untuk validasi staging & pilot gerai nyata**.
 
 ---
 
-## 0. Ringkasan Rilis Terbaru — v2.0 Pure React 19 + Vite SPA & Native Android Mobile UI (19 Desember 2026)
+## 0A. Ringkasan Rilis Terbaru — v2.1 Nusantara Warm Hospitality & Multi-Device Adaptive UI (23 Desember 2026)
+
+1. **Bahasa Desain Tunggal (Opsi A — Nusantara Warm Hospitality, 100% High-Contrast Light Mode):**
+   - Token warna diseragamkan di seluruh 7 modul & 17 sub-komponen (`#F6F4F0` warm ivory canvas, `#FFFFFF` elevated cards, `#EFECE6` warm stone tonal, `#E5E0D7` warm hairline, `#1C1917` warm ink, `#1F3A2E` deep forest primary yang otomatis mengikuti warna white-label per outlet, dan `#D9531E` terakota aksen).
+   - Memperbaiki kerusakan encoding karakter UTF-8 (*mojibake*) pada 11 file komponen Admin, POS, dan Waiter secara tuntas.
+2. **Adaptasi Penuh 4 Kelas Perangkat (Smartphone, Tablet, Desktop, & Monitor TV 32"–55"):**
+   - **Customer QR Menu (`/o/:slug`, `/pickup`) & Order Tracker:** Tidak lagi terkunci bingkai `460px` di desktop/tablet! HP memakai *Collapsing Hero + Bottom Nav + Draggable Bottom Sheet*, Tablet memakai *Top Hospitality Bar + 2-Kolom Menu + Side Drawer*, dan Desktop memakai **Supporting Pane (8/12 Katalog + 4/12 Live Pinned Cart & Running Table Bill)**.
+   - **Portal Pramusaji (`/waiter`) & Back-Office Admin (`/admin`):** Menggunakan komponen baru `AdaptiveStaffShell` (Material 3 Canonical Adaptive): HP (*Bottom Nav* di `/waiter` & *Slide-Out Drawer* di `/admin`) → Tablet (**Navigation Rail `84px`**) → Desktop (**Persistent Sidebar `256px`**), ditambah katalog bergambar & 2-pane *Captain Order* di `/waiter`.
+   - **Terminal POS Kasir (`/pos`):** Desktop/Tablet Landscape kini **Fixed-Viewport (`lg:h-dvh`) 65/35** dengan kartu produk bergambar (`resolveProductImage`) & badge qty live; HP/Tablet Portrait memiliki **Floating Cart Bar** yang membuka **Adaptive Cart Drawer** tanpa pernah menggulir ke bawah.
+   - **Kitchen Display (`/kds`) & Queue TV Signage (`/kds/queue/:slug`):** KDS dilengkapi toggle **Skala Font (`Normal` / `Besar` / `TV XL`)**, mode **Layar Penuh**, & pintasan bump-bar keyboard **`1`–`9`**; Layar Antrean TV memakai **5% Safe Overscan Frame**, split asimetris **35% Disiapkan / 65% Siap Diambil**, **Hero Spotlight Card** (`clamp(4rem, 9vw, 9.5rem)`), jam digital live, dan tombol **Layar Penuh TV**.
+3. **Verifikasi Otomatis & Visual QA Lintas 4 Kelas Perangkat (Terverifikasi):**
+   - `npm run typecheck` (`tsc --noEmit`), `npm run build` (`vite build` 3,95 detik), dan `go test ./...` seluruh paket backend lulus tanpa error.
+   - Audit aturan ketat: `0` kelas Tailwind `dark:*`, `0` TypeScript `any`, `0` kelas legacy `slate/zinc`, `0` sisa mojibake UTF-8.
+   - Pengujian Playwright + Chrome lokal di 4 viewport (`390×844` Smartphone, `820×1180` Tablet Portrait, `1440×900` Desktop, `1920×1080` Monitor TV 10-Foot) mencakup seluruh 7 modul: **26/26 asersi lulus**, 17 screenshot terinspeksi visual, `0` JS/Console/HTTP 4xx–5xx error, `0` gambar rusak, dan `0` horizontal overflow.
+
+---
+
+## 0. Ringkasan Rilis v2.0 — Pure React 19 + Vite SPA & Native Android Mobile UI (19 Desember 2026)
 
 1. **Migrasi Penuh `apps/web` dari Next.js 15 → Pure React 19 + Vite 6 + React Router 7 + Tailwind CSS v4:**
    - Seluruh dependensi & artefak Next.js dihapus bersih (`0` import `next/*`, `0` `process.env`, `0` `"use client"`, dev startup **~580ms**, production build statis **~3.8s**).
